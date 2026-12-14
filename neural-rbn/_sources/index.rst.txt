@@ -9,6 +9,7 @@ Recursive Bayesian Networks
 
    recursive_bayesian_networks
    gaussian_rbn
+   neural_rbn
    auto_examples/index.rst
    api_summary
 
