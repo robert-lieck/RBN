@@ -1,0 +1,242 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.gaussian.GaussianNonTermVar &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.gaussian.GaussianPrior" href="rbnet.gaussian.GaussianPrior.html" />
+    <link rel="prev" title="rbnet.gaussian.GaussianCell" href="rbnet.gaussian.GaussianCell.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.roll_matrices.html">rbnet.gaussian.roll_matrices</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.Covariance.html">rbnet.gaussian.Covariance</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianBinaryNonTerminalTransition.html">rbnet.gaussian.GaussianBinaryNonTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianCell.html">rbnet.gaussian.GaussianCell</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">rbnet.gaussian.GaussianNonTermVar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianPrior.html">rbnet.gaussian.GaussianPrior</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianRBN.html">rbnet.gaussian.GaussianRBN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianTerminalTransition.html">rbnet.gaussian.GaussianTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html">rbnet.gaussian.ScaledGaussian</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+      <li class="breadcrumb-item active">rbnet.gaussian.GaussianNonTermVar</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="rbnet-gaussian-gaussiannontermvar">
+<h1>rbnet.gaussian.GaussianNonTermVar<a class="headerlink" href="#rbnet-gaussian-gaussiannontermvar" title="Link to this heading"></a></h1>
+<dl class="py class">
+<dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">rbnet.gaussian.</span></span><span class="sig-name descname"><span class="pre">GaussianNonTermVar</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dim</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar" title="rbnet.base.NonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">NonTermVar</span></code></a></p>
+<p>A real-valued non-terminal variable of dimensionality <code class="docutils literal notranslate"><span class="pre">dim</span></code>. Inside probabilities over this variable are
+represented as <a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a>s, mixtures are approximated by a single scaled Gaussian via moment
+matching.</p>
+<div class="autoclasstoc docutils container">
+<p class="rubric">Public Methods:</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(dim, *args, **kwargs)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="rbnet.gaussian.GaussianNonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(n, *args, **kwargs)</p></td>
+<td><p>Chart for a sequence of length <code class="docutils literal notranslate"><span class="pre">n</span></code>, storing (log_coef, mean, cov) for each location.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="rbnet.gaussian.GaussianNonTermVar.empty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">empty</span></code></a>()</p></td>
+<td><p>A scaled Gaussian with zero weight (representing zero probability).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.mixture" title="rbnet.gaussian.GaussianNonTermVar.mixture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mixture</span></code></a>(components[, log_weights])</p></td>
+<td><p>Approximate a mixture of scaled Gaussians by a single scaled Gaussian (moment matching).</p></td>
+</tr>
+</tbody>
+</table>
+<details><summary>Inherited from <a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar" title="rbnet.base.NonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">NonTermVar</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(*args, **kwargs)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar.get_chart" title="rbnet.base.NonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Return a parse chart to store this variable type in.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar.mixture" title="rbnet.base.NonTermVar.mixture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mixture</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Compute a mixture over this variable type.</p></td>
+</tr>
+</tbody>
+</table>
+</details></div>
+<div class="autoclasstoc docutils container">
+<p class="rubric">Private Data Attributes:</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_abc_impl</span></code></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<details><summary>Inherited from <a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar" title="rbnet.base.NonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">NonTermVar</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_abc_impl</span></code></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_abc_impl</span></code></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</details></div>
+<hr class="docutils" />
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.empty">
+<span class="sig-name descname"><span class="pre">empty</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.empty"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="Link to this definition"></a></dt>
+<dd><p>A scaled Gaussian with zero weight (representing zero probability).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.get_chart">
+<span class="sig-name descname"><span class="pre">get_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.get_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="Link to this definition"></a></dt>
+<dd><p>Chart for a sequence of length <code class="docutils literal notranslate"><span class="pre">n</span></code>, storing (log_coef, mean, cov) for each location.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.mixture">
+<span class="sig-name descname"><span class="pre">mixture</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">components</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_weights</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.mixture"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.mixture" title="Link to this definition"></a></dt>
+<dd><p>Approximate a mixture of scaled Gaussians by a single scaled Gaussian (moment matching). The overall weight
+(coefficient) is the sum of the component weights.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>components</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a> | <code class="xref py py-class docutils literal notranslate"><span class="pre">Iterable</span></code>[<a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a>]</span>) – a <a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a> with components along the first dimension or an iterable of
+such objects (which are concatenated)</p></li>
+<li><p><strong>log_weights</strong> – [optional] additional log weights, broadcastable to <code class="docutils literal notranslate"><span class="pre">components.log_coef</span></code></p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a> approximating the mixture</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.gaussian.GaussianCell.html" class="btn btn-neutral float-left" title="rbnet.gaussian.GaussianCell" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.gaussian.GaussianPrior.html" class="btn btn-neutral float-right" title="rbnet.gaussian.GaussianPrior" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

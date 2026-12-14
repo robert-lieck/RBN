@@ -1,0 +1,11 @@
+rbnet.multivariate\_normal.ApproximateMixture
+=============================================
+
+.. currentmodule:: rbnet.multivariate_normal
+
+.. autoclass:: ApproximateMixture
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
