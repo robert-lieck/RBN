@@ -20,6 +20,7 @@ from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences,
                     right_branching, left_branching)
 from model import make_rbn, binary_transition
 from fast_inside import batched_inside
+from exact import exact_marginal, exact_trees
 
 
 def batches_by_length(X, batch_size, rng=None):
@@ -39,17 +40,33 @@ def batches_by_length(X, batch_size, rng=None):
 
 
 @torch.no_grad()
-def evaluate(rbn, sents, X, batch_size=256):
+def evaluate(rbn, sents, X, batch_size=256, exact=False):
+    """
+    Bracket scores of the max trees (:meth:`~rbnet.gaussian.GaussianRBN.max_tree` criterion) and the (approximate)
+    log-likelihood. With ``exact``, the log-likelihood is the exact one (enumerating trees), the returned trees are the
+    exact MAP trees, and scores of the approximate max trees and the exact MBR trees are added.
+    """
     score = BracketScore()
     total_ll, total_words = 0., 0
     trees = [None] * len(sents)
-    for batch in batches_by_length(X, batch_size):
+    extra = dict(approx_max=([None] * len(sents)), mbr=([None] * len(sents))) if exact else {}
+    for batch in batches_by_length(X, 16 if exact else batch_size):
         xb = torch.as_tensor(np.stack([X[i] for i in batch]))
         ll, tb = batched_inside(rbn, xb, return_trees=True)
+        if exact:
+            ll, map_trees, mbr_trees, _ = exact_trees(rbn, xb)
+            for i, t_approx, t_mbr in zip(batch, tb, mbr_trees):
+                extra["approx_max"][i], extra["mbr"][i] = t_approx, t_mbr
+            tb = map_trees
         total_ll += float(ll.sum())
         total_words += xb.shape[0] * xb.shape[1]
         for i, t in zip(batch, tb):
             trees[i] = t
+    for name, ts in extra.items():
+        sc = BracketScore()
+        for s, t in zip(sents, ts):
+            sc.add(s["spans"], t, len(s["words"]))
+        extra[name] = sc.result()["corpus_f1"]
     rb, lb = BracketScore(), BracketScore()
     for s, t in zip(sents, trees):
         n = len(s["words"])
@@ -58,7 +75,7 @@ def evaluate(rbn, sents, X, batch_size=256):
         rb.add(right_branching(n), t, n)
         lb.add(left_branching(n), t, n)
     return dict(ll_per_word=total_ll / total_words, **score.result(), sim_right_branching=rb.result()["corpus_f1"],
-                sim_left_branching=lb.result()["corpus_f1"]), trees
+                sim_left_branching=lb.result()["corpus_f1"], **{f"{k}_corpus_f1": v for k, v in extra.items()}), trees
 
 
 def mbr_evaluate(rbn, sents, X, max_sents):
@@ -135,6 +152,8 @@ def main():
     p.add_argument("--non-term-std", type=float, default=0.5)
     p.add_argument("--term-std", type=float, default=0.5)
     p.add_argument("--reg", type=float, default=1e-2)
+    p.add_argument("--exact", action="store_true", help="train/evaluate with the exact likelihood (all trees; "
+                                                         "exact only for M=1, use with short sentences)")
     p.add_argument("--mbr", type=int, default=0, help="number of dev sentences for MBR evaluation (0: none)")
     p.add_argument("--time-limit", type=float, default=None, help="stop training after this many hours")
     p.add_argument("--seed", type=int, default=0)
@@ -167,7 +186,7 @@ def main():
     opt = torch.optim.Adam(rbn.parameters(), lr=args.lr)
 
     history = []
-    res, _ = evaluate(rbn, dev, Xdev)
+    res, _ = evaluate(rbn, dev, Xdev, exact=args.exact)
     history.append(dict(epoch=0, **{f"dev_{k}": v for k, v in res.items()}))
     print(json.dumps(history[-1]), flush=True)
     best = (res["ll_per_word"], 0)
@@ -179,7 +198,7 @@ def main():
             xb = torch.as_tensor(np.stack([Xtr[i] for i in batch]))
             opt.zero_grad()
             try:
-                ll = batched_inside(rbn, xb)
+                ll = exact_marginal(rbn, xb) if args.exact else batched_inside(rbn, xb)
                 loss = -ll.sum() / xb.shape[0] / xb.shape[1]
                 if not torch.isfinite(loss):
                     raise RuntimeError("non-finite loss")
@@ -192,7 +211,7 @@ def main():
             rbn.enforce_constraints()
             total += float(ll.sum())
             words += xb.shape[0] * xb.shape[1]
-        res, _ = evaluate(rbn, dev, Xdev)
+        res, _ = evaluate(rbn, dev, Xdev, exact=args.exact)
         trans = binary_transition(rbn)
         history.append(dict(epoch=epoch, train_ll_per_word=total / max(words, 1), skipped=skipped,
                             mixture_weights=trans.mixture_weights.log_p.exp().tolist(),
@@ -212,9 +231,9 @@ def main():
     init = make_rbn(args.dim, n_components=args.components, learn_maps=not args.fixed_maps,
                     diag_cov=not args.iso_cov, shared_cov=args.shared_cov, non_term_sqrt_cov=args.non_term_std,
                     term_trans_sqrt_cov=args.term_std, reg=args.reg, init_noise=args.init_noise, seed=args.seed)
-    final["wsj_all_init"], _ = evaluate(init, wsj_all, Xall)
+    final["wsj_all_init"], _ = evaluate(init, wsj_all, Xall, exact=args.exact)
     for name, ss, XX in [("dev", dev, Xdev), ("test", test, Xtest), ("wsj_all", wsj_all, Xall)]:
-        res, trees = evaluate(rbn, ss, XX)
+        res, trees = evaluate(rbn, ss, XX, exact=args.exact)
         final[name] = res
         if name == "dev":
             with open(os.path.join(args.out, "dev_trees.txt"), "w") as f:
