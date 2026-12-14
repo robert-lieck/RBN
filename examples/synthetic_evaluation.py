@@ -12,11 +12,20 @@ the inferred trees w.r.t. the ground-truth trees for 500 test sequences per nois
 
 It uses the *original* test data and the RBN parameters trained in the paper (:data:`rbnet.synthetic.PRETRAINED_PARAMS`)
 and also compares every single result to the per-sequence results stored with the paper code. With the new
-implementation, all tree estimates and scores are identical to the paper (up to floating point precision).
+implementation, all tree estimates and scores are identical to the paper: running the script prints
 
-Running the full evaluation takes a while (about 3000 x 5 seconds, parallelised over all CPUs), so this script is not
+.. code-block:: text
+
+          HC/CPD: 3000/3000 sequences identical to paper (max abs difference: 0)
+    RBN marginal: 2999/3000 sequences identical to paper (max abs difference: 0.00018)
+         RBN max: 3000/3000 sequences identical to paper (max abs difference: 0)
+
+(the one marginal score differing by more than 1e-4 is due to floating point precision).
+
+Running the full evaluation takes a while (about 1.5 hours on 4 CPUs), so this script is not
 executed when building the documentation. Run it with ``python examples/synthetic_evaluation.py [n_per_noise_level]``.
-These are the results (500 sequences per noise level):
+These are the results (500 sequences per noise level; error bars are 95% bootstrap confidence intervals), which
+are the same as in Figure 6a of the paper:
 
 .. image:: /images/synthetic_evaluation.png
    :alt: Precision, recall, and F1 score for the different methods and noise levels
