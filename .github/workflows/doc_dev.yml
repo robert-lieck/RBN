@@ -28,7 +28,8 @@ jobs:
       - name: Install LaTeX for math support
         run: |
           sudo apt-get update
-          sudo apt-get install texlive-full
+          # minimal LaTeX installation for sphinx.ext.imgmath (SVG output); texlive-full takes 10-20 minutes
+          sudo apt-get install -y --no-install-recommends texlive-latex-base texlive-latex-extra texlive-fonts-recommended dvisvgm
       - name: generate doc
         run: |
           pip install -r requirements.txt
