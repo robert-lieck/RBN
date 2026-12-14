@@ -138,6 +138,7 @@ def main():
     parser.add_argument("--max-len", type=int, default=8)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=str, default=None)
+    parser.add_argument("--skip-gaussian", action="store_true")
     args = parser.parse_args()
     if args.quick:
         args.n_train, args.n_test, args.epochs, args.k_eval = 30, 10, 2, 64
@@ -157,12 +158,18 @@ def main():
     print("GT test LL/obs, tree F1:", results["gt_test"], flush=True)
 
     # Gaussian RBN baseline (paper model, moment matching), parameters learned
-    print("== Gaussian RBN baseline ==", flush=True)
-    gauss = GaussianRBN(dim=2, scale=0.5, reg=1e-2)
-    results["gauss_train"] = train(gauss, [y for y, _ in train_data], args.epochs, 1e-2, None,
-                                   name="Gaussian RBN", particle=False)
-    results["gauss_test"] = evaluate_gaussian(gauss, test_data)
-    print("Gaussian RBN test LL/obs, tree F1:", results["gauss_test"], flush=True)
+    if args.skip_gaussian:
+        gauss = None
+    else:
+        print("== Gaussian RBN baseline ==", flush=True)
+        # the structural (terminal) probability is fixed to the true value 0.5 as for the neural RBN (learning it together
+        # with the covariances at lr=1e-2 made training diverge)
+        gauss = GaussianRBN(dim=2, scale=0.5, reg=1e-2)
+        results["gauss_train"] = train(gauss, [y for y, _ in train_data], max(1, args.epochs // 2), 3e-3, None,
+                                       name="Gaussian RBN", particle=False,
+                                       params=[p for n, p in gauss.named_parameters() if "structural" not in n])
+        results["gauss_test"] = evaluate_gaussian(gauss, test_data)
+        print("Gaussian RBN test LL/obs, tree F1:", results["gauss_test"], flush=True)
 
     # neural RBN
     print("== neural RBN ==", flush=True)
@@ -175,7 +182,7 @@ def main():
     if args.out:
         with open(args.out, "w") as f:
             json.dump(results, f, indent=1)
-        torch.save({"gt": gt.state_dict(), "neural": neural.state_dict(), "gauss": gauss.state_dict()},
+        torch.save({"gt": gt.state_dict(), "neural": neural.state_dict(), "gauss": None if gauss is None else gauss.state_dict()},
                    args.out.replace(".json", ".pt"))
 
 
