@@ -1,0 +1,6 @@
+rbnet.synthetic.PRETRAINED\_PARAMS
+==================================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autodata:: PRETRAINED_PARAMS

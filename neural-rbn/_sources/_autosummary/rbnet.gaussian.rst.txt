@@ -1,0 +1,45 @@
+rbnet.gaussian
+==============
+
+.. automodule:: rbnet.gaussian
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      roll_matrices
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+      :toctree:
+      :template: custom-class-template.rst
+   
+      Covariance
+      GaussianBinaryNonTerminalTransition
+      GaussianCell
+      GaussianNonTermVar
+      GaussianPrior
+      GaussianRBN
+      GaussianTerminalTransition
+      ScaledGaussian
+   
+   
+
+   
+   
+   
+
+
+

@@ -1,0 +1,886 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.neural &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">rbnet.neural</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for rbnet.neural</h1><div class="highlight"><pre>
+<span></span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Particle-based (importance sampling) inside algorithm for RBNs with continuous non-terminal variables and arbitrary,</span>
+<span class="sd">e.g. neural, transition densities (*neural RBNs*). This is a proof of concept.</span>
+
+<span class="sd">Overview</span>
+<span class="sd">--------</span>
+
+<span class="sd">For non-linear transitions, inside probabilities :math:`\beta(x_{i:k})` cannot be computed in closed form. Instead,</span>
+<span class="sd">each chart cell holds a set of :math:`K` weighted particles</span>
+
+<span class="sd">.. math::</span>
+<span class="sd">    \beta(x_{i:k}) \, dx_{i:k} \;\approx\; \sum_{m=1}^K w^{(m)}_{i:k} \, \delta\big(x_{i:k} - x^{(m)}_{i:k}\big) \, dx_{i:k}</span>
+
+<span class="sd">that represent the inside probability as a (non-normalised) measure. Particles are drawn *bottom-up* from an</span>
+<span class="sd">amortised proposal (an *encoder* or inverse model) and weighted by the forward model (the *decoder*), i.e. we do</span>
+<span class="sd">backward importance sampling:</span>
+
+<span class="sd">- **terminal transitions** (span 1): :math:`x \sim q_T(x \mid y_{i+1})` with weight</span>
+<span class="sd">  :math:`p_S(\mbox{term}) \, p_T(y_{i+1} \mid x) / (K \, q_T(x \mid y_{i+1}))`</span>
+<span class="sd">- **binary non-terminal transitions** (span &gt; 1), for each split point :math:`j`: pairs of child particles</span>
+<span class="sd">  :math:`(x_{i:j}^{(a)}, x_{j:k}^{(b)})` are combined, a parent is proposed as</span>
+<span class="sd">  :math:`x \sim q_N(x \mid x_{i:j}^{(a)}, x_{j:k}^{(b)})` and weighted by</span>
+
+<span class="sd">  .. math::</span>
+<span class="sd">    w = p_S(\mbox{non-term}) \,</span>
+<span class="sd">    \frac{p_N(x_{i:j}^{(a)}, x_{j:k}^{(b)} \mid x)}{q_N(x \mid x_{i:j}^{(a)}, x_{j:k}^{(b)})} \,</span>
+<span class="sd">    w_{i:j}^{(a)} \, w_{j:k}^{(b)} \, \frac{K_{i:j} K_{j:k}}{P}</span>
+
+<span class="sd">  where :math:`P` pairs are drawn out of the :math:`K_{i:j} K_{j:k}` possible ones (via random matchings, so that each</span>
+<span class="sd">  pair is equally likely to be selected); this is an unbiased estimate of the sum over all pairs.</span>
+<span class="sd">- the **sum over split points** (and transitions) is the union of all particles (the weighted particle sets just add</span>
+<span class="sd">  up as measures, which corresponds to stratified multiple importance sampling over split points)</span>
+<span class="sd">- the resulting pool is **reduced** to :math:`K` particles (see :func:`resample`) in an unbiased way</span>
+<span class="sd">- at the root, the marginal likelihood is :math:`\hat{p}(Y) = \sum_m w^{(m)}_{0:n} \, p_P(x^{(m)}_{0:n})`</span>
+
+<span class="sd">The structure (tree) is still marginalised exactly via the CYK-style inside recursion; only the continuous variables</span>
+<span class="sd">are sampled. :math:`\hat{p}(Y)` is an unbiased estimate of the marginal likelihood, so</span>
+<span class="sd">:math:`\mathbb{E}[\log\hat{p}(Y)] \le \log p(Y)` is an IWAE-style lower bound that can be maximised end-to-end</span>
+<span class="sd">(proposals are reparameterised; resampling indices are treated as constants).</span>
+
+<span class="sd">Keeping coverage when reducing particles</span>
+<span class="sd">----------------------------------------</span>
+
+<span class="sd">Exact dynamic programming never loses a sub-solution that looks bad locally but turns out to be the only good</span>
+<span class="sd">explanation further up. Sampling may. :func:`resample` counteracts this in two unbiased ways:</span>
+
+<span class="sd">- **stratification over split points:** every split point (and the terminal transition) keeps at least</span>
+<span class="sd">  ``min_per_group`` particles; the remaining budget is allocated proportional to the (tempered) mass of each group</span>
+<span class="sd">- **tempering:** within a group, particles are selected with probability :math:`\pi_m \propto w_m^\alpha` and get the</span>
+<span class="sd">  weight :math:`w_m / (K_g \pi_m)`; :math:`\alpha &lt; 1` keeps more low-weight particles alive (at the cost of more</span>
+<span class="sd">  variance), :math:`\alpha = 1` is standard importance resampling, :math:`\alpha = 0` is uniform subsampling</span>
+
+<span class="sd">Both keep the particle approximation unbiased, because only the *selection* probabilities change, which is corrected</span>
+<span class="sd">for by the weights.</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">Optional</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torch.distributions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Normal</span><span class="p">,</span> <span class="n">Independent</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">rbnet.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">NonTermVar</span><span class="p">,</span> <span class="n">Transition</span><span class="p">,</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">Prior</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rbnet.sequential</span><span class="w"> </span><span class="kn">import</span> <span class="n">SequentialRBN</span>
+
+
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+<span class="c1"># Particle sets and resampling</span>
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+
+<div class="viewcode-block" id="ParticleSet">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleSet</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A weighted particle approximation :math:`\sum_m \exp(\mbox{log\_w}_m) \, \delta(x - x_m)` of an inside</span>
+<span class="sd">    probability. The remaining fields record the ancestry of each particle, which allows tracing back trees: ``split``</span>
+<span class="sd">    is the split point (``-1`` for terminal transitions), ``left`` and ``right`` the indices of the child particles in</span>
+<span class="sd">    the respective child cells.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">x</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>        <span class="c1"># (N, D)</span>
+    <span class="n">log_w</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>    <span class="c1"># (N,)</span>
+    <span class="n">split</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>    <span class="c1"># (N,) long</span>
+    <span class="n">left</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>     <span class="c1"># (N,) long</span>
+    <span class="n">right</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>    <span class="c1"># (N,) long</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">size</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+<div class="viewcode-block" id="ParticleSet.cat">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet.cat">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">cat</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">sets</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">sets</span><span class="p">)))</span></div>
+
+
+<div class="viewcode-block" id="ParticleSet.index">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet.index">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">index</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">idx</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">ParticleSet</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="p">))</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_systematic</span><span class="p">(</span><span class="n">probs</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Systematic resampling: ``n`` indices drawn with expected counts ``n * probs``.&quot;&quot;&quot;</span>
+    <span class="n">u</span> <span class="o">=</span> <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="n">generator</span><span class="p">)</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">probs</span><span class="o">.</span><span class="n">dtype</span><span class="p">))</span> <span class="o">/</span> <span class="n">n</span>
+    <span class="n">cdf</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">probs</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">cdf</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.</span>
+    <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">cdf</span><span class="p">,</span> <span class="n">u</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">max</span><span class="o">=</span><span class="mf">1.</span> <span class="o">-</span> <span class="mf">1e-12</span><span class="p">))</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">max</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">probs</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_allocate</span><span class="p">(</span><span class="n">log_mass</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="n">budget</span><span class="p">,</span> <span class="n">min_per_group</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Allocate ``budget`` slots to groups with given (tempered) log-masses, at least ``min_per_group`` per group (unless a</span>
+<span class="sd">    group is smaller), at most ``sizes[g]`` per group, the rest proportional to mass (largest remainder).</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">G</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">sizes</span><span class="p">)</span>
+    <span class="n">alloc</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">sizes</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">sizes</span><span class="p">,</span> <span class="n">min_per_group</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">alloc</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">&gt;</span> <span class="n">budget</span><span class="p">:</span>
+        <span class="c1"># not enough budget for minimum allocation: fall back to proportional allocation (at least one each, if possible)</span>
+        <span class="n">alloc</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">sizes</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">sizes</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">alloc</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">&gt;</span> <span class="n">budget</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;budget smaller than number of groups&quot;</span><span class="p">)</span>
+    <span class="n">remaining</span> <span class="o">=</span> <span class="n">budget</span> <span class="o">-</span> <span class="nb">int</span><span class="p">(</span><span class="n">alloc</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+    <span class="k">while</span> <span class="n">remaining</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">free</span> <span class="o">=</span> <span class="n">alloc</span> <span class="o">&lt;</span> <span class="n">sizes</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">free</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="k">break</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">free</span><span class="p">,</span> <span class="n">log_mass</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">))</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">ideal</span> <span class="o">=</span> <span class="n">p</span> <span class="o">*</span> <span class="n">remaining</span>
+        <span class="n">add</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">ideal</span><span class="o">.</span><span class="n">floor</span><span class="p">()</span><span class="o">.</span><span class="n">long</span><span class="p">(),</span> <span class="n">sizes</span> <span class="o">-</span> <span class="n">alloc</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">add</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="c1"># hand out one slot to the group with largest remainder</span>
+            <span class="n">rem</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">free</span><span class="p">,</span> <span class="n">ideal</span> <span class="o">-</span> <span class="n">ideal</span><span class="o">.</span><span class="n">floor</span><span class="p">(),</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="o">-</span><span class="mf">1.</span><span class="p">))</span>
+            <span class="n">add</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">alloc</span><span class="p">)</span>
+            <span class="n">add</span><span class="p">[</span><span class="n">rem</span><span class="o">.</span><span class="n">argmax</span><span class="p">()]</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="n">alloc</span> <span class="o">=</span> <span class="n">alloc</span> <span class="o">+</span> <span class="n">add</span>
+        <span class="n">remaining</span> <span class="o">=</span> <span class="n">budget</span> <span class="o">-</span> <span class="nb">int</span><span class="p">(</span><span class="n">alloc</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+    <span class="k">return</span> <span class="n">alloc</span>
+
+
+<div class="viewcode-block" id="resample">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.resample.html#rbnet.neural.resample">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">resample</span><span class="p">(</span><span class="n">particles</span><span class="p">:</span> <span class="n">ParticleSet</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">groups</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">min_per_group</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ParticleSet</span><span class="p">:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Reduce a weighted particle set to (at most) ``n`` particles in an unbiased way, i.e., such that</span>
+<span class="sd">    :math:`\mathbb{E}[\sum_m \tilde{w}_m f(\tilde{x}_m)] = \sum_m w_m f(x_m)` for any :math:`f`.</span>
+
+<span class="sd">    Particles are stratified by ``groups`` (e.g. split points); each group :math:`g` gets :math:`K_g` slots (at least</span>
+<span class="sd">    ``min_per_group``, the rest proportional to the tempered group mass :math:`(\sum_{m\in g} w_m)^\alpha`). Within a</span>
+<span class="sd">    group, :math:`K_g` particles are selected via systematic resampling with probabilities</span>
+<span class="sd">    :math:`\pi_m \propto w_m^\alpha` and get weights :math:`w_m / (K_g \pi_m)`. Selection probabilities are computed</span>
+<span class="sd">    from detached weights, so gradients flow through the weights of the selected particles.</span>
+
+<span class="sd">    :param particles: :class:`ParticleSet` to reduce</span>
+<span class="sd">    :param n: maximum number of particles to keep</span>
+<span class="sd">    :param groups: [optional] integer tensor with a group label for each particle</span>
+<span class="sd">    :param alpha: tempering exponent for selection probabilities (and group allocation)</span>
+<span class="sd">    :param min_per_group: minimum number of slots per group</span>
+<span class="sd">    :return: reduced :class:`ParticleSet`</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">N</span> <span class="o">=</span> <span class="n">particles</span><span class="o">.</span><span class="n">size</span>
+    <span class="k">if</span> <span class="n">N</span> <span class="o">&lt;=</span> <span class="n">n</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">particles</span>
+    <span class="n">log_w</span> <span class="o">=</span> <span class="n">particles</span><span class="o">.</span><span class="n">log_w</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+    <span class="n">finite</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">log_w</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">finite</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">particles</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">groups</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">groups</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+    <span class="c1"># drop zero-weight particles</span>
+    <span class="n">particles</span><span class="p">,</span> <span class="n">log_w</span><span class="p">,</span> <span class="n">groups</span> <span class="o">=</span> <span class="n">particles</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">finite</span><span class="p">),</span> <span class="n">log_w</span><span class="p">[</span><span class="n">finite</span><span class="p">],</span> <span class="n">groups</span><span class="p">[</span><span class="n">finite</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">particles</span><span class="o">.</span><span class="n">size</span> <span class="o">&lt;=</span> <span class="n">n</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">particles</span>
+    <span class="n">labels</span><span class="p">,</span> <span class="n">groups</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">G</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">G</span> <span class="o">&gt;</span> <span class="n">n</span><span class="p">:</span>
+        <span class="c1"># too many groups: no stratification</span>
+        <span class="n">groups</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span>
+        <span class="n">G</span> <span class="o">=</span> <span class="mi">1</span>
+    <span class="n">sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">groups</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="n">G</span><span class="p">)</span>
+    <span class="n">group_log_mass</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="n">log_w</span><span class="p">[</span><span class="n">groups</span> <span class="o">==</span> <span class="n">g</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">G</span><span class="p">)])</span>
+    <span class="n">alloc</span> <span class="o">=</span> <span class="n">_allocate</span><span class="p">(</span><span class="n">alpha</span> <span class="o">*</span> <span class="n">group_log_mass</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">min_per_group</span><span class="p">)</span>
+    <span class="n">keep_idx</span><span class="p">,</span> <span class="n">keep_log_w</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">G</span><span class="p">):</span>
+        <span class="n">idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">groups</span> <span class="o">==</span> <span class="n">g</span><span class="p">)</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">alloc</span><span class="p">[</span><span class="n">g</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="o">&gt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">idx</span><span class="p">):</span>
+            <span class="n">keep_idx</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">idx</span><span class="p">)</span>
+            <span class="n">keep_log_w</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">particles</span><span class="o">.</span><span class="n">log_w</span><span class="p">[</span><span class="n">idx</span><span class="p">])</span>
+            <span class="k">continue</span>
+        <span class="n">log_pi</span> <span class="o">=</span> <span class="p">(</span><span class="n">alpha</span> <span class="o">*</span> <span class="n">log_w</span><span class="p">[</span><span class="n">idx</span><span class="p">])</span><span class="o">.</span><span class="n">log_softmax</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">sel</span> <span class="o">=</span> <span class="n">_systematic</span><span class="p">(</span><span class="n">log_pi</span><span class="o">.</span><span class="n">exp</span><span class="p">(),</span> <span class="n">k</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="n">generator</span><span class="p">)</span>
+        <span class="n">keep_idx</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">idx</span><span class="p">[</span><span class="n">sel</span><span class="p">])</span>
+        <span class="n">keep_log_w</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">particles</span><span class="o">.</span><span class="n">log_w</span><span class="p">[</span><span class="n">idx</span><span class="p">[</span><span class="n">sel</span><span class="p">]]</span> <span class="o">-</span> <span class="n">log_pi</span><span class="p">[</span><span class="n">sel</span><span class="p">]</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+    <span class="n">keep_idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">keep_idx</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">particles</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">keep_idx</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">log_w</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">keep_log_w</span><span class="p">))</span></div>
+
+
+
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+<span class="c1"># Conditional densities (decoders and encoders)</span>
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+
+<div class="viewcode-block" id="ConditionalDiagGaussian">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A conditional diagonal Gaussian :math:`\mathcal{N}(z; \mu(c), \mbox{diag}(\sigma(c))^2)` where :math:`\mu` is an</span>
+<span class="sd">    MLP (or a linear/affine map if ``hidden=()``) and :math:`\sigma` is either a learned constant or also predicted by</span>
+<span class="sd">    the network (``state_dependent_std=True``, bounded to ``[min_std, max_std]``).</span>
+
+<span class="sd">    Used both as decoder (forward model, e.g. :math:`p_N(x_{i:j}, x_{j:k} \mid x_{i:k})` with ``in_dim=D``,</span>
+<span class="sd">    ``out_dim=2D``) and as encoder (proposal, e.g. :math:`q_N(x_{i:k} \mid x_{i:j}, x_{j:k})` with ``in_dim=2D``,</span>
+<span class="sd">    ``out_dim=D``).</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">activation</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Tanh</span><span class="p">,</span> <span class="n">init_std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span>
+                 <span class="n">state_dependent_std</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">min_std</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">max_std</span><span class="o">=</span><span class="mf">10.</span><span class="p">,</span> <span class="n">residual</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        :param in_dim: dimensionality of the conditioning variable</span>
+<span class="sd">        :param out_dim: dimensionality of the generated variable</span>
+<span class="sd">        :param hidden: sizes of hidden layers (empty for an affine map)</span>
+<span class="sd">        :param activation: activation function</span>
+<span class="sd">        :param init_std: initial standard deviation</span>
+<span class="sd">        :param state_dependent_std: whether the standard deviation is predicted by the network</span>
+<span class="sd">        :param min_std: lower bound for the standard deviation</span>
+<span class="sd">        :param max_std: upper bound for state-dependent standard deviations</span>
+<span class="sd">        :param residual: add a fixed linear &quot;skip&quot; path that tiles/averages the input to the output (so the network</span>
+<span class="sd">         starts close to the identity-like map used by the Gaussian RBN)</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">in_dim</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span> <span class="o">=</span> <span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">state_dependent_std</span> <span class="o">=</span> <span class="n">state_dependent_std</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">min_std</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_std</span> <span class="o">=</span> <span class="n">min_std</span><span class="p">,</span> <span class="n">max_std</span>
+        <span class="n">layers</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">in_dim</span>
+        <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">hidden</span><span class="p">:</span>
+            <span class="n">layers</span> <span class="o">+=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">h</span><span class="p">),</span> <span class="n">activation</span><span class="p">()]</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="n">h</span>
+        <span class="n">n_out</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">out_dim</span> <span class="k">if</span> <span class="n">state_dependent_std</span> <span class="k">else</span> <span class="n">out_dim</span>
+        <span class="n">last</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">n_out</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">hidden</span><span class="p">:</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">zeros_</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">weight</span><span class="p">)</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">zeros_</span><span class="p">(</span><span class="n">last</span><span class="o">.</span><span class="n">bias</span><span class="p">)</span>
+        <span class="n">layers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">last</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">net</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span><span class="o">*</span><span class="n">layers</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">register_buffer</span><span class="p">(</span><span class="s2">&quot;skip&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_skip_matrix</span><span class="p">(</span><span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span><span class="p">)</span> <span class="k">if</span> <span class="n">residual</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">expm1</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">init_std</span> <span class="o">-</span> <span class="n">min_std</span><span class="p">,</span> <span class="mf">1e-6</span><span class="p">)))</span>
+        <span class="k">if</span> <span class="n">state_dependent_std</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+                <span class="n">last</span><span class="o">.</span><span class="n">bias</span><span class="p">[</span><span class="n">out_dim</span><span class="p">:]</span> <span class="o">=</span> <span class="n">raw</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raw_std</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raw_std</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">out_dim</span><span class="p">,),</span> <span class="n">raw</span><span class="p">))</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_skip_matrix</span><span class="p">(</span><span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Map that copies the input to each output block (out &gt; in) or averages input blocks (in &gt; out).&quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="n">in_dim</span> <span class="o">==</span> <span class="n">out_dim</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">in_dim</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">out_dim</span> <span class="o">%</span> <span class="n">in_dim</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">in_dim</span><span class="p">)</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">out_dim</span> <span class="o">//</span> <span class="n">in_dim</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">in_dim</span> <span class="o">%</span> <span class="n">out_dim</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">out_dim</span><span class="p">)</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">in_dim</span> <span class="o">//</span> <span class="n">out_dim</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">in_dim</span> <span class="o">//</span> <span class="n">out_dim</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">out_dim</span><span class="p">,</span> <span class="n">in_dim</span><span class="p">)</span>
+
+<div class="viewcode-block" id="ConditionalDiagGaussian.set_affine">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian.set_affine">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">set_affine</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">weight</span><span class="p">,</span> <span class="n">bias</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Set parameters of an affine model (``hidden=()``), e.g. to reproduce a known linear-Gaussian model.&quot;&quot;&quot;</span>
+        <span class="n">lin</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">net</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">w</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">weight</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">lin</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">w</span> <span class="o">=</span> <span class="n">w</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip</span>
+            <span class="n">lin</span><span class="o">.</span><span class="n">weight</span><span class="p">[:</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">]</span> <span class="o">=</span> <span class="n">w</span>
+            <span class="n">lin</span><span class="o">.</span><span class="n">bias</span><span class="p">[:</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.</span> <span class="k">if</span> <span class="n">bias</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">bias</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">lin</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">std</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">raw</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">expm1</span><span class="p">((</span><span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">std</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">lin</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_std</span><span class="p">)</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)))</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">state_dependent_std</span><span class="p">:</span>
+                    <span class="n">lin</span><span class="o">.</span><span class="n">weight</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">:]</span> <span class="o">=</span> <span class="mf">0.</span>
+                    <span class="n">lin</span><span class="o">.</span><span class="n">bias</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">:]</span> <span class="o">=</span> <span class="n">raw</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">raw_std</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">raw</span></div>
+
+
+<div class="viewcode-block" id="ConditionalDiagGaussian.forward">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian.forward">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">c</span><span class="p">):</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">net</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+        <span class="n">mean</span> <span class="o">=</span> <span class="n">out</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="p">:</span><span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">]</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">mean</span> <span class="o">=</span> <span class="n">mean</span> <span class="o">+</span> <span class="n">c</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip</span><span class="o">.</span><span class="n">T</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">state_dependent_std</span><span class="p">:</span>
+            <span class="n">std</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">min_std</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">softplus</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_dim</span><span class="p">:])</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">max</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_std</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">std</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">min_std</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">softplus</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">raw_std</span><span class="p">))</span><span class="o">.</span><span class="n">expand_as</span><span class="p">(</span><span class="n">mean</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Independent</span><span class="p">(</span><span class="n">Normal</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">std</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+<span class="c1"># RBN components</span>
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+
+<div class="viewcode-block" id="ParticleNonTermVar">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleNonTermVar.html#rbnet.neural.ParticleNonTermVar">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleNonTermVar</span><span class="p">(</span><span class="n">NonTermVar</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A real-valued non-terminal variable whose inside probabilities are represented by :class:`ParticleSet`\\ s.</span>
+<span class="sd">    Mixtures are unions of particle sets, reduced to ``n_particles`` via :func:`resample`.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">n_particles</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">min_per_group</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">=</span> <span class="n">dim</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span> <span class="o">=</span> <span class="n">n_particles</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">=</span> <span class="n">alpha</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">min_per_group</span> <span class="o">=</span> <span class="n">min_per_group</span>
+
+<div class="viewcode-block" id="ParticleNonTermVar.get_chart">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleNonTermVar.html#rbnet.neural.ParticleNonTermVar.get_chart">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_chart</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{}</span></div>
+
+
+<div class="viewcode-block" id="ParticleNonTermVar.mixture">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleNonTermVar.html#rbnet.neural.ParticleNonTermVar.mixture">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="n">groups</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        :param components: iterable of :class:`ParticleSet` objects (e.g. one per split point and transition)</span>
+<span class="sd">        :param groups: [optional] group label for each component (defaults to one group per component)</span>
+<span class="sd">        :return: reduced :class:`ParticleSet`</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">components</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">components</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">groups</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">groups</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">))</span>
+        <span class="n">labels</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">c</span><span class="o">.</span><span class="n">size</span><span class="p">,),</span> <span class="n">g</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">components</span><span class="p">,</span> <span class="n">groups</span><span class="p">)])</span>
+        <span class="n">pool</span> <span class="o">=</span> <span class="n">ParticleSet</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">components</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">resample</span><span class="p">(</span><span class="n">pool</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span><span class="p">,</span> <span class="n">groups</span><span class="o">=</span><span class="n">labels</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="n">min_per_group</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">min_per_group</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ParticleTerminalTransition">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleTerminalTransition.html#rbnet.neural.ParticleTerminalTransition">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleTerminalTransition</span><span class="p">(</span><span class="n">Transition</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Terminal transition :math:`p_T(y_{i+1} \mid x_{i:i+1})` (decoder) with proposal :math:`q_T(x_{i:i+1} \mid y_{i+1})`</span>
+<span class="sd">    (encoder). Only applies to spans of length one. Returns a list with one :class:`ParticleSet` of</span>
+<span class="sd">    ``n_particles`` proposals.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">decoder</span><span class="p">,</span> <span class="n">encoder</span><span class="p">,</span> <span class="n">n_particles</span><span class="o">=</span><span class="mi">64</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span> <span class="o">=</span> <span class="n">decoder</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span> <span class="o">=</span> <span class="n">encoder</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span> <span class="o">=</span> <span class="n">n_particles</span>
+
+<div class="viewcode-block" id="ParticleTerminalTransition.inside_marginals">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleTerminalTransition.html#rbnet.neural.ParticleTerminalTransition.inside_marginals">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inside_marginals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="n">terminal_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="n">location</span>
+        <span class="k">if</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="n">terminal_chart</span><span class="p">[</span><span class="n">start</span><span class="p">]</span>
+        <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span><span class="p">(</span><span class="n">y</span><span class="p">[</span><span class="kc">None</span><span class="p">])</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">q</span><span class="o">.</span><span class="n">rsample</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span><span class="p">,))[:,</span> <span class="mi">0</span><span class="p">]</span>                      <span class="c1"># (K, D)</span>
+        <span class="n">log_w</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">decoder</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">y</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span> <span class="o">-</span> <span class="n">q</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">x</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])[:,</span> <span class="mi">0</span><span class="p">]</span>
+                 <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span><span class="p">))</span>
+        <span class="n">minus_one</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">n_particles</span><span class="p">,),</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">ParticleSet</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">log_w</span><span class="p">,</span> <span class="n">minus_one</span><span class="p">,</span> <span class="n">minus_one</span><span class="p">,</span> <span class="n">minus_one</span><span class="p">)]</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ParticleBinaryTransition">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleBinaryTransition.html#rbnet.neural.ParticleBinaryTransition">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleBinaryTransition</span><span class="p">(</span><span class="n">Transition</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Binary non-terminal transition :math:`p_N(x_{i:j}, x_{j:k} \mid x_{i:k})` (decoder, a density over the</span>
+<span class="sd">    concatenated children) with proposal :math:`q_N(x_{i:k} \mid x_{i:j}, x_{j:k})` (encoder). For each split point,</span>
+<span class="sd">    ``pairs_factor * K`` child pairs are selected via random matchings and one parent is proposed for each pair. All</span>
+<span class="sd">    split points are processed in one batch. Returns one :class:`ParticleSet` per split point.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">decoder</span><span class="p">,</span> <span class="n">encoder</span><span class="p">,</span> <span class="n">pairs_factor</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">all_pairs</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">left_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">right_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        :param decoder: conditional density over concatenated children given parent</span>
+<span class="sd">        :param encoder: conditional density over parent given concatenated children</span>
+<span class="sd">        :param pairs_factor: number of random matchings per split point (each matching uses every left and every right</span>
+<span class="sd">         particle once, if they have the same number of particles)</span>
+<span class="sd">        :param all_pairs: use all combinations of child particles instead (quadratic cost)</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span> <span class="o">=</span> <span class="n">decoder</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span> <span class="o">=</span> <span class="n">encoder</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">pairs_factor</span> <span class="o">=</span> <span class="n">pairs_factor</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">all_pairs</span> <span class="o">=</span> <span class="n">all_pairs</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">left_idx</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">right_idx</span> <span class="o">=</span> <span class="n">left_idx</span><span class="p">,</span> <span class="n">right_idx</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_pairs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_l</span><span class="p">,</span> <span class="n">n_r</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Indices of child pairs. Each of the ``n_l * n_r`` pairs has the same marginal probability of being selected,</span>
+<span class="sd">        so reweighting by ``n_l * n_r / n_pairs`` gives an unbiased estimate of the sum over all pairs.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">all_pairs</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">meshgrid</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n_l</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n_r</span><span class="p">),</span> <span class="n">indexing</span><span class="o">=</span><span class="s2">&quot;ij&quot;</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">a</span><span class="o">.</span><span class="n">flatten</span><span class="p">(),</span> <span class="n">b</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">n_l</span> <span class="o">==</span> <span class="n">n_r</span><span class="p">:</span>
+            <span class="c1"># random matchings (each particle is used exactly once per matching)</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">randperm</span><span class="p">(</span><span class="n">n_l</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pairs_factor</span><span class="p">)])</span>
+            <span class="n">b</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">randperm</span><span class="p">(</span><span class="n">n_r</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pairs_factor</span><span class="p">)])</span>
+            <span class="k">return</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pairs_factor</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="n">n_l</span><span class="p">,</span> <span class="n">n_r</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="n">n_l</span><span class="p">,</span> <span class="p">(</span><span class="n">n</span><span class="p">,)),</span> <span class="n">torch</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="n">n_r</span><span class="p">,</span> <span class="p">(</span><span class="n">n</span><span class="p">,))</span>
+
+<div class="viewcode-block" id="ParticleBinaryTransition.inside_marginals">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleBinaryTransition.html#rbnet.neural.ParticleBinaryTransition.inside_marginals">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inside_marginals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="n">terminal_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="n">location</span>
+        <span class="k">if</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">xl</span><span class="p">,</span> <span class="n">xr</span><span class="p">,</span> <span class="n">lw</span><span class="p">,</span> <span class="n">js</span><span class="p">,</span> <span class="n">ia</span><span class="p">,</span> <span class="n">ib</span><span class="p">,</span> <span class="n">log_corr</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">split</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">end</span><span class="p">):</span>
+            <span class="n">left</span> <span class="o">=</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">left_idx</span><span class="p">][</span><span class="n">start</span><span class="p">,</span> <span class="n">split</span><span class="p">]</span>
+            <span class="n">right</span> <span class="o">=</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">right_idx</span><span class="p">][</span><span class="n">split</span><span class="p">,</span> <span class="n">end</span><span class="p">]</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pairs</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">size</span><span class="p">,</span> <span class="n">right</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+            <span class="n">xl</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="n">a</span><span class="p">])</span>
+            <span class="n">xr</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">right</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="n">b</span><span class="p">])</span>
+            <span class="n">lw</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">log_w</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">+</span> <span class="n">right</span><span class="o">.</span><span class="n">log_w</span><span class="p">[</span><span class="n">b</span><span class="p">]</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">left</span><span class="o">.</span><span class="n">size</span> <span class="o">*</span> <span class="n">right</span><span class="o">.</span><span class="n">size</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="p">)))</span>
+            <span class="n">js</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="p">),),</span> <span class="n">split</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">))</span>
+            <span class="n">ia</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+            <span class="n">ib</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+        <span class="n">children</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">xl</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">xr</span><span class="p">)],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># (P, 2D)</span>
+        <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encoder</span><span class="p">(</span><span class="n">children</span><span class="p">)</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">q</span><span class="o">.</span><span class="n">rsample</span><span class="p">()</span>                                                <span class="c1"># (P, D)</span>
+        <span class="n">log_w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">decoder</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">children</span><span class="p">)</span> <span class="o">-</span> <span class="n">q</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">lw</span><span class="p">)</span>
+        <span class="n">js</span><span class="p">,</span> <span class="n">ia</span><span class="p">,</span> <span class="n">ib</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">js</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">ia</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">ib</span><span class="p">)</span>
+        <span class="n">sizes</span> <span class="o">=</span> <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">xl</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">ParticleSet</span><span class="p">(</span><span class="o">*</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">sizes</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">log_w</span><span class="p">,</span> <span class="n">js</span><span class="p">,</span> <span class="n">ia</span><span class="p">,</span> <span class="n">ib</span><span class="p">)))]</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ParticleCell">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleCell.html#rbnet.neural.ParticleCell">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleCell</span><span class="p">(</span><span class="n">Cell</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Cell with a terminal and a binary transition and a static structural distribution over the two.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable</span><span class="p">,</span> <span class="n">terminal_transition</span><span class="p">,</span> <span class="n">binary_transition</span><span class="p">,</span> <span class="n">terminal_prob</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">learn_structure</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">variable</span><span class="o">=</span><span class="n">variable</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">terminal_transition</span> <span class="o">=</span> <span class="n">terminal_transition</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">binary_transition</span> <span class="o">=</span> <span class="n">binary_transition</span>
+        <span class="n">logit</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">terminal_prob</span><span class="p">)</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">terminal_prob</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">learn_structure</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">terminal_logit</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">logit</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">register_buffer</span><span class="p">(</span><span class="s2">&quot;terminal_logit&quot;</span><span class="p">,</span> <span class="n">logit</span><span class="p">)</span>
+
+<div class="viewcode-block" id="ParticleCell.transitions">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleCell.html#rbnet.neural.ParticleCell.transitions">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">transitions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">yield from</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">terminal_transition</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">binary_transition</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="ParticleCell.inside_mixture">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleCell.html#rbnet.neural.ParticleCell.inside_mixture">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inside_mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inside_marginals</span><span class="p">):</span>
+        <span class="n">term</span><span class="p">,</span> <span class="n">binary</span> <span class="o">=</span> <span class="n">inside_marginals</span>
+        <span class="n">log_p_term</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">logsigmoid</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">terminal_logit</span><span class="p">)</span>
+        <span class="n">log_p_non_term</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">logsigmoid</span><span class="p">(</span><span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">terminal_logit</span><span class="p">)</span>
+        <span class="n">components</span> <span class="o">=</span> <span class="p">([</span><span class="n">p</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">log_w</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">log_w</span> <span class="o">+</span> <span class="n">log_p_term</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">term</span><span class="p">]</span> <span class="o">+</span>
+                      <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">log_w</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">log_w</span> <span class="o">+</span> <span class="n">log_p_non_term</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">binary</span><span class="p">])</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">variable</span><span class="o">.</span><span class="n">mixture</span><span class="p">(</span><span class="n">components</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ParticlePrior">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticlePrior.html#rbnet.neural.ParticlePrior">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticlePrior</span><span class="p">(</span><span class="n">Prior</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Prior :math:`p_P(x_{0:n})`; the marginal log-likelihood is estimated as</span>
+<span class="sd">    :math:`\log \sum_m w^{(m)}_{0:n} \, p_P(x^{(m)}_{0:n})`.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">mean</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">learn</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="n">mean</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">())</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+        <span class="n">log_std</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">std</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">())</span><span class="o">.</span><span class="n">log</span><span class="p">()</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">learn</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_std</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">mean</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">log_std</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">register_buffer</span><span class="p">(</span><span class="s2">&quot;mean&quot;</span><span class="p">,</span> <span class="n">mean</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">register_buffer</span><span class="p">(</span><span class="s2">&quot;log_std&quot;</span><span class="p">,</span> <span class="n">log_std</span><span class="p">)</span>
+
+<div class="viewcode-block" id="ParticlePrior.distribution">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticlePrior.html#rbnet.neural.ParticlePrior.distribution">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">distribution</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Independent</span><span class="p">(</span><span class="n">Normal</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_std</span><span class="o">.</span><span class="n">exp</span><span class="p">()),</span> <span class="mi">1</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticlePrior.root_log_weights">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticlePrior.html#rbnet.neural.ParticlePrior.root_log_weights">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">root_log_weights</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">root</span><span class="o">.</span><span class="n">log_w</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">distribution</span><span class="p">()</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">x</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticlePrior.marginal_likelihood">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticlePrior.html#rbnet.neural.ParticlePrior.marginal_likelihood">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">marginal_likelihood</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root_location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root_log_weights</span><span class="p">(</span><span class="n">inside_chart</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">root_location</span><span class="p">]),</span> <span class="mi">0</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ParticleRBN">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ParticleRBN</span><span class="p">(</span><span class="n">SequentialRBN</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    An RBN with a single continuous non-terminal variable type of dimensionality ``dim`` that generates</span>
+<span class="sd">    ``obs_dim``-dimensional observations, with arbitrary transition densities and particle-based inside computation.</span>
+<span class="sd">    :meth:`inside` returns the estimated marginal *log*-likelihood :math:`\log\hat{p}(Y)`.</span>
+
+<span class="sd">    Use :meth:`neural` or :meth:`linear_gaussian` to construct instances.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">,</span> <span class="n">terminal_decoder</span><span class="p">,</span> <span class="n">terminal_encoder</span><span class="p">,</span> <span class="n">binary_decoder</span><span class="p">,</span> <span class="n">binary_encoder</span><span class="p">,</span>
+                 <span class="n">prior</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">n_particles</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">min_per_group</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">pairs_factor</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">all_pairs</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                 <span class="n">terminal_prob</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">learn_structure</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">variable</span> <span class="o">=</span> <span class="n">ParticleNonTermVar</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">n_particles</span><span class="o">=</span><span class="n">n_particles</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">alpha</span><span class="p">,</span> <span class="n">min_per_group</span><span class="o">=</span><span class="n">min_per_group</span><span class="p">)</span>
+        <span class="n">cell</span> <span class="o">=</span> <span class="n">ParticleCell</span><span class="p">(</span>
+            <span class="n">variable</span><span class="o">=</span><span class="n">variable</span><span class="p">,</span>
+            <span class="n">terminal_transition</span><span class="o">=</span><span class="n">ParticleTerminalTransition</span><span class="p">(</span><span class="n">terminal_decoder</span><span class="p">,</span> <span class="n">terminal_encoder</span><span class="p">,</span> <span class="n">n_particles</span><span class="o">=</span><span class="n">n_particles</span><span class="p">),</span>
+            <span class="n">binary_transition</span><span class="o">=</span><span class="n">ParticleBinaryTransition</span><span class="p">(</span><span class="n">binary_decoder</span><span class="p">,</span> <span class="n">binary_encoder</span><span class="p">,</span>
+                                                       <span class="n">pairs_factor</span><span class="o">=</span><span class="n">pairs_factor</span><span class="p">,</span> <span class="n">all_pairs</span><span class="o">=</span><span class="n">all_pairs</span><span class="p">),</span>
+            <span class="n">terminal_prob</span><span class="o">=</span><span class="n">terminal_prob</span><span class="p">,</span> <span class="n">learn_structure</span><span class="o">=</span><span class="n">learn_structure</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">cells</span><span class="o">=</span><span class="p">[</span><span class="n">cell</span><span class="p">],</span> <span class="n">prior</span><span class="o">=</span><span class="n">ParticlePrior</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span> <span class="k">if</span> <span class="n">prior</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">prior</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">obs_dim</span> <span class="o">=</span> <span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span>
+
+<div class="viewcode-block" id="ParticleRBN.neural">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.neural">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">neural</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">state_dependent_std</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">init_std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Neural RBN: all decoders and encoders are MLPs with Gaussian outputs (see :class:`ConditionalDiagGaussian`).</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">obs_dim</span> <span class="o">=</span> <span class="n">dim</span> <span class="k">if</span> <span class="n">obs_dim</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">obs_dim</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">g</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="n">hidden</span><span class="p">,</span> <span class="n">state_dependent_std</span><span class="o">=</span><span class="n">state_dependent_std</span><span class="p">,</span>
+                                           <span class="n">init_std</span><span class="o">=</span><span class="n">init_std</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">,</span>
+                   <span class="n">terminal_decoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">),</span> <span class="n">terminal_encoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">obs_dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">),</span>
+                   <span class="n">binary_decoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">),</span> <span class="n">binary_encoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">),</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.linear_gaussian">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.linear_gaussian">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">linear_gaussian</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">term_std</span><span class="p">,</span> <span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span><span class="p">,</span> <span class="n">prior_std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">encoder_hidden</span><span class="o">=</span><span class="p">(),</span>
+                        <span class="n">analytic_proposals</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Linear-Gaussian RBN with identity maps, equivalent to :class:`~rbnet.gaussian.GaussianRBN` with isotropic or</span>
+<span class="sd">        diagonal covariances: :math:`x_{i:j} \sim \mathcal{N}(x_{i:k}, \sigma_L^2)`,</span>
+<span class="sd">        :math:`x_{j:k} \sim \mathcal{N}(x_{i:k}, \sigma_R^2)`, :math:`y \sim \mathcal{N}(x, \sigma_T^2)`. Used to</span>
+<span class="sd">        validate the particle approximation against exact results.</span>
+
+<span class="sd">        If ``analytic_proposals``, the encoders are the local posteriors under a flat prior,</span>
+<span class="sd">        :math:`q_T(x \mid y) = \mathcal{N}(y, \sigma_T^2)` and</span>
+<span class="sd">        :math:`q_N(x \mid x_L, x_R) \propto \mathcal{N}(x_L; x, \sigma_L^2)\,\mathcal{N}(x_R; x, \sigma_R^2)`</span>
+<span class="sd">        (this makes the local importance weights constant). Otherwise, encoders are learnable networks with hidden</span>
+<span class="sd">        layers ``encoder_hidden``.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">term_std</span><span class="p">,</span> <span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span> <span class="o">=</span> <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">())</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span>
+                                         <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="n">term_std</span><span class="p">,</span> <span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span><span class="p">))</span>
+        <span class="n">eye</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span>
+        <span class="n">term_dec</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">())</span>
+        <span class="n">term_dec</span><span class="o">.</span><span class="n">set_affine</span><span class="p">(</span><span class="n">eye</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="n">term_std</span><span class="p">)</span>
+        <span class="n">bin_dec</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">())</span>
+        <span class="n">bin_dec</span><span class="o">.</span><span class="n">set_affine</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">eye</span><span class="p">,</span> <span class="n">eye</span><span class="p">]),</span> <span class="n">std</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span><span class="p">]))</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">term_dec</span><span class="o">.</span><span class="n">parameters</span><span class="p">())</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">bin_dec</span><span class="o">.</span><span class="n">parameters</span><span class="p">()):</span>
+            <span class="n">p</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">analytic_proposals</span><span class="p">:</span>
+            <span class="n">term_enc</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">())</span>
+            <span class="n">term_enc</span><span class="o">.</span><span class="n">set_affine</span><span class="p">(</span><span class="n">eye</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="n">term_std</span><span class="p">)</span>
+            <span class="n">vl</span><span class="p">,</span> <span class="n">vr</span> <span class="o">=</span> <span class="n">left_std</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">right_std</span> <span class="o">**</span> <span class="mi">2</span>
+            <span class="n">bin_enc</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">())</span>
+            <span class="n">bin_enc</span><span class="o">.</span><span class="n">set_affine</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">torch</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">vr</span> <span class="o">/</span> <span class="p">(</span><span class="n">vl</span> <span class="o">+</span> <span class="n">vr</span><span class="p">)),</span> <span class="n">torch</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">vl</span> <span class="o">/</span> <span class="p">(</span><span class="n">vl</span> <span class="o">+</span> <span class="n">vr</span><span class="p">))],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">),</span>
+                               <span class="n">std</span><span class="o">=</span><span class="p">(</span><span class="n">vl</span> <span class="o">*</span> <span class="n">vr</span> <span class="o">/</span> <span class="p">(</span><span class="n">vl</span> <span class="o">+</span> <span class="n">vr</span><span class="p">))</span><span class="o">.</span><span class="n">sqrt</span><span class="p">())</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">term_enc</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="n">encoder_hidden</span><span class="p">)</span>
+            <span class="n">bin_enc</span> <span class="o">=</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="n">encoder_hidden</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">terminal_decoder</span><span class="o">=</span><span class="n">term_dec</span><span class="p">,</span> <span class="n">terminal_encoder</span><span class="o">=</span><span class="n">term_enc</span><span class="p">,</span>
+                   <span class="n">binary_decoder</span><span class="o">=</span><span class="n">bin_dec</span><span class="p">,</span> <span class="n">binary_encoder</span><span class="o">=</span><span class="n">bin_enc</span><span class="p">,</span> <span class="n">prior</span><span class="o">=</span><span class="n">ParticlePrior</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="n">prior_std</span><span class="p">),</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.init_inside">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.init_inside">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">init_inside</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sequence</span><span class="p">):</span>
+        <span class="n">sequence</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">sequence</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">sequence</span><span class="o">.</span><span class="n">dim</span><span class="p">()</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">sequence</span> <span class="o">=</span> <span class="n">sequence</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">init_inside</span><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="n">sequence</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.sample">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample">[docs]</a>
+    <span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sample</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">min_len</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_len</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">max_tries</span><span class="o">=</span><span class="mi">10000</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Sample a sequence from the generative model (rejection sampling on the length).</span>
+
+<span class="sd">        :return: ``(y, tree, x)`` with observations ``y`` of shape ``(n, obs_dim)``, the tree (as in</span>
+<span class="sd">         :meth:`sample_tree`) and a dict mapping spans to latent values</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">cell</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cells</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">p_term</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sigmoid</span><span class="p">(</span><span class="n">cell</span><span class="o">.</span><span class="n">terminal_logit</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_tries</span><span class="p">):</span>
+            <span class="n">leaves</span><span class="p">,</span> <span class="n">latents</span><span class="p">,</span> <span class="n">ok</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">{},</span> <span class="kc">True</span>
+
+            <span class="k">def</span><span class="w"> </span><span class="nf">gen</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">depth</span><span class="p">):</span>
+                <span class="k">nonlocal</span> <span class="n">ok</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">ok</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">rand</span><span class="p">(())</span> <span class="o">&lt;</span> <span class="n">p_term</span><span class="p">:</span>
+                    <span class="n">i</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span>
+                    <span class="n">leaves</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cell</span><span class="o">.</span><span class="n">terminal_transition</span><span class="o">.</span><span class="n">decoder</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sample</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+                    <span class="n">latents</span><span class="p">[(</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span> <span class="o">=</span> <span class="n">x</span>
+                    <span class="k">return</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
+                <span class="k">if</span> <span class="n">max_len</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">&gt;</span> <span class="n">max_len</span> <span class="ow">or</span> <span class="n">depth</span> <span class="o">&gt;</span> <span class="mi">100</span><span class="p">:</span>
+                    <span class="n">ok</span> <span class="o">=</span> <span class="kc">False</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="n">children</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">binary_transition</span><span class="o">.</span><span class="n">decoder</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sample</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="n">left</span> <span class="o">=</span> <span class="n">gen</span><span class="p">(</span><span class="n">children</span><span class="p">[:</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">],</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="n">right</span> <span class="o">=</span> <span class="n">gen</span><span class="p">(</span><span class="n">children</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">:],</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">ok</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="n">start</span> <span class="o">=</span> <span class="n">left</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">left</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="n">left</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="n">end</span> <span class="o">=</span> <span class="n">right</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">right</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="n">right</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+                <span class="n">latents</span><span class="p">[(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">)]</span> <span class="o">=</span> <span class="n">x</span>
+                <span class="k">return</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">),</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span>
+
+            <span class="n">tree</span> <span class="o">=</span> <span class="n">gen</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">distribution</span><span class="p">()</span><span class="o">.</span><span class="n">sample</span><span class="p">(),</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">ok</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">min_len</span> <span class="ow">and</span> <span class="p">(</span><span class="n">max_len</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">max_len</span><span class="p">):</span>
+                <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">leaves</span><span class="p">),</span> <span class="n">tree</span><span class="p">,</span> <span class="n">latents</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;could not sample sequence with requested length&quot;</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.sample_tree">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree">[docs]</a>
+    <span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sample_tree</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Trace back a tree from the particle ancestry (requires a preceding call to :meth:`inside`). The root particle</span>
+<span class="sd">        is drawn proportional to its weight times the prior. This is an approximate posterior sample.</span>
+
+<span class="sd">        :return: nested tuples of ``(start, end)`` spans: a leaf is ``(start, end)``, an internal node is</span>
+<span class="sd">         ``((start, end), left_subtree, right_subtree)``</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">chart</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">inside_chart</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">root</span> <span class="o">=</span> <span class="n">chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">root_location</span><span class="p">]</span>
+        <span class="n">idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">multinomial</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">root_log_weights</span><span class="p">(</span><span class="n">root</span><span class="p">)</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="mi">1</span><span class="p">,</span> <span class="n">generator</span><span class="o">=</span><span class="n">generator</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">trace</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="n">chart</span><span class="p">[</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">]</span>
+            <span class="n">j</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">split</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">j</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">),</span> <span class="n">trace</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">left</span><span class="p">[</span><span class="n">i</span><span class="p">])),</span> <span class="n">trace</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">right</span><span class="p">[</span><span class="n">i</span><span class="p">]))</span>
+
+        <span class="k">return</span> <span class="n">trace</span><span class="p">(</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">root_location</span><span class="p">,</span> <span class="n">idx</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.split_posterior">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.split_posterior">[docs]</a>
+    <span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">split_posterior</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Approximate posterior over the split point of a span from the particle ancestry (mass of each split point among</span>
+<span class="sd">        the particles of that span); defaults to the root span (including the prior).</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">location</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">root_location</span> <span class="k">if</span> <span class="n">location</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">location</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">inside_chart</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">location</span><span class="p">]</span>
+        <span class="n">log_w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">prior</span><span class="o">.</span><span class="n">root_log_weights</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">if</span> <span class="n">location</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">root_location</span> <span class="k">else</span> <span class="n">p</span><span class="o">.</span><span class="n">log_w</span>
+        <span class="n">probs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">location</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">location</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">probs</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">split</span> <span class="o">-</span> <span class="n">location</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">log_w</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">probs</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="tree_spans">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.tree_spans.html#rbnet.neural.tree_spans">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tree_spans</span><span class="p">(</span><span class="n">tree</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Set of internal (start, end) spans of a tree as returned by :meth:`ParticleRBN.sample_tree`.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tree</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">tree</span><span class="p">[</span><span class="mi">0</span><span class="p">]}</span> <span class="o">|</span> <span class="n">tree_spans</span><span class="p">(</span><span class="n">tree</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">|</span> <span class="n">tree_spans</span><span class="p">(</span><span class="n">tree</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span></div>
+
+
+
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+<span class="c1"># Exact reference for linear-Gaussian models (brute-force enumeration of trees)</span>
+<span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
+
+<div class="viewcode-block" id="enumerate_trees">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.enumerate_trees.html#rbnet.neural.enumerate_trees">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">enumerate_trees</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;All binary trees over ``[start, end)`` (as in :meth:`ParticleRBN.sample_tree`); Catalan-many, small n only.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="p">[((</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">),</span> <span class="n">l</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">enumerate_trees</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">enumerate_trees</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">end</span><span class="p">)]</span></div>
+
+
+
+<div class="viewcode-block" id="exact_linear_gaussian_log_likelihood">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.exact_linear_gaussian_log_likelihood.html#rbnet.neural.exact_linear_gaussian_log_likelihood">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">exact_linear_gaussian_log_likelihood</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">term_std</span><span class="p">,</span> <span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span><span class="p">,</span> <span class="n">prior_std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">terminal_prob</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
+                                         <span class="n">return_tree_log_probs</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Exact marginal log-likelihood of a linear-Gaussian RBN with identity maps (see</span>
+<span class="sd">    :meth:`ParticleRBN.linear_gaussian`) by enumerating all trees. For a given tree, observations are jointly</span>
+<span class="sd">    Gaussian with zero mean and covariance :math:`\sigma_P^2 + \sum_{e \in \mbox{shared path}} \sigma_e^2`</span>
+<span class="sd">    (plus :math:`\sigma_T^2` on the diagonal), independently for each dimension.</span>
+
+<span class="sd">    :param y: observations of shape ``(n, D)``</span>
+<span class="sd">    :return: log-likelihood (and optionally a dict mapping trees to their joint log-probability with ``y``)</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">y</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">y</span><span class="o">.</span><span class="n">dim</span><span class="p">()</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="n">y</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="n">n</span><span class="p">,</span> <span class="n">D</span> <span class="o">=</span> <span class="n">y</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">y</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">D</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="n">term_std</span><span class="p">,</span> <span class="n">left_std</span><span class="p">,</span> <span class="n">right_std</span><span class="p">))</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">prior_std</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">y</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">D</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+    <span class="n">log_struct</span> <span class="o">=</span> <span class="n">n</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">terminal_prob</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">terminal_prob</span><span class="p">)</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">tree</span> <span class="ow">in</span> <span class="n">enumerate_trees</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+        <span class="c1"># paths: list of (edge id, variance) from root to each leaf</span>
+        <span class="n">paths</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">n</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">walk</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">path</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">):</span>
+                <span class="n">paths</span><span class="p">[</span><span class="n">node</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="n">path</span>
+                <span class="k">return</span>
+            <span class="n">walk</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">path</span> <span class="o">+</span> <span class="p">[((</span><span class="n">node</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="n">node</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="s1">&#39;l&#39;</span><span class="p">)])</span>
+            <span class="n">walk</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">path</span> <span class="o">+</span> <span class="p">[((</span><span class="n">node</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="k">else</span> <span class="n">node</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="s1">&#39;r&#39;</span><span class="p">)])</span>
+
+        <span class="n">walk</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="n">cov</span> <span class="o">=</span> <span class="n">p</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">D</span><span class="p">)</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">paths</span><span class="p">[</span><span class="n">a</span><span class="p">])</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">paths</span><span class="p">[</span><span class="n">b</span><span class="p">]):</span>
+                    <span class="n">cov</span><span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">]</span> <span class="o">+=</span> <span class="n">l</span> <span class="k">if</span> <span class="n">e</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s1">&#39;l&#39;</span> <span class="k">else</span> <span class="n">r</span>
+            <span class="n">cov</span><span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">a</span><span class="p">]</span> <span class="o">+=</span> <span class="n">t</span>
+        <span class="n">cov</span> <span class="o">=</span> <span class="n">cov</span><span class="o">.</span><span class="n">permute</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>  <span class="c1"># (D, n, n)</span>
+        <span class="n">ll</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">distributions</span><span class="o">.</span><span class="n">MultivariateNormal</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">covariance_matrix</span><span class="o">=</span><span class="n">cov</span><span class="p">)</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">y</span><span class="o">.</span><span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+        <span class="n">results</span><span class="p">[</span><span class="n">tree</span><span class="p">]</span> <span class="o">=</span> <span class="n">ll</span> <span class="o">+</span> <span class="n">log_struct</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">results</span><span class="o">.</span><span class="n">values</span><span class="p">())),</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">return_tree_log_probs</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">total</span><span class="p">,</span> <span class="n">results</span>
+    <span class="k">return</span> <span class="n">total</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

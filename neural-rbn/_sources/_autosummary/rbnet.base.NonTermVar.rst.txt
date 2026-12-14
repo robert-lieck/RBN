@@ -1,0 +1,11 @@
+rbnet.base.NonTermVar
+=====================
+
+.. currentmodule:: rbnet.base
+
+.. autoclass:: NonTermVar
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

@@ -1,0 +1,488 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discrete RBN &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Synthetic data: quantitative evaluation (paper Figure 6a)" href="synthetic_evaluation.html" />
+    <link rel="prev" title="Gaussian RBN" href="plot_gaussian_RBN.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_autoencoder.html">Autoencoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Discrete RBN</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#abstract-pcfg">Abstract PCFG</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#defining-variables-and-transitions">Defining Variables and Transitions</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#defining-the-cell-and-rbn">Defining the Cell and RBN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#parsing-sequences">Parsing Sequences</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#using-the-abstractedpcfg-class">Using the <code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code> Class</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#expanded-pcfg">Expanded PCFG</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_synthetic_data.html">Synthetic data: tree induction (paper Figure 8)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_toy.html">Neural RBN proof of concept on toy data</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="index.html">Gallery and Examples</a></li>
+      <li class="breadcrumb-item active">Discrete RBN</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-plot-discrete-rbn-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="discrete-rbn">
+<span id="sphx-glr-auto-examples-plot-discrete-rbn-py"></span><h1>Discrete RBN<a class="headerlink" href="#discrete-rbn" title="Link to this heading"></a></h1>
+<p>This examples goes through all the steps involved in defining a discrete RBN for sequential data.</p>
+<p>Discrete RBNs are equivalent to PCFGs and, compared to continuous RBNs, easier to inspect and instructive as a first
+step before moving towards continuous variables.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If you are only interested in defining and using a PCFG, see <a class="reference internal" href="plot_PCFG.html"><span class="doc">Abstracted PCFGs</span></a> for a more
+realistic example using the <a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> class.</p>
+</div>
+<section id="abstract-pcfg">
+<h2>Abstract PCFG<a class="headerlink" href="#abstract-pcfg" title="Link to this heading"></a></h2>
+<p>We start with the simplest non-trivial example of an RBN with a single,
+discrete, binary non-terminal variable. This example could equivalently be written as a PCFG with two
+non-terminal symbols <img class="math" src="../_images/math/f20cb2024a183a980cb6c507b51cbbf34f5a168a.svg" alt="\{0, 1\}"/>, two terminal symbols <img class="math" src="../_images/math/5a9a29e454ff6ac2f610d0f3af69d7852bb56be8.svg" alt="\{\bar{0}, \bar{1}\}"/>, and four rules</p>
+<div class="math">
+<p><img src="../_images/math/5c7ec23f63911e7579386efbb3c9c702cf70c5d5.svg" alt="0 &amp; \longrightarrow 1 0 \\
+1 &amp; \longrightarrow 0 1 \\
+0 &amp; \longrightarrow \bar{0} \\
+1 &amp; \longrightarrow \bar{1}~."/></p>
+</div><p>These rules correspond to the non-zero entries in the transition matrices below (two non-terminal and two terminal
+rules). This is an example where the entire PCFG is <cite>abstracted</cite> into a single RBN variable. The
+<a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> class provides a convenient interface for defining this type of RBN,
+but we will here build one from scratch for demonstration purposes. The second example below shows an alternative
+way (<cite>expansion</cite>) of using a PCFG to define an RBN.</p>
+<p>We start by importing some classes for discrete RBNs from the <code class="docutils literal notranslate"><span class="pre">pcfg</span></code> submodule.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="nn">pcfg</span></a><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">DiscreteNonTermVar</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">DiscretePrior</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">DiscreteBinaryNonTerminalTransition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">DiscreteTerminalTransition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">StaticCell</span></a><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">sequential</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">SequentialRBN</span></a><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span></pre></div></div>
+<section id="defining-variables-and-transitions">
+<h3>Defining Variables and Transitions<a class="headerlink" href="#defining-variables-and-transitions" title="Link to this heading"></a></h3>
+<p>We first define a discrete binary non-terminal variable (<a class="reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscreteNonTermVar</span></code></a>) and a corresponding
+<a class="reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscretePrior</span></code></a> that always generates this one variable with a uniform distribution over its value</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">non_term_var</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">DiscreteNonTermVar</span></a><span class="p">(</span><span class="n">cardinality</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">DiscretePrior</span></a><span class="p">(</span><span class="n">struc_weights</span><span class="o">=</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">,</span> <span class="n">prior_weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<p>For the transitions, we use a <a class="reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscreteBinaryNonTerminalTransition</span></code></a> <code class="docutils literal notranslate"><span class="pre">p(a,</span> <span class="pre">b</span> <span class="pre">|</span> <span class="pre">c)</span></code> were the
+left child <code class="docutils literal notranslate"><span class="pre">a</span></code> is always the opposite of the parent <code class="docutils literal notranslate"><span class="pre">c</span></code> while the right child <code class="docutils literal notranslate"><span class="pre">b</span></code> is always the same; and a
+<a class="reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><code class="xref py py-class docutils literal notranslate"><span class="pre">DiscreteTerminalTransition</span></code></a> that produces a binary observation without changing value</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">weights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="p">)</span>  <span class="c1"># p(a, b | c)</span><span class="w">
+</span><span class="n">weights</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>  <span class="c1"># p(a=1, b=0 | c=0) = 1</span><span class="w">
+</span><span class="n">weights</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>  <span class="c1"># p(a=0, b=1 | c=1) = 1</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">non_term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">DiscreteBinaryNonTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="n">weights</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="n">weights</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="p">)</span>  <span class="c1"># p(a | b)</span><span class="w">
+</span><span class="n">weights</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>  <span class="c1"># p(a=0 | b=0) = 1</span><span class="w">
+</span><span class="n">weights</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>  <span class="c1"># p(a=1 | b=1) = 1</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">DiscreteTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="n">weights</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+</section>
+<section id="defining-the-cell-and-rbn">
+<h3>Defining the Cell and RBN<a class="headerlink" href="#defining-the-cell-and-rbn" title="Link to this heading"></a></h3>
+<p>We can now create a <a class="reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">StaticCell</span></code></a> for the non-terminal variable, which chooses the terminal
+transition 50% of the time, and define our <code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">cell</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">StaticCell</span></a><span class="p">(</span><span class="n">variable</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">non_term_var</span></a><span class="p">,</span><span class="w">
+</span>                  <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">transitions</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">non_term_transition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">term_transition</span></a><span class="p">]</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">SequentialRBN</span></a><span class="p">(</span><span class="n">cells</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">cell</span></a><span class="p">]</span><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+</section>
+<section id="parsing-sequences">
+<h3>Parsing Sequences<a class="headerlink" href="#parsing-sequences" title="Link to this heading"></a></h3>
+<p>It is impossible to generate sequences with all zeros or all ones, because children never have the same value and the
+terminal transition does not change the value. Thus, the marginal likelihood for these sequences, returned by the
+<a class="reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> method, is always zero</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+</pre></div>
+</div>
+<p>For other sequences, we see that the marginal likelihood is non-zero, and we can also inspect the parse chart, which
+contains the inside probabilities for the values of the non-terminal variable</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(0.0039, dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+                                               ╱╲
+                                              ╱  ╲
+                                             ╱    ╲
+                                            ╱      ╲
+                                           ╱        ╲
+                                          ╱          ╲
+                                         ╱            ╲
+                                        ╱              ╲
+                                       ╱                ╲
+                                      ╱                  ╲
+                                     ╱                    ╲
+                                    ╱ [0.        0.0078125]╲
+                                   ╱╲                      ╱╲
+                                  ╱  ╲                    ╱  ╲
+                                 ╱    ╲                  ╱    ╲
+                                ╱      ╲                ╱      ╲
+                               ╱        ╲              ╱        ╲
+                              ╱          ╲            ╱          ╲
+                             ╱            ╲          ╱            ╲
+                            ╱              ╲        ╱              ╲
+                           ╱                ╲      ╱                ╲
+                          ╱                  ╲    ╱                  ╲
+                         ╱                    ╲  ╱                    ╲
+                        ╱               [0. 0.]╲╱     [0.      0.03125]╲
+                       ╱╲                      ╱╲                      ╱╲
+                      ╱  ╲                    ╱  ╲                    ╱  ╲
+                     ╱    ╲                  ╱    ╲                  ╱    ╲
+                    ╱      ╲                ╱      ╲                ╱      ╲
+                   ╱        ╲              ╱        ╲              ╱        ╲
+                  ╱          ╲            ╱          ╲            ╱          ╲
+                 ╱            ╲          ╱            ╲          ╱            ╲
+                ╱              ╲        ╱              ╲        ╱              ╲
+               ╱                ╲      ╱                ╲      ╱                ╲
+              ╱                  ╲    ╱                  ╲    ╱                  ╲
+             ╱                    ╲  ╱                    ╲  ╱                    ╲
+            ╱               [0. 0.]╲╱               [0. 0.]╲╱         [0.    0.125]╲
+           ╱╲                      ╱╲                      ╱╲                      ╱╲
+          ╱  ╲                    ╱  ╲                    ╱  ╲                    ╱  ╲
+         ╱    ╲                  ╱    ╲                  ╱    ╲                  ╱    ╲
+        ╱      ╲                ╱      ╲                ╱      ╲                ╱      ╲
+       ╱        ╲              ╱        ╲              ╱        ╲              ╱        ╲
+      ╱          ╲            ╱          ╲            ╱          ╲            ╱          ╲
+     ╱            ╲          ╱            ╲          ╱            ╲          ╱            ╲
+    ╱              ╲        ╱              ╲        ╱              ╲        ╱              ╲
+   ╱                ╲      ╱                ╲      ╱                ╲      ╱                ╲
+  ╱                  ╲    ╱                  ╲    ╱                  ╲    ╱                  ╲
+ ╱                    ╲  ╱                    ╲  ╱                    ╲  ╱                    ╲
+╱             [0.5 0. ]╲╱             [0.5 0. ]╲╱             [0.5 0. ]╲╱             [0.  0.5]╲
+</pre></div>
+</div>
+<p>Note how</p>
+<blockquote>
+<div><ul class="simple">
+<li><p>values at the bottom are <code class="docutils literal notranslate"><span class="pre">0.5</span></code> because the probability of terminating is <code class="docutils literal notranslate"><span class="pre">0.5</span></code> and the transition is
+deterministic otherwise.</p></li>
+<li><p>with each level, the values decrease by a factor of <code class="docutils literal notranslate"><span class="pre">1/4</span></code>, where a factor of <code class="docutils literal notranslate"><span class="pre">0.5</span></code> comes from the probability
+of (not) terminating and another factor of <code class="docutils literal notranslate"><span class="pre">0.5</span></code> comes from the inside probability of the left child.</p></li>
+<li><p>the marginal likelihood is <code class="docutils literal notranslate"><span class="pre">1/2</span></code> of the top-level inside probability, because the prior is uniform over values.</p></li>
+</ul>
+</div></blockquote>
+</section>
+<section id="using-the-abstractedpcfg-class">
+<h3>Using the <a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> Class<a class="headerlink" href="#using-the-abstractedpcfg-class" title="Link to this heading"></a></h3>
+<p>An equivalent RBN can be defined using the <a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> class (see
+<a class="reference internal" href="plot_PCFG.html"><span class="doc">Abstracted PCFGs</span></a> for a more realistic example). Note that the prior transition of an RBN provides
+slightly more freedom than a PCFG, because it defines a distribution over the first symbol, whereas a PCFG always
+starts with the start symbol. Therefore, we need combine the prior and the first non-terminal transition into the
+definition for the start symbol (essentially marginalising out the first symbol generated by the prior in the RBN).
+Internally, the <a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> class defines a deterministic prior that generates the start
+symbol. We get identical inside probabilities to the RBN case above (the first value corresponding to the start
+symbol), but the marginal likelihood is a factor of 2 larger because of the deterministic prior.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="nn">pcfg</span></a><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">AbstractedPCFG</span></a><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">AbstractedPCFG</span></a><span class="p">(</span><span class="n">non_terminals</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">SAB</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">terminals</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">ab</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">S</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">[</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">S --&gt; A B</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">S --&gt; B A</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span>  <span class="c1"># prior + first transition</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">A --&gt; B A</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">B --&gt; A B</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span>  <span class="c1"># non-terminal transitions</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">A --&gt; a</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">B --&gt; b</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>       <span class="c1"># terminal transition</span><span class="w">
+</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">aaaa</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">bbbb</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">aaab</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0.0078, dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+                                                                   ╱╲
+                                                                  ╱  ╲
+                                                                 ╱    ╲
+                                                                ╱      ╲
+                                                               ╱        ╲
+                                                              ╱          ╲
+                                                             ╱            ╲
+                                                            ╱              ╲
+                                                           ╱                ╲
+                                                          ╱                  ╲
+                                                         ╱                    ╲
+                                                        ╱                      ╲
+                                                       ╱                        ╲
+                                                      ╱                          ╲
+                                                     ╱                            ╲
+                                                    ╱                              ╲
+                                                   ╱ [0.0078125 0.        0.0078125]╲
+                                                  ╱╲                                ╱╲
+                                                 ╱  ╲                              ╱  ╲
+                                                ╱    ╲                            ╱    ╲
+                                               ╱      ╲                          ╱      ╲
+                                              ╱        ╲                        ╱        ╲
+                                             ╱          ╲                      ╱          ╲
+                                            ╱            ╲                    ╱            ╲
+                                           ╱              ╲                  ╱              ╲
+                                          ╱                ╲                ╱                ╲
+                                         ╱                  ╲              ╱                  ╲
+                                        ╱                    ╲            ╱                    ╲
+                                       ╱                      ╲          ╱                      ╲
+                                      ╱                        ╲        ╱                        ╲
+                                     ╱                          ╲      ╱                          ╲
+                                    ╱                            ╲    ╱                            ╲
+                                   ╱                              ╲  ╱                              ╲
+                                  ╱                      [0. 0. 0.]╲╱       [0.03125 0.      0.03125]╲
+                                 ╱╲                                ╱╲                                ╱╲
+                                ╱  ╲                              ╱  ╲                              ╱  ╲
+                               ╱    ╲                            ╱    ╲                            ╱    ╲
+                              ╱      ╲                          ╱      ╲                          ╱      ╲
+                             ╱        ╲                        ╱        ╲                        ╱        ╲
+                            ╱          ╲                      ╱          ╲                      ╱          ╲
+                           ╱            ╲                    ╱            ╲                    ╱            ╲
+                          ╱              ╲                  ╱              ╲                  ╱              ╲
+                         ╱                ╲                ╱                ╲                ╱                ╲
+                        ╱                  ╲              ╱                  ╲              ╱                  ╲
+                       ╱                    ╲            ╱                    ╲            ╱                    ╲
+                      ╱                      ╲          ╱                      ╲          ╱                      ╲
+                     ╱                        ╲        ╱                        ╲        ╱                        ╲
+                    ╱                          ╲      ╱                          ╲      ╱                          ╲
+                   ╱                            ╲    ╱                            ╲    ╱                            ╲
+                  ╱                              ╲  ╱                              ╲  ╱                              ╲
+                 ╱                      [0. 0. 0.]╲╱                      [0. 0. 0.]╲╱             [0.125 0.    0.125]╲
+                ╱╲                                ╱╲                                ╱╲                                ╱╲
+               ╱  ╲                              ╱  ╲                              ╱  ╲                              ╱  ╲
+              ╱    ╲                            ╱    ╲                            ╱    ╲                            ╱    ╲
+             ╱      ╲                          ╱      ╲                          ╱      ╲                          ╱      ╲
+            ╱        ╲                        ╱        ╲                        ╱        ╲                        ╱        ╲
+           ╱          ╲                      ╱          ╲                      ╱          ╲                      ╱          ╲
+          ╱            ╲                    ╱            ╲                    ╱            ╲                    ╱            ╲
+         ╱              ╲                  ╱              ╲                  ╱              ╲                  ╱              ╲
+        ╱                ╲                ╱                ╲                ╱                ╲                ╱                ╲
+       ╱                  ╲              ╱                  ╲              ╱                  ╲              ╱                  ╲
+      ╱                    ╲            ╱                    ╲            ╱                    ╲            ╱                    ╲
+     ╱                      ╲          ╱                      ╲          ╱                      ╲          ╱                      ╲
+    ╱                        ╲        ╱                        ╲        ╱                        ╲        ╱                        ╲
+   ╱                          ╲      ╱                          ╲      ╱                          ╲      ╱                          ╲
+  ╱                            ╲    ╱                            ╲    ╱                            ╲    ╱                            ╲
+ ╱                              ╲  ╱                              ╲  ╱                              ╲  ╱                              ╲
+╱                   [0.  0.5 0. ]╲╱                   [0.  0.5 0. ]╲╱                   [0.  0.5 0. ]╲╱                   [0.  0.  0.5]╲
+</pre></div>
+</div>
+</section>
+</section>
+<section id="expanded-pcfg">
+<h2>Expanded PCFG<a class="headerlink" href="#expanded-pcfg" title="Link to this heading"></a></h2>
+<p>We will now define an RBN by <cite>expanding</cite> the same PCFG used in the example above. When expanding a PCFG to an
+RBN, each non-terminal symbol becomes a separate non-terminal variable in the RBN. The PCFG thus acts as an outer
+skeleton when being expanded, and we are required to additionally define the domain and transitions for the variables.
+The variables could be discrete or continuous, but for this example, we take the trivial case of single-valued
+discrete variable (i.e. it cannot actually change value) and all the dynamics instead happens on the structural level.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">zero_var</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">DiscreteNonTermVar</span></a><span class="p">(</span><span class="n">cardinality</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">one_var</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">DiscreteNonTermVar</span></a><span class="p">(</span><span class="n">cardinality</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">DiscretePrior</span></a><span class="p">(</span><span class="n">struc_weights</span><span class="o">=</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]</span><span class="p">,</span> <span class="n">prior_weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">zero_non_term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">DiscreteBinaryNonTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">]</span><span class="p">]</span><span class="p">,</span> <span class="n">left_idx</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">right_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">one_non_term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">DiscreteBinaryNonTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">]</span><span class="p">]</span><span class="p">,</span> <span class="n">left_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">right_idx</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">zero_term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">DiscreteTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">]</span><span class="p">,</span> <span class="n">term_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">one_term_transition</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">DiscreteTerminalTransition</span></a><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">]</span><span class="p">,</span> <span class="n">term_idx</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">zero_cell</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">StaticCell</span></a><span class="p">(</span><span class="n">variable</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">zero_var</span></a><span class="p">,</span><span class="w">
+</span>                       <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                       <span class="n">transitions</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">zero_non_term_transition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">zero_term_transition</span></a><span class="p">]</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">one_cell</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">StaticCell</span></a><span class="p">(</span><span class="n">variable</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteNonTermVar.html#rbnet.pcfg.DiscreteNonTermVar" title="rbnet.pcfg.DiscreteNonTermVar"><span class="n">one_var</span></a><span class="p">,</span><span class="w">
+</span>                      <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                      <span class="n">transitions</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html#rbnet.pcfg.DiscreteBinaryNonTerminalTransition" title="rbnet.pcfg.DiscreteBinaryNonTerminalTransition"><span class="n">one_non_term_transition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscreteTerminalTransition.html#rbnet.pcfg.DiscreteTerminalTransition" title="rbnet.pcfg.DiscreteTerminalTransition"><span class="n">one_term_transition</span></a><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">SequentialRBN</span></a><span class="p">(</span><span class="n">cells</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">zero_cell</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.StaticCell.html#rbnet.pcfg.StaticCell" title="rbnet.pcfg.StaticCell"><span class="n">one_cell</span></a><span class="p">]</span><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.DiscretePrior.html#rbnet.pcfg.DiscretePrior" title="rbnet.pcfg.DiscretePrior"><span class="n">prior</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="p">[</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0.0039, dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+               ╱╲
+              ╱  ╲
+             ╱    ╲
+            ╱  [0.]╲
+           ╱╲      ╱╲
+          ╱  ╲    ╱  ╲
+         ╱    ╲  ╱    ╲
+        ╱  [0.]╲╱  [0.]╲
+       ╱╲      ╱╲      ╱╲
+      ╱  ╲    ╱  ╲    ╱  ╲
+     ╱    ╲  ╱    ╲  ╱    ╲
+    ╱  [0.]╲╱  [0.]╲╱  [0.]╲
+   ╱╲      ╱╲      ╱╲      ╱╲
+  ╱  ╲    ╱  ╲    ╱  ╲    ╱  ╲
+ ╱    ╲  ╱    ╲  ╱    ╲  ╱    ╲
+╱ [0.5]╲╱ [0.5]╲╱ [0.5]╲╱  [0.]╲
+                           ╱╲
+                          ╱  ╲
+                         ╱    ╲
+                        ╱      ╲
+                       ╱        ╲
+                      ╱          ╲
+                     ╱ [0.0078125]╲
+                    ╱╲            ╱╲
+                   ╱  ╲          ╱  ╲
+                  ╱    ╲        ╱    ╲
+                 ╱      ╲      ╱      ╲
+                ╱        ╲    ╱        ╲
+               ╱          ╲  ╱          ╲
+              ╱        [0.]╲╱   [0.03125]╲
+             ╱╲            ╱╲            ╱╲
+            ╱  ╲          ╱  ╲          ╱  ╲
+           ╱    ╲        ╱    ╲        ╱    ╲
+          ╱      ╲      ╱      ╲      ╱      ╲
+         ╱        ╲    ╱        ╲    ╱        ╲
+        ╱          ╲  ╱          ╲  ╱          ╲
+       ╱        [0.]╲╱        [0.]╲╱     [0.125]╲
+      ╱╲            ╱╲            ╱╲            ╱╲
+     ╱  ╲          ╱  ╲          ╱  ╲          ╱  ╲
+    ╱    ╲        ╱    ╲        ╱    ╲        ╱    ╲
+   ╱      ╲      ╱      ╲      ╱      ╲      ╱      ╲
+  ╱        ╲    ╱        ╲    ╱        ╲    ╱        ╲
+ ╱          ╲  ╱          ╲  ╱          ╲  ╱          ╲
+╱        [0.]╲╱        [0.]╲╱        [0.]╲╱       [0.5]╲
+</pre></div>
+</div>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.073 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-discrete-rbn-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/541a486d46921e429bc6d69b693c24a9/plot_discrete_RBN.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_discrete_RBN.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/0ec593894379d3958b2aa306169dd825/plot_discrete_RBN.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">plot_discrete_RBN.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/69675f9bc72c9f3de8f213318d200bdb/plot_discrete_RBN.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">plot_discrete_RBN.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="plot_gaussian_RBN.html" class="btn btn-neutral float-left" title="Gaussian RBN" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="synthetic_evaluation.html" class="btn btn-neutral float-right" title="Synthetic data: quantitative evaluation (paper Figure 6a)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
