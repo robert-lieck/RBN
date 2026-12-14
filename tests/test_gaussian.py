@@ -149,3 +149,46 @@ class TestGaussianRBN(TestCase):
         # root, Eq. (149), and marginal likelihood, Eq. (150): values as reported (rounded) in the paper
         check(0, 4, 1.76e-4, 0.515, 1.021, rtol=5e-3)
         np.testing.assert_allclose(p_Y, 4.63e-5, rtol=5e-3)
+        # tree estimate, Eqs. (139, 148): root splits at j=3, x_{1:3} at j=2, x_{0:3} is a tie (first split is taken)
+        tree, _ = rbn.max_tree()
+        self.assertEqual(tree[(0, 4)], [(0, 3), (3, 4)])
+        self.assertEqual(tree[(0, 3)], [(0, 1), (1, 3)])
+        self.assertEqual(tree[(1, 3)], [(1, 2), (2, 3)])
+
+    def test_outside(self):
+        """Marginal node probabilities are exact for sequences of length 2 and sensible for longer sequences."""
+        # length 2 without transpositions (no approximations involved)
+        rbn = GaussianRBN(dim=2, multi_terminal_lambda=2.)
+        # length 2: root splits or generates both observations (multi-terminal)
+        with torch.no_grad():
+            obs = torch.tensor([[0.3, -0.2], [1.1, 0.4]])
+            ll = rbn.inside(obs)
+            probs = rbn.outside().exp()
+        np.testing.assert_allclose(probs[0, 2], 1, rtol=1e-5)
+        # leaves exist iff the root splits: compute exact probability of splitting (mixture over components)
+        log_p_term, log_p_split = rbn._cell.structural_distribution.log_p
+        split = list(rbn._cell.transitions())[1].inside_marginals((0, 2), rbn.inside_chart, rbn.terminal_chart)
+        prior_mean, prior_cov = rbn.prior.means[0], rbn.prior.covs[0]()
+        p_split = torch.logsumexp(log_p_split + split.log_coef + MultivariateNormal(
+            split.mean, split.cov + prior_cov).log_prob(prior_mean) - ll, dim=0).exp()
+        np.testing.assert_allclose(probs[0, 1], p_split.detach(), rtol=1e-4)
+        np.testing.assert_allclose(probs[1, 2], p_split.detach(), rtol=1e-4)
+        self.assertTrue(0 < probs[0, 1] < 1)
+        # with transpositions
+        rbn = GaussianRBN(dim=2, multi_terminal_lambda=2., log_mixture_weights=[0., 0.],
+                          left_transpositions=(0, 1), right_transpositions=(0, 0))
+        # longer sequence: root has probability one, all probabilities in [0, 1] (up to approximations)
+        with torch.no_grad():
+            rbn.inside(paper_observations(2))
+            probs = rbn.outside().exp()
+        np.testing.assert_allclose(probs[0, 7], 1, rtol=1e-5)
+        self.assertTrue(torch.all(probs <= 1 + 1e-3))
+        self.assertTrue(torch.all(probs[np.triu_indices(8, 1)] > 0))
+        # max tree is a valid binary tree covering the sequence
+        tree, labels = rbn.max_tree()
+        for (start, end), children in tree.items():
+            if children:
+                (ls, le), (rs, re) = children
+                self.assertEqual((ls, le, re), (start, rs, end))
+                self.assertIn(labels[(start, end)], (0, 1))
+        self.assertEqual(sum(e - s for (s, e), c in tree.items() if not c), 7)

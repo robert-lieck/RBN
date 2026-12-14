@@ -442,3 +442,145 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         if sequence.dim() != 2 or sequence.shape[1] != self.dim:
             raise ValueError(f"Expected sequence of shape (n, {self.dim}) but got {tuple(sequence.shape)}")
         super().init_inside(sequence=sequence)
+
+    # ------------------------------------------------------------------------------------------------------------------
+    # Tree estimate, outside probabilities, and marginal node probabilities
+    # ------------------------------------------------------------------------------------------------------------------
+
+    @property
+    def _cell(self):
+        return self._cells[0]
+
+    @staticmethod
+    def _log_mode(log_coef, cov):
+        """Log-value of a scaled Gaussian at its mode: :math:`\\log c - \\frac{1}{2}\\log|2\\pi\\Sigma|`."""
+        return log_coef - 0.5 * torch.linalg.slogdet(2 * math.pi * cov)[1]
+
+    @torch.no_grad()
+    def max_tree(self):
+        r"""
+        Tree estimate as in the paper (Section 2.3): starting at the root, at each node select the component (terminal
+        transition or split point and mixture component of the non-terminal transition) whose scaled Gaussian
+        :math:`c \, \mathcal{N}(x; \mu, \Sigma)` has the highest value at its mode, i.e. maximises
+        :math:`c / \sqrt{|2\pi\Sigma|}`, and recurse into the children. Requires a preceding call to :meth:`inside`.
+
+        :return: tuple ``(node_dict, label_dict)`` where ``node_dict`` maps each node ``(start, end)`` to a list of
+         its children (empty for nodes that generate the observations via the terminal transition) and
+         ``label_dict`` maps non-terminal nodes to the index of the selected mixture component (e.g. transposition)
+        """
+        node_dict = {}
+        label_dict = {}
+        stack = [self.root_location]
+        while stack:
+            location = stack.pop()
+            best_score, best_children, best_label = -math.inf, [], None
+            for log_w, transition in zip(self._cell.structural_distribution.log_p, self._cell.transitions()):
+                marginals = transition.inside_marginals(location=location,
+                                                        inside_chart=self.inside_chart,
+                                                        terminal_chart=self.terminal_chart)
+                if marginals is None:
+                    continue
+                scores = self._log_mode(marginals.log_coef + log_w, marginals.cov)
+                idx = int(torch.argmax(scores))
+                if scores[idx] <= best_score:
+                    continue
+                best_score = scores[idx]
+                if isinstance(transition, SequentialBinaryTransition):
+                    splits = list(transition.iterate_inside_splits(location))
+                    component, split_idx = divmod(idx, len(splits))
+                    start, split, end = splits[split_idx]
+                    best_children, best_label = [(start, split), (split, end)], component
+                else:
+                    best_children, best_label = [], None
+            node_dict[location] = best_children
+            if best_children:
+                label_dict[location] = best_label
+            stack += best_children[::-1]
+        return node_dict, label_dict
+
+    def outside(self):
+        r"""
+        Compute outside probabilities and marginal node probabilities (requires a preceding call to :meth:`inside`).
+
+        As for the inside probabilities, outside probabilities are approximated by scaled Gaussians
+        :math:`\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},
+        \Sigma^{(\alpha)}_{i:k})`, which are computed top-down: the outside probability of the parent is multiplied
+        with the message from marginalising out the sibling (left or right) and propagated through the transition to
+        the child; the resulting mixture over parents, siblings, and mixture components is approximated by a single
+        Gaussian. The marginal (posterior) probability of a node is then
+
+        .. math::
+            p(x_{i:k} \text{ exists} \mid Y) \approx \frac{1}{p(Y)} \, c^{(\beta)}_{i:k} \, c^{(\alpha)}_{i:k} \,
+            \mathcal{N}(\mu^{(\beta)}_{i:k}; \mu^{(\alpha)}_{i:k}, \Sigma^{(\beta)}_{i:k} + \Sigma^{(\alpha)}_{i:k})~.
+
+        :return: tensor of shape ``(n + 1, n + 1)`` with marginal node log-probabilities at ``[start, end]`` (entries
+         with ``start >= end`` are ``-inf``); also stored as :attr:`node_log_probs`. The outside chart is stored as
+         :attr:`outside_chart`.
+        """
+        cell, n = self._cell, self.n
+        variable = cell.variable
+        transitions = list(cell.transitions())
+        log_ws = cell.structural_distribution.log_p
+        binary = [(log_w, t) for log_w, t in zip(log_ws, transitions)
+                  if isinstance(t, GaussianBinaryNonTerminalTransition)]
+        inside = self.inside_chart[0]
+        outside = variable.get_chart(n)
+        prior_mean, prior_cov = self.prior.means[0].expand(self.dim), self.prior.covs[0]()
+        outside[0, n] = (torch.zeros(()), prior_mean, prior_cov)
+        for span in range(n - 1, 0, -1):
+            for start in range(n - span + 1):
+                end = start + span
+                components = []
+                for log_w, trans in binary:
+                    # generated as right child of (s, end), marginalising out left sibling (s, start)
+                    if start > 0:
+                        components.append(self._outside_components(
+                            parents=[outside[s, end] for s in range(start)],
+                            siblings=[inside[s, start] for s in range(start)],
+                            sibling_inv_maps=trans.left_inv_maps, sibling_cov=trans.left_cov(),
+                            this_inv_maps=trans.right_inv_maps, this_cov=trans.right_cov(),
+                            log_weights=trans.mixture_weights.log_p + log_w))
+                    # generated as left child of (start, e), marginalising out right sibling (end, e)
+                    if end < n:
+                        components.append(self._outside_components(
+                            parents=[outside[start, e] for e in range(end + 1, n + 1)],
+                            siblings=[inside[end, e] for e in range(end + 1, n + 1)],
+                            sibling_inv_maps=trans.right_inv_maps, sibling_cov=trans.right_cov(),
+                            this_inv_maps=trans.left_inv_maps, this_cov=trans.left_cov(),
+                            log_weights=trans.mixture_weights.log_p + log_w))
+                outside[start, end] = variable.mixture(components)
+        self.outside_chart = [outside]
+        # marginal node probabilities
+        log_likelihood = self.prior.marginal_likelihood(root_location=self.root_location,
+                                                        inside_chart=self.inside_chart)
+        self.node_log_probs = torch.full((n + 1, n + 1), -math.inf)
+        for start in range(n):
+            for end in range(start + 1, n + 1):
+                in_coef, in_mean, in_cov = inside[start, end]
+                out_coef, out_mean, out_cov = outside[start, end]
+                self.node_log_probs[start, end] = (
+                        in_coef + out_coef - log_likelihood +
+                        TorchMultivariateNormal(loc=out_mean, covariance_matrix=in_cov + out_cov).log_prob(in_mean))
+        return self.node_log_probs
+
+    @staticmethod
+    def _outside_components(parents, siblings, sibling_inv_maps, sibling_cov, this_inv_maps, this_cov, log_weights):
+        """
+        Outside components for a variable from all its possible parents (and corresponding siblings) with mixture
+        components (e.g. transpositions) of the transition; returns a :class:`ScaledGaussian` with shape (M * J, ...).
+        """
+        p_coef, p_mean, p_cov = (torch.stack(t) for t in zip(*parents))   # (J, ...)
+        s_coef, s_mean, s_cov = (torch.stack(t) for t in zip(*siblings))  # (J, ...)
+        # message from marginalising out the sibling (as a function of the parent) --> (M, J, ...)
+        msg_mean, msg_cov = GaussianBinaryNonTerminalTransition._marginalise_child(sibling_inv_maps, s_mean, s_cov,
+                                                                                   sibling_cov)
+        sibling_log_det = -torch.linalg.slogdet(sibling_inv_maps)[1]
+        # product with the parent's outside probability
+        prod = PairwiseProduct(mean1=p_mean[None], cov1=p_cov[None], mean2=msg_mean, cov2=msg_cov)
+        log_coef = (p_coef[None] + s_coef[None] + prod.log_norm
+                    + log_weights[:, None] - sibling_log_det[:, None])
+        # propagate through the transition to this child: x = A x_parent + noise
+        maps = torch.linalg.inv(this_inv_maps)[:, None]  # (M, 1, D, D)
+        mean = torch.einsum('...ij,...j->...i', maps, prod.mean)
+        cov = maps @ prod.cov @ maps.transpose(-2, -1) + this_cov
+        return ScaledGaussian(log_coef.flatten(), mean.flatten(0, 1), cov.flatten(0, 1))

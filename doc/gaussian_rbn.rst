@@ -72,6 +72,13 @@ each part ended up.
    * - Parameters / constructor
      - ``RBNBase.__init__``
      - :class:`~rbnet.gaussian.GaussianRBN` (same keyword arguments, plus ``dim``)
+   * - Tree estimate
+     - ``_best_split``/``_best_term`` during ``compute_inside``, ``max_tree``
+     - :meth:`GaussianRBN.max_tree() <rbnet.gaussian.GaussianRBN.max_tree>` (selects best components top-down
+       after the inside pass)
+   * - Outside probabilities and marginal node probabilities
+     - ``compute_outside(_grad)``, ``_outside_product``, ``_update_nodes`` (``node_log_coef``)
+     - :meth:`GaussianRBN.outside() <rbnet.gaussian.GaussianRBN.outside>` (``node_log_probs``, ``outside_chart``)
 
 Two mixture approximations in the paper code are done in stages (first over transpositions, then over splits, then
 together with the multi-terminal component). Since moment matching of a mixture of moment-matched sub-mixtures gives
@@ -83,6 +90,12 @@ The implementation also reproduces the hand-worked example in Appendix B of the 
 and the marginal likelihood :math:`p(Y) \approx 4.63 \cdot 10^{-5}`); see the "Worked example from the paper" section of
 the :ref:`Gaussian RBN example <sphx_glr_auto_examples_plot_gaussian_RBN.py>` and
 ``test_paper_appendix_example`` in ``tests/test_gaussian.py``.
+
+The quantitative evaluation on synthetic data (Section 3.1 and Appendix C.1 of the paper) is reproduced in
+:doc:`auto_examples/plot_synthetic_data` (Figure 8) and :doc:`auto_examples/synthetic_evaluation` (Figure 6a), using
+the data model, baseline, and evaluation metrics in :mod:`rbnet.synthetic`. On the original 3000 test sequences and
+with the parameters trained in the paper, tree estimates, marginal node probabilities, and all scores are identical to
+the results of the paper code.
 
 Differences and generalisations
 -------------------------------
@@ -100,9 +113,7 @@ Differences and generalisations
 Not (yet) ported
 ----------------
 
-- outside probabilities and node marginals (``compute_outside``, ``compute_outside_grad``, ``_update_nodes``)
-- most likely tree (``max_tree``, ``_best_split``, ``_best_term``) and greedy approximations (``greedy_inside``,
-  ``greedy_outside``)
+- greedy approximations (``greedy_inside``, ``greedy_outside``)
 - categorical observations via a Laplace-approximated Dirichlet (``log_prior_counts``) and the
   transposition-invariant prior (``trans_inv_prior``)
 - batches of sequences processed in parallel (``n_batch``)
