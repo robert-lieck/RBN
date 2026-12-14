@@ -16,7 +16,8 @@ from collections import defaultdict
 import numpy as np
 import torch
 
-from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences, Projection, BracketScore, mbr_tree)
+from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences, Projection, BracketScore, mbr_tree,
+                    right_branching, left_branching)
 from model import make_rbn, binary_transition
 from fast_inside import batched_inside
 
@@ -49,21 +50,32 @@ def evaluate(rbn, sents, X, batch_size=256):
         total_words += xb.shape[0] * xb.shape[1]
         for i, t in zip(batch, tb):
             trees[i] = t
+    rb, lb = BracketScore(), BracketScore()
     for s, t in zip(sents, trees):
-        score.add(s["spans"], t, len(s["words"]))
-    return dict(ll_per_word=total_ll / total_words, **score.result()), trees
+        n = len(s["words"])
+        score.add(s["spans"], t, n)
+        # similarity of the predicted trees to purely right-/left-branching trees
+        rb.add(right_branching(n), t, n)
+        lb.add(left_branching(n), t, n)
+    return dict(ll_per_word=total_ll / total_words, **score.result(), sim_right_branching=rb.result()["corpus_f1"],
+                sim_left_branching=lb.result()["corpus_f1"]), trees
 
 
 def mbr_evaluate(rbn, sents, X, max_sents):
     """Trees maximising the expected number of correct nodes, from rbnet's outside pass (slow, so on a subset)."""
     score = BracketScore()
+    failed = 0
     with torch.no_grad():
         for s, x in list(zip(sents, X))[:max_sents]:
-            rbn.inside(torch.as_tensor(x))
-            log_probs = rbn.outside().numpy()
+            try:
+                rbn.inside(torch.as_tensor(x))
+                log_probs = rbn.outside().numpy()
+            except (ValueError, RuntimeError):  # numerically non-PD covariances in the outside pass
+                failed += 1
+                continue
             n = len(x)
             score.add(s["spans"], mbr_tree(log_probs, n), n)
-    return score.result()
+    return dict(**score.result(), failed=failed)
 
 
 def tree_str(words, spans):
@@ -105,10 +117,12 @@ def main():
     p.add_argument("--ptb", required=True)
     p.add_argument("--emb", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--input", default="words", choices=["words", "tags"])
     p.add_argument("--dim", type=int, default=5)
     p.add_argument("--components", type=int, default=1)
     p.add_argument("--fixed-maps", action="store_true", help="identity (M=1) or fixed random maps")
-    p.add_argument("--full-cov", action="store_true")
+    p.add_argument("--iso-cov", action="store_true", help="isotropic (scalar) covariances")
+    p.add_argument("--shared-cov", action="store_true", help="same covariance for left and right child")
     p.add_argument("--whiten", action="store_true")
     p.add_argument("--min-len", type=int, default=2)
     p.add_argument("--max-len", type=int, default=10)
@@ -138,15 +152,17 @@ def main():
         train = [train[i] for i in sorted(rng.choice(len(train), args.max_train, replace=False))]
     dev = load_sentences(args.ptb, DEV_SECTIONS, 2, eval_max)
     test = load_sentences(args.ptb, TEST_SECTIONS, 2, eval_max)
+    # standard unsupervised-parsing protocol (Klein & Manning): evaluate on all WSJ sentences up to the length limit
+    wsj_all = load_sentences(args.ptb, [f"{i:02d}" for i in range(25)], 2, eval_max)
     with open(args.emb, "rb") as f:
         emb = pickle.load(f)
-    proj = Projection(emb, train, args.dim, whiten=args.whiten)
-    Xtr, Xdev, Xtest = ([proj(s["words"]) .astype(np.float64) for s in ss] for ss in (train, dev, test))
+    proj = Projection(emb, train, args.dim, whiten=args.whiten, key=args.input)
+    Xtr, Xdev, Xtest, Xall = ([proj.sentence(s).astype(np.float64) for s in ss] for ss in (train, dev, test, wsj_all))
     print(f"train {len(train)}, dev {len(dev)}, test {len(test)} sentences; PCA explains {proj.explained:.1%} "
           f"of variance", flush=True)
 
     rbn = make_rbn(args.dim, n_components=args.components, learn_maps=not args.fixed_maps,
-                   diag_cov=not args.full_cov, non_term_sqrt_cov=args.non_term_std,
+                   diag_cov=not args.iso_cov, shared_cov=args.shared_cov, non_term_sqrt_cov=args.non_term_std,
                    term_trans_sqrt_cov=args.term_std, reg=args.reg, init_noise=args.init_noise, seed=args.seed)
     opt = torch.optim.Adam(rbn.parameters(), lr=args.lr)
 
@@ -193,7 +209,11 @@ def main():
     # final evaluation with the model of best dev likelihood (model selection without trees)
     rbn.load_state_dict(torch.load(os.path.join(args.out, "best.pt")))
     final = dict(best_epoch=best[1])
-    for name, ss, XX in [("dev", dev, Xdev), ("test", test, Xtest)]:
+    init = make_rbn(args.dim, n_components=args.components, learn_maps=not args.fixed_maps,
+                    diag_cov=not args.iso_cov, shared_cov=args.shared_cov, non_term_sqrt_cov=args.non_term_std,
+                    term_trans_sqrt_cov=args.term_std, reg=args.reg, init_noise=args.init_noise, seed=args.seed)
+    final["wsj_all_init"], _ = evaluate(init, wsj_all, Xall)
+    for name, ss, XX in [("dev", dev, Xdev), ("test", test, Xtest), ("wsj_all", wsj_all, Xall)]:
         res, trees = evaluate(rbn, ss, XX)
         final[name] = res
         if name == "dev":
@@ -201,12 +221,14 @@ def main():
                 for s, t in list(zip(ss, trees))[:200]:
                     f.write("GOLD " + gold_str(s["words"], s["spans"]) + "\n")
                     f.write("RBN  " + tree_str(s["words"], t) + "\n\n")
-    if args.mbr:
-        final["dev_mbr"] = mbr_evaluate(rbn, dev, Xdev, args.mbr)
     out = dict(args=vars(args), pca_explained=proj.explained, n_train=len(train), history=history, final=final,
                time_h=(time.time() - t0) / 3600)
     with open(os.path.join(args.out, "results.json"), "w") as f:
         json.dump(out, f, indent=1)
+    if args.mbr:
+        final["dev_mbr"] = mbr_evaluate(rbn, dev, Xdev, args.mbr)
+        with open(os.path.join(args.out, "results.json"), "w") as f:
+            json.dump(out, f, indent=1)
     print("FINAL", json.dumps(final), flush=True)
 
 

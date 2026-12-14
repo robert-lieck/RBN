@@ -36,20 +36,51 @@ class LearnableMapsTransition(GaussianBinaryNonTerminalTransition):
         return super().__getattr__(name)
 
 
+class SoftmaxLogProb(torch.nn.Module):
+    """
+    Drop-in replacement for :class:`rbnet.util.LogProb` (exposes ``log_p`` and ``p``) parameterised by free logits
+    via a log-softmax. ``LogProb`` keeps the log-probabilities themselves as parameters and projects their gradient
+    by subtracting its mean, which is not the tangent space of the normalisation constraint: the projected gradient
+    does not vanish at the optimum and probabilities drift under gradient descent (see the write-up).
+    """
+
+    def __init__(self, p, learn=True):
+        super().__init__()
+        logits = torch.log(torch.as_tensor(p, dtype=torch.get_default_dtype()))
+        if learn:
+            self.logits = torch.nn.Parameter(logits)
+        else:
+            self.register_buffer("logits", logits)
+
+    @property
+    def log_p(self):
+        return torch.log_softmax(self.logits, dim=0)
+
+    @property
+    def p(self):
+        return self.log_p.exp()
+
+    def enforce_constraints(self, recurse=True):
+        pass
+
+
 def make_rbn(dim, n_components=1, learn_maps=True, diag_cov=True, prior_sqrt_cov=1., non_term_sqrt_cov=0.5,
-             term_trans_sqrt_cov=0.5, reg=1e-2, init_noise=0.1, init_scale=1., seed=0):
+             term_trans_sqrt_cov=0.5, reg=1e-2, init_noise=0.1, init_scale=1., shared_cov=False, seed=0):
     """
     A :class:`~rbnet.gaussian.GaussianRBN` with single-word terminals (no multi-terminal transitions), ``M =
     n_components`` mixture components in the binary transition (separate left/right covariances), and, if
-    ``learn_maps``, learnable linear maps.
+    ``learn_maps``, learnable linear maps. ``diag_cov=False`` gives isotropic covariances, ``shared_cov`` the same
+    covariance for the left and right child.
     """
     torch.manual_seed(seed)
 
     def sq(v):
         return torch.full((dim,), float(v)) if diag_cov else float(v)
 
+    nt = dict(non_term_sqrt_cov=sq(non_term_sqrt_cov)) if shared_cov else dict(
+        left_non_term_sqrt_cov=sq(non_term_sqrt_cov), right_non_term_sqrt_cov=sq(non_term_sqrt_cov))
     rbn = GaussianRBN(dim=dim, reg=reg, prior_sqrt_cov=sq(prior_sqrt_cov), term_trans_sqrt_cov=sq(term_trans_sqrt_cov),
-                      left_non_term_sqrt_cov=sq(non_term_sqrt_cov), right_non_term_sqrt_cov=sq(non_term_sqrt_cov),
+                      **nt,
                       log_mixture_weights=[0.] * n_components, left_transpositions=[0] * n_components,
                       right_transpositions=[0] * n_components)
     cell = rbn._cell
@@ -69,6 +100,12 @@ def make_rbn(dim, n_components=1, learn_maps=True, diag_cov=True, prior_sqrt_cov
             left_maps=eye + init_noise * torch.randn(n_components, dim, dim),
             right_maps=eye + init_noise * torch.randn(n_components, dim, dim))
         cell._transitions[1] = new
+    # replace LogProb distributions (see SoftmaxLogProb); the structural distributions are constant for single-word
+    # terminals (every binary tree has n leaves and n-1 internal nodes), so they are not learned
+    trans = cell._transitions[1]
+    trans.mixture_weights = SoftmaxLogProb(trans.mixture_weights.p.detach(), learn=n_components > 1)
+    cell.structural_distribution = SoftmaxLogProb(cell.structural_distribution.p.detach(), learn=False)
+    rbn._prior.structural_distribution = SoftmaxLogProb(rbn._prior.structural_distribution.p.detach(), learn=False)
     return rbn
 
 

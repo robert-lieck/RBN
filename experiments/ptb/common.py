@@ -24,9 +24,10 @@ class Projection:
     dimension (``whiten=True``). Out-of-vocabulary words get the mean vector (zero after centring).
     """
 
-    def __init__(self, emb, train_sents, dim, whiten=False):
+    def __init__(self, emb, train_sents, dim, whiten=False, key="words"):
         self.emb = emb
-        X = np.stack([emb[w.lower()] for s in train_sents for w in s["words"] if w.lower() in emb]).astype(np.float64)
+        self.key = key
+        X = np.stack([emb[w.lower()] for s in train_sents for w in s[key] if w.lower() in emb]).astype(np.float64)
         self.mean = X.mean(axis=0)
         U, S, Vt = np.linalg.svd(X - self.mean, full_matrices=False)
         self.components = Vt[:dim]
@@ -34,6 +35,9 @@ class Projection:
         self.explained = float(var.sum() / (S ** 2 / len(X)).sum())
         self.scale = np.sqrt(var) if whiten else np.sqrt(var.mean()) * np.ones(dim)
         self.dim = dim
+
+    def sentence(self, s):
+        return self(s[self.key])
 
     def __call__(self, words):
         X = np.stack([self.emb.get(w.lower(), self.mean) for w in words]).astype(np.float64)

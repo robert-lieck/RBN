@@ -28,11 +28,14 @@ def _mvn_logpdf(x, mean, cov):
     return -0.5 * (sol.pow(2).sum(-1) + logdet + x.shape[-1] * LOG2PI)
 
 
-def batched_inside(rbn, X, return_trees=False):
+def batched_inside(rbn, X, return_trees=False, span_mask=None):
     """
     :param rbn: model from :func:`model.make_rbn`
     :param X: tensor (B, n, D) with B sentences of the same length n
     :param return_trees: also return the max trees (list of span sets)
+    :param span_mask: [optional] bool tensor (B, n + 1, n + 1); only spans ``[start, end]`` that are True are allowed.
+     With the spans of a single binary tree, this gives the *exact* joint log-likelihood ``log p(Y, tree)`` (only one
+     component survives at each cell, so there is no moment-matching approximation)
     :return: marginal log-likelihoods (B,) [and trees]
     """
     B, n, D = X.shape
@@ -76,6 +79,10 @@ def batched_inside(rbn, X, return_trees=False):
         mp = torch.einsum('...ij,...j->...i', PQ_inv_Q.transpose(-1, -2), a) + \
             torch.einsum('...ij,...j->...i', PQ_inv_P.transpose(-1, -2), b)
         log_coef = lc + rc + log_norm + mix_log_w - log_det + log_w_nonterm  # (B, S, K, M)
+        if span_mask is not None:
+            # large negative instead of -inf to avoid NaNs in the moment matching of excluded cells
+            allowed = span_mask[:, torch.arange(S), torch.arange(S) + w]  # (B, S)
+            log_coef = torch.where(allowed[:, :, None, None], log_coef, torch.full_like(log_coef, -1e10))
         if return_trees:
             score = log_coef - 0.5 * torch.linalg.slogdet(2 * math.pi * Cp)[1]
             best[w] = score.flatten(2).argmax(-1).detach()

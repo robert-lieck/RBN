@@ -60,13 +60,14 @@ def main(ptb, emb_dir, out, max_len=10):
                 for rng in (np.random.default_rng(k) for k in range(10))]
         r["random"] = {k: float(np.mean([x[k] for x in rand])) for k in rand[0]}
         r["oracle_binary"] = oracle_score(sents)
-        for emb_name in ("w2v", "glove"):
+        for emb_name, key, dims in [("w2v", "words", (2, 5, 10, 20, 50)), ("glove", "words", (2, 5, 10, 20, 50)),
+                                    ("tags_w2v", "tags", (5, 10, 20))]:
             with open(os.path.join(emb_dir, f"{emb_name}.pkl"), "rb") as f:
                 emb = pickle.load(f)
-            for dim in (2, 5, 10, 20, 50):
-                proj = Projection(emb, train, dim)
+            for dim in dims:
+                proj = Projection(emb, train, dim, key=key)
                 r[f"adjacent_clustering_{emb_name}_d{dim}"] = score(
-                    sents, lambda i, s, n: adjacent_clustering(proj(s["words"])))
+                    sents, lambda i, s, n: adjacent_clustering(proj.sentence(s)))
         results[split] = r
         print(split, json.dumps({k: (v["corpus_f1"], v["sentence_f1"]) if isinstance(v, dict) else v
                                  for k, v in r.items()}, indent=1), flush=True)
