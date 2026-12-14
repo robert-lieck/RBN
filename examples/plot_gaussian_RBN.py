@@ -56,6 +56,38 @@ log_coef, mean, cov = rbn.inside_chart[0][0, len(data)]
 print(f"root: log-coef={log_coef.item():.2f}, mean={mean.item():.2f}, var={cov.item():.2f}")
 
 # %%
+# Worked example from the paper
+# -----------------------------
+# Appendix B of the paper works through all inside computations by hand for a minimal Gaussian RBN (no
+# transpositions or multi-terminal transitions) with
+#
+# .. math::
+#    \mu_P = 0, \quad \Sigma_P = \Sigma_{N_L} = \Sigma_{N_R} = \Sigma_T = 1, \quad p_\mathrm{term} = 1/2
+#
+# and the sequence :math:`Y = (0, 1, 2, 0)`. We set up the same model (``reg=0`` switches off the small
+# regularisation that is otherwise added to covariances) and print the inside chart next to the values reported in
+# the paper (Eqs. 128-150). The same comparison is part of the unit tests (``test_paper_appendix_example``).
+
+paper_rbn = GaussianRBN(dim=1, terminal_log_prob=math.log(0.5), reg=0., prior_mean=0.,
+                        prior_sqrt_cov=1., term_trans_sqrt_cov=1., non_term_sqrt_cov=1.)
+Y = torch.tensor([[0.], [1.], [2.], [0.]])
+p_Y = paper_rbn.inside(Y).exp()
+
+# (start, end): (c, mu, Sigma) as reported in Appendix B
+paper_values = {
+    (0, 2): (2.20e-2, 0.5, 1.), (1, 3): (2.20e-2, 1.5, 1.), (2, 4): (1.51e-2, 1.0, 1.),        # Eqs. (131-133)
+    (0, 3): (1.66e-3, 1.0, 17 / 16), (1, 4): (1.58e-3, 0.869, 1.016),                           # Eqs. (140-141)
+    (0, 4): (1.76e-4, 0.515, 1.021),                                                            # Eq. (149)
+}
+print(f"{'span':>6} | {'c (ours)':>9} {'c (paper)':>9} | {'mu (ours)':>9} {'mu (paper)':>10} | "
+      f"{'Sigma (ours)':>12} {'Sigma (paper)':>13}")
+for (start, end), (c, mu, sigma) in paper_values.items():
+    log_c, mean, cov = paper_rbn.inside_chart[0][start, end]
+    print(f"{start}:{end:<4} | {log_c.exp().item():9.3g} {c:9.3g} | {mean.item():9.3f} {mu:10.3f} | "
+          f"{cov.item():12.3f} {sigma:13.3f}")
+print(f"p(Y) = {p_Y.item():.3g} (paper, Eq. 150: 4.63e-5)")
+
+# %%
 # Learning
 # --------
 # All parameters are PyTorch parameters, so we can optimise the marginal likelihood with gradient descent.

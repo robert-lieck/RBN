@@ -79,6 +79,11 @@ the same result as moment matching the full mixture, :class:`~rbnet.gaussian.Gau
 approximation over all components; results agree with the paper code up to floating point precision (see
 ``tests/test_gaussian.py``).
 
+The implementation also reproduces the hand-worked example in Appendix B of the paper (inside values for every span
+and the marginal likelihood :math:`p(Y) \approx 4.63 \cdot 10^{-5}`); see the "Worked example from the paper" section of
+the :ref:`Gaussian RBN example <sphx_glr_auto_examples_plot_gaussian_RBN.py>` and
+``test_paper_appendix_example`` in ``tests/test_gaussian.py``.
+
 Differences and generalisations
 -------------------------------
 

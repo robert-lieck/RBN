@@ -41,7 +41,7 @@ from rbnet.util import TupleTMap, LogProb, ConstrainedModuleMixin, ConstrainedMo
 
 class ScaledGaussian(NamedTuple):
     r"""
-    A (batch of) scaled Gaussian(s) :math:`\exp(\mbox{log_coef}) \, \mathcal{N}(x; \mbox{mean}, \mbox{cov})`.
+    A (batch of) scaled Gaussian(s) :math:`\exp(\mbox{log\_coef}) \, \mathcal{N}(x; \mbox{mean}, \mbox{cov})`.
     Batch dimensions are leading; ``log_coef`` has shape ``(...)``, ``mean`` has shape ``(..., D)``, and ``cov`` has
     shape ``(..., D, D)``.
     """

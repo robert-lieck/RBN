@@ -120,3 +120,32 @@ class TestGaussianRBN(TestCase):
         np.testing.assert_allclose(Covariance(2, [1., 2.], 1.)().detach(), torch.diag(torch.tensor([2., 5.])))
         sqrt = torch.tensor([[1., 0.], [1., 1.]])
         np.testing.assert_allclose(Covariance(2, sqrt, 0.)().detach(), sqrt @ sqrt.T)
+
+    def test_paper_appendix_example(self):
+        """Worked example from Appendix B of Lieck & Rohrmeier (2021): inside values and marginal likelihood."""
+        rbn = GaussianRBN(dim=1, terminal_log_prob=math.log(0.5), reg=0., prior_mean=0.,
+                          prior_sqrt_cov=1., term_trans_sqrt_cov=1., non_term_sqrt_cov=1.)        # Eq. (110)
+        Y = torch.tensor([[0.], [1.], [2.], [0.]])                                                   # Eq. (111)
+        p_Y = rbn.inside(Y).exp().item()
+        chart = rbn.inside_chart[0]
+
+        def check(start, end, c, mu, sigma, rtol):
+            log_c, mean, cov = chart[start, end]
+            np.testing.assert_allclose(log_c.exp().item(), c, rtol=rtol, err_msg=f"c_{start}:{end}")
+            np.testing.assert_allclose(mean.item(), mu, rtol=rtol, atol=1e-6, err_msg=f"mu_{start}:{end}")
+            np.testing.assert_allclose(cov.item(), sigma, rtol=rtol, err_msg=f"Sigma_{start}:{end}")
+
+        # bottom level, Eqs. (128-129): exact
+        for i, y in enumerate([0., 1., 2., 0.]):
+            check(i, i + 1, 0.5, y, 1., rtol=1e-6)
+        # first level, Eqs. (131-133): exact closed form
+        check(0, 2, 1 / (2 ** 4 * math.exp(1 / 8) * math.sqrt(2 * math.pi)), 0.5, 1., rtol=1e-5)
+        check(1, 3, 1 / (2 ** 4 * math.exp(1 / 8) * math.sqrt(2 * math.pi)), 1.5, 1., rtol=1e-5)
+        check(2, 4, 1 / (2 ** 4 * math.exp(1 / 2) * math.sqrt(2 * math.pi)), 1.0, 1., rtol=1e-5)
+        # second level, Eqs. (135-136, 140): mixture of two equally weighted splits with c = 1 / (2^7 pi e^(13/32))
+        check(0, 3, 1 / (2 ** 7 * math.pi * math.exp(13 / 32)), 1., 17 / 16, rtol=1e-5)
+        # Eq. (141): values as reported (rounded) in the paper
+        check(1, 4, 1.58e-3, 0.869, 1.016, rtol=5e-3)
+        # root, Eq. (149), and marginal likelihood, Eq. (150): values as reported (rounded) in the paper
+        check(0, 4, 1.76e-4, 0.515, 1.021, rtol=5e-3)
+        np.testing.assert_allclose(p_Y, 4.63e-5, rtol=5e-3)
