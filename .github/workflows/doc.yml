@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+# avoid concurrent deployments to gh-pages (shared with doc_dev.yml)
+concurrency:
+  group: gh-pages-deploy
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,4 +38,6 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./doc/_build/html
+          # keep documentation of other branches (deployed to sub-directories by doc_dev.yml)
+          keep_files: true
 

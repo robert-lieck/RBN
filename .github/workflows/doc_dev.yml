@@ -1,15 +1,24 @@
 name: doc_dev
 
+# Build documentation for all branches except main. On push, the documentation is deployed to a sub-directory of
+# GitHub Pages named after the branch (e.g. https://robert-lieck.github.io/RBN/dev/), next to the documentation of
+# main at the top level (deployed by doc.yml). Pull requests only build the documentation without deploying.
+
 on:
   push:
-    branches:
-      - dev
-    tags: '*'
+    branches-ignore:
+      - main
+      - gh-pages
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# avoid concurrent deployments to gh-pages (shared with doc.yml)
+concurrency:
+  group: gh-pages-deploy
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -26,5 +35,18 @@ jobs:
           pip install -r doc/requirements.txt
           cd doc/
           make html
+
+      - name: Deploy doc to sub-directory
+        if: github.event_name != 'pull_request'
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./doc/_build/html
+          destination_dir: ${{ github.ref_name }}
+          keep_files: false
+
+      - name: check doc
+        run: |
+          cd doc/
           make linkcheck
           make doctest
