@@ -1,0 +1,44 @@
+# Gaussian RBN on Penn Treebank word embeddings
+
+Exploratory experiment: train a Gaussian RBN (`rbnet.gaussian.GaussianRBN`) on continuous word embeddings of
+WSJ sentences and compare its trees with the gold trees (unlabelled bracket F1, as in unsupervised parsing).
+The write-up of the results is a separate document; this file describes the code.
+
+The Penn Treebank is licensed (LDC); neither it nor anything derived from it is committed.
+
+## Files
+
+| file | what |
+|---|---|
+| `prepare_data.py` | WSJ `.mrg` files -> sentences with gold spans (punctuation and empty elements removed; 7422 sentences of length <= 10 = WSJ10) |
+| `embeddings.py` | word2vec on the PTB text, pretrained GloVe-50 (gensim-data), word2vec on POS-tag sequences |
+| `common.py` | data loading, PCA projection, trees as span sets, baselines' trees, MBR tree, bracket scores |
+| `model.py` | `make_rbn`: GaussianRBN with single-word terminals, learnable linear maps (`LearnableMapsTransition`), `SoftmaxLogProb` (replaces `LogProb`, see below) |
+| `fast_inside.py` | batched inside pass + max tree, identical to rbnet's (checked to 1e-13, incl. gradients); optional `span_mask` for the exact likelihood of a single tree |
+| `exact.py` | exact likelihood by enumerating all binary trees with a DP that keeps every subtree's component (M = 1, n <= 10); exact MAP and MBR trees |
+| `train.py` | training (approximate or `--exact`) and evaluation; writes `results.json`, checkpoints, example trees |
+| `baselines.py` | right/left-branching, random, greedy adjacent clustering, binary upper bound |
+| `diagnose.py`, `gold_rank.py` | log p(Y, T) of gold vs other trees; percentile of the gold tree among all trees |
+| `mbr_eval.py` | MBR trees from rbnet's (approximate) outside pass |
+| `summarize.py` | results table |
+| `*.sbatch` | Slurm scripts for NCC (paths are for the NCC account) |
+
+## Reproduce
+
+```bash
+python prepare_data.py treebank2/combined/wsj work/ptb.pkl
+python embeddings.py work/ptb.pkl work/emb w2v glove tags_w2v
+python baselines.py work/ptb.pkl work/emb work/baselines_len10.json 10
+python train.py --ptb work/ptb.pkl --emb work/emb/glove.pkl --dim 10 --components 1 --exact --max-len 8 --out work/runs/glove_exact
+python fast_inside.py   # checks against rbnet
+python exact.py         # checks the exact DP against masked inside passes
+```
+
+## Notes on rbnet
+
+- `LogProb` projects gradients by subtracting their mean, which is not the tangent space of the normalisation
+  constraint; probabilities then drift under gradient descent (e.g. p_term -> 1). `model.SoftmaxLogProb` is used
+  instead.
+- `GaussianRBN.outside()` fails (non-positive-definite covariances in `MultivariateNormal` validation) for many
+  sentences once maps are learned.
+- `GaussianRBN.max_tree()` chooses per cell independently and is not the MAP tree.
