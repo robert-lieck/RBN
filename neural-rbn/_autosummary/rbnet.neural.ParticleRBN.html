@@ -179,10 +179,13 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample" title="rbnet.neural.ParticleRBN.sample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample</span></code></a>([min_len, max_len, max_tries])</p></td>
 <td><p>Sample a sequence from the generative model (rejection sampling on the length).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_tree</span></code></a>([generator])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sleep_loss" title="rbnet.neural.ParticleRBN.sleep_loss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sleep_loss</span></code></a>([n_samples, min_len, max_len])</p></td>
+<td><p>Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and latent values from the generative model (decoders and prior) and return the average negative log-likelihood of the true parents under the encoders, <img class="math" src="../_images/math/4aa0446b387c3ff56f049912ebfe9d8a1e145bfb.svg" alt="-\log q_T(x \mid y)"/> for terminal transitions and <img class="math" src="../_images/math/f3fad1c51bef65790cd03bf9f90e0ebf2d864e2f.svg" alt="-\log q_N(x \mid x_L, x_R)"/> for non-terminal transitions.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_tree</span></code></a>([generator])</p></td>
 <td><p>Trace back a tree from the particle ancestry (requires a preceding call to <code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.split_posterior" title="rbnet.neural.ParticleRBN.split_posterior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_posterior</span></code></a>([location])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.split_posterior" title="rbnet.neural.ParticleRBN.split_posterior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_posterior</span></code></a>([location])</p></td>
 <td><p>Approximate posterior over the split point of a span from the particle ancestry (mass of each split point among the particles of that span); defaults to the root span (including the prior).</p></td>
 </tr>
 </tbody>
@@ -559,6 +562,16 @@ is drawn proportional to its weight times the prior. This is an approximate post
 <code class="docutils literal notranslate"><span class="pre">((start,</span> <span class="pre">end),</span> <span class="pre">left_subtree,</span> <span class="pre">right_subtree)</span></code></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.neural.ParticleRBN.sleep_loss">
+<span class="sig-name descname"><span class="pre">sleep_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_samples</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_len</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_len</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#ParticleRBN.sleep_loss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.ParticleRBN.sleep_loss" title="Link to this definition"></a></dt>
+<dd><p>Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and
+latent values from the generative model (decoders and prior) and return the average negative log-likelihood of
+the true parents under the encoders, <img class="math" src="../_images/math/4aa0446b387c3ff56f049912ebfe9d8a1e145bfb.svg" alt="-\log q_T(x \mid y)"/> for terminal transitions and
+<img class="math" src="../_images/math/f3fad1c51bef65790cd03bf9f90e0ebf2d864e2f.svg" alt="-\log q_N(x \mid x_L, x_R)"/> for non-terminal transitions. Only encoder parameters receive gradients
+(samples are drawn without gradients).</p>
 </dd></dl>
 
 <dl class="py method">

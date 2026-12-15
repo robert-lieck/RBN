@@ -58,10 +58,12 @@
 <li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_autoencoder.html">Autoencoder</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_proposals.html">Training proposals (encoders) for a fixed generative model</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_synthetic_data.html">Synthetic data: tree induction (paper Figure 8)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_disambiguation.html">Delayed disambiguation: does particle inference keep locally unlikely modes?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="neural_rbn_toy.html">Neural RBN proof of concept on toy data</a></li>
 </ul>
 </li>
@@ -102,6 +104,9 @@
 </div><div class="sphx-glr-thumbcontainer" tooltip="This example defines the Gaussian RBN from the paper (Lieck &amp; Rohrmeier, 2021), computes the marginal likelihood of a sequence, and fits the model parameters by gradient descent. See /gaussian_rbn for how this implementation relates to the general RBN formulation and to the original paper code."><img alt="" src="../_images/sphx_glr_plot_gaussian_RBN_thumb.png" />
 <p><a class="reference internal" href="plot_gaussian_RBN.html"><span class="doc">Gaussian RBN</span></a></p>
   <div class="sphx-glr-thumbnail-title">Gaussian RBN</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="For a fixed linear-Gaussian RBN (exact likelihood available), learn MLP encoders from scratch with"><img alt="" src="../_images/sphx_glr_neural_rbn_proposals_thumb.png" />
+<p><a class="reference internal" href="neural_rbn_proposals.html"><span class="doc">Training proposals (encoders) for a fixed generative model</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Training proposals (encoders) for a fixed generative model</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="This examples goes through all the steps involved in defining a discrete RBN for sequential data."><img alt="" src="../_images/sphx_glr_plot_discrete_RBN_thumb.png" />
 <p><a class="reference internal" href="plot_discrete_RBN.html"><span class="doc">Discrete RBN</span></a></p>
   <div class="sphx-glr-thumbnail-title">Discrete RBN</div>
@@ -114,6 +119,9 @@
 </div><div class="sphx-glr-thumbcontainer" tooltip="This example reproduces the qualitative results on synthetic data from the paper (Lieck &amp; Rohrmeier, 2021, Figure 8 in Appendix C.1): we sample noisy time series from a hierarchical model, and infer the tree structure with a Gaussian RBN and with a baseline based on change point detection and hierarchical clustering (HC/CPD)."><img alt="" src="../_images/sphx_glr_plot_synthetic_data_thumb.png" />
 <p><a class="reference internal" href="plot_synthetic_data.html"><span class="doc">Synthetic data: tree induction (paper Figure 8)</span></a></p>
   <div class="sphx-glr-thumbnail-title">Synthetic data: tree induction (paper Figure 8)</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="A linear-Gaussian RBN (identity maps, as in rbnet.neural.ParticleRBN.linear_gaussian) whose observations are generated, with probability flip_prob, from the sign-flipped latent F x (first dimension negated) instead of x (rbnet.neural.SignFlipGaussian). Locally, the latent behind an observation is therefore bimodal, with the flipped mode being the minority mode for small flip_prob. Which mode is correct can only be decided from the context (siblings and ancestors). This is exactly the situation where exact dynamic programming keeps the locally unlikely solution, but sampling may lose it. The exact likelihood is still available by enumerating trees and flip patterns (rbnet.neural.exact_linear_gaussian_log_likelihood)."><img alt="" src="../_images/sphx_glr_neural_rbn_disambiguation_thumb.png" />
+<p><a class="reference internal" href="neural_rbn_disambiguation.html"><span class="doc">Delayed disambiguation: does particle inference keep locally unlikely modes?</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Delayed disambiguation: does particle inference keep locally unlikely modes?</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="Sequences are generated from a non-linear RBN (2D latent variables, tanh-rotations as split functions). We train"><img alt="" src="../_images/sphx_glr_neural_rbn_toy_thumb.png" />
 <p><a class="reference internal" href="neural_rbn_toy.html"><span class="doc">Neural RBN proof of concept on toy data</span></a></p>
   <div class="sphx-glr-thumbnail-title">Neural RBN proof of concept on toy data</div>

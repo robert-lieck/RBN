@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:20.196** total execution time for 8 files **from all galleries**:
+**00:17.465** total execution time for 10 files **from all galleries**:
 
 .. container::
 
@@ -32,23 +32,29 @@ Computation times
    * - Example
      - Time
      - Mem (MB)
-   * - :ref:`sphx_glr_auto_examples_plot_synthetic_data.py` (``../examples/plot_synthetic_data.py``)
-     - 00:10.369
-     - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_gaussian_RBN.py` (``../examples/plot_gaussian_RBN.py``)
-     - 00:09.604
+     - 00:08.718
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_synthetic_data.py` (``../examples/plot_synthetic_data.py``)
+     - 00:08.526
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_vec_grad.py` (``../examples/plot_vec_grad.py``)
-     - 00:00.132
+     - 00:00.126
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_discrete_RBN.py` (``../examples/plot_discrete_RBN.py``)
-     - 00:00.070
+     - 00:00.073
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_PCFG.py` (``../examples/plot_PCFG.py``)
-     - 00:00.018
+     - 00:00.016
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_autoencoder.py` (``../examples/plot_autoencoder.py``)
      - 00:00.005
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_neural_rbn_disambiguation.py` (``../examples/neural_rbn_disambiguation.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_neural_rbn_proposals.py` (``../examples/neural_rbn_proposals.py``)
+     - 00:00.000
      - 0.0
    * - :ref:`sphx_glr_auto_examples_neural_rbn_toy.py` (``../examples/neural_rbn_toy.py``)
      - 00:00.000

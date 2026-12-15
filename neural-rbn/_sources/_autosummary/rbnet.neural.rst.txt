@@ -30,6 +30,7 @@ rbnet.neural
       :template: custom-class-template.rst
    
       ConditionalDiagGaussian
+      ConditionalMixtureDiagGaussian
       ParticleBinaryTransition
       ParticleCell
       ParticleNonTermVar
@@ -37,6 +38,7 @@ rbnet.neural
       ParticleRBN
       ParticleSet
       ParticleTerminalTransition
+      SignFlipGaussian
    
    
 
