@@ -183,11 +183,22 @@ def load_paper_data(name="data_l50_n500_m5.pkl", cache_dir=None):
     ``data_l50_n500_m5.pkl`` is a list of 500 test sequences per noise level, each entry of the form
     ``((observations, tree, values, change_points), data_kwargs)``; ``RBN_scores_l50_n500_m5.pkl`` and
     ``CPD_scores_l50_n500_m5.pkl`` contain the per-sequence results reported in the paper (as pandas data frames).
+
+    .. warning::
+        The files are Python pickles, and unpickling runs arbitrary code. Only use this with the official repository
+        URL in :data:`PAPER_DATA_URL`.
     """
     cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "rbnet") if cache_dir is None else cache_dir
     os.makedirs(cache_dir, exist_ok=True)
     path = os.path.join(cache_dir, name)
     if not os.path.exists(path):
-        urllib.request.urlretrieve(PAPER_DATA_URL + name, path)
+        # download to a temporary file and rename, so an interrupted download does not leave a corrupt cache entry
+        tmp_path = path + f".{os.getpid()}.part"
+        try:
+            urllib.request.urlretrieve(PAPER_DATA_URL + name, tmp_path)
+            os.replace(tmp_path, path)
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
     with open(path, "rb") as file:
         return pickle.load(file)

@@ -61,7 +61,8 @@ class TestSynthetic(TestCase):
         rng = np.random.default_rng(1)
         rbn_f1, hc_f1 = [], []
         for _ in range(2):
-            data, tree = sample_sequence(0.01, rng=rng)
+            # shorter sequences than in the paper (50-55) to keep the test fast
+            data, tree = sample_sequence(0.01, rng=rng, min_length=20, max_length=25)
             rbn = GaussianRBN(dim=3, **PRETRAINED_PARAMS[0.01])
             with torch.no_grad():
                 rbn.inside(torch.as_tensor(data, dtype=torch.get_default_dtype()))
