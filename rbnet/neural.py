@@ -340,6 +340,46 @@ def _proposal_log_prob(q, x):
     return log_q if getattr(q, "reparameterised", True) else log_q.detach()
 
 
+class _PointMass:
+    r"""
+    A point mass (Dirac delta) at ``loc``, used as the "distribution" of a deterministic encoder. Sampling returns
+    ``loc`` (with gradients). A point mass has no density w.r.t. the Lebesgue measure, so there is no importance
+    correction: ``log_prob`` returns zero and particle weights are just decoder probabilities. Inside probabilities
+    computed this way are a point approximation (as in an autoencoder), not an unbiased likelihood estimate.
+    """
+    reparameterised = True
+
+    def __init__(self, loc):
+        self.loc = loc
+
+    @property
+    def mean(self):
+        return self.loc
+
+    def rsample(self, sample_shape=torch.Size()):
+        return self.loc.expand(*sample_shape, *self.loc.shape)
+
+    sample = rsample
+
+    def log_prob(self, x):
+        return torch.zeros(torch.broadcast_shapes(x.shape, self.loc.shape)[:-1], dtype=x.dtype, device=x.device)
+
+
+class DeterministicEncoder(ConditionalDiagGaussian):
+    r"""
+    Deterministic encoder :math:`x = f(c)` (an MLP, see :class:`ConditionalDiagGaussian` for the architecture) that
+    returns a point mass (see :class:`_PointMass`). With ``n_particles=1``, a :class:`ParticleRBN` with deterministic
+    encoders is an *autoencoder RBN* (see :meth:`ParticleRBN.autoencoder`).
+    """
+
+    def __init__(self, in_dim, out_dim, hidden=(64, 64), activation=torch.nn.Tanh, residual=True):
+        super().__init__(in_dim, out_dim, hidden=hidden, activation=activation, residual=residual)
+        self.raw_std.requires_grad_(False)  # unused
+
+    def forward(self, c):
+        return _PointMass(super().forward(c).mean)
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # RBN components
 # ----------------------------------------------------------------------------------------------------------------------
@@ -559,6 +599,34 @@ class ParticleRBN(SequentialRBN):
         return cls(dim, obs_dim,
                    terminal_decoder=g(dim, obs_dim, decoder_init_std), terminal_encoder=g(obs_dim, dim, init_std),
                    binary_decoder=g(dim, 2 * dim, decoder_init_std), binary_encoder=g(2 * dim, dim, init_std),
+                   **kwargs)
+
+    @classmethod
+    def autoencoder(cls, dim, obs_dim=None, hidden=(64, 64), decoder_init_std=1., **kwargs):
+        r"""
+        Autoencoder RBN: a neural RBN (see :meth:`neural`) with *deterministic* encoders
+        (:class:`DeterministicEncoder`) and a single particle per chart cell. Each cell holds one point
+        :math:`\bar{x}_{i:k}` with weight :math:`w_{i:k}`: terminal cells encode the observation, :math:`\bar{x} =
+        f_T(y)` with weight :math:`p_S(\mathrm{term})\,p_T(y \mid \bar{x})`, and non-terminal cells encode each pair of
+        children, :math:`\bar{x} = f_N(\bar{x}_{i:j}, \bar{x}_{j:k})` with weight
+        :math:`p_S(\mathrm{non\text{-}term})\,p_N(\bar{x}_{i:j}, \bar{x}_{j:k} \mid \bar{x})\,w_{i:j}\,w_{j:k}`.
+        The candidates from different split points are *not* averaged: one of them is kept, chosen with probability
+        proportional to its weight, and its weight becomes the total weight over all split points (the resampling of
+        :func:`resample` with :math:`K=1`).
+
+        There is no importance correction (a point mass has no density), so :meth:`inside` returns a point
+        approximation of the log-likelihood (the inside recursion evaluated at the encoded points), not an unbiased
+        estimate. Gradients flow through the encoded points, so encoders and decoders can be trained end-to-end.
+        """
+        obs_dim = dim if obs_dim is None else obs_dim
+
+        def dec(i, o):
+            return ConditionalDiagGaussian(i, o, hidden=hidden, init_std=decoder_init_std)
+
+        kwargs.setdefault("n_particles", 1)
+        return cls(dim, obs_dim,
+                   terminal_decoder=dec(dim, obs_dim), terminal_encoder=DeterministicEncoder(obs_dim, dim, hidden),
+                   binary_decoder=dec(dim, 2 * dim), binary_encoder=DeterministicEncoder(2 * dim, dim, hidden),
                    **kwargs)
 
     @classmethod
