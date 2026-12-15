@@ -252,7 +252,8 @@ Variables can define the shape of <img class="math" src="../_images/math/e79bb20
 variable uses one scale per value and thereby obtains the marginal probability of each value.</p>
 <p>For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
 of the <em>approximate</em> log-likelihood, which is generally not identical to the result of an approximate outside
-pass.</p>
+pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>; with
+approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
