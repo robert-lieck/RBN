@@ -322,8 +322,11 @@ about 15 minutes per seed.</p>
 locally unlikely mode is needed higher up. Candidate fixes: k-means reduction (as in the notes; biased but keeps
 distant modes), a second, outside-informed pass (twisted proposals using outside estimates), or annealing
 <img class="math" src="_images/math/2f5aa019312e1bbc969deab8dca8b00f76025404.svg" alt="\alpha"/> over training.</p></li>
-<li><p><strong>Local optima.</strong> Two of five initialisations converge to a high-noise solution. Candidate remedies are
-annealing the decoder noise (start with a small fixed noise level), more particles early in training, or restarts.</p></li>
+<li><p><strong>Local optima.</strong> Two of five initialisations converge to a high-noise solution. Starting the decoders with a
+small noise level (<code class="docutils literal notranslate"><span class="pre">--decoder-init-std</span> <span class="pre">0.1</span></code> instead of 0.5) does <em>not</em> fix it: seeds 1, 3 and 4 then reach
+-1.88, -1.86 and -1.83 (tree F1 ≈ 1.0, slightly better than above), but seed 2 still gets stuck (-2.93, F1 0.40).
+So the problem is the initialisation of the networks rather than of the noise. Next candidates are keeping the
+noise <em>fixed</em> and small during a warm-up phase, more particles early in training, or restarts.</p></li>
 <li><p><strong>Encoder training signal.</strong> The IWAE gradient for the encoder gets weaker as <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> grows (Rainforth et al.,
 2018). Options are doubly-reparameterised gradients (DReG), or training the encoder on a separate local/wake-phase
 objective with stop-gradients as described in the notes.</p></li>

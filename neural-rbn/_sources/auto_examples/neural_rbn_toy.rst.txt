@@ -31,7 +31,7 @@ same particle method, using the true decoders and encoders trained for them (amo
 
 Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery; takes ~30-60 min on 4 CPUs).
 
-.. GENERATED FROM PYTHON SOURCE LINES 15-211
+.. GENERATED FROM PYTHON SOURCE LINES 15-214
 
 .. code-block:: Python
 
@@ -178,6 +178,8 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
         parser.add_argument("--model-seed", type=int, default=None, help="separate seed for initialising/training the "
                                                                           "neural RBN (data always uses --seed)")
         parser.add_argument("--threads", type=int, default=4)
+        parser.add_argument("--decoder-init-std", type=float, default=None,
+                            help="initial decoder noise (default: same as encoders, 0.5)")
         args = parser.parse_args()
         if args.quick:
             args.n_train, args.n_test, args.epochs, args.k_eval = 30, 10, 2, 64
@@ -215,7 +217,8 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
         print("== neural RBN ==", flush=True)
         if args.model_seed is not None:
             torch.manual_seed(args.model_seed)
-        neural = ParticleRBN.neural(dim=2, hidden=(64, 64), init_std=0.5, n_particles=args.k_train)
+        neural = ParticleRBN.neural(dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
+                                    n_particles=args.k_train)
         results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, 1e-3, args.k_train,
                                         name="neural RBN",
                                         checkpoint=None if args.out is None else args.out.replace(".json", ".ckpt"))
