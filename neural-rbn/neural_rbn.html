@@ -267,7 +267,53 @@ Its split function is <img class="math" src="_images/math/a6cfc7a80ee841c5e74056
 with noise 0.15, observations are <img class="math" src="_images/math/259e8b0ba220eb428083efc5e91c8c637ecf89ad.svg" alt="y = x + 0.1\,\epsilon"/>, and <img class="math" src="_images/math/20a5b6f643b8b20b8a485237b4d7b01c77d210d2.svg" alt="p_S(\mathrm{term}) = 0.5"/>. It uses 1000
 training and 100 test sequences. Tree F1 is computed over internal spans (excluding the root) against the true tree.
 For the particle models this uses one sampled tree; for the Gaussian RBN it uses <code class="docutils literal notranslate"><span class="pre">max_tree</span></code>.</p>
-<p>NEURAL_RESULTS_TABLE</p>
+<p>Test log-likelihoods are per observation. Particle models are evaluated with <img class="math" src="_images/math/7579243ce128e259870d07bd1ab409707950bce6.svg" alt="K=256"/>, as the log-mean-exp
+over 4 repetitions. The neural RBN uses 2 hidden layers of 64 tanh units in every encoder and decoder, a learned
+constant noise level, <img class="math" src="_images/math/09ddc0da062f3dda396325267898efbdb18e7b1b.svg" alt="K=32"/> during training, Adam (lr 1e-3), and 30 epochs (40 for seed 0).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1 (internal spans)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (true decoders, trained encoders)</p></td>
+<td><p>-1.74</p></td>
+<td><p>0.997</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gaussian RBN (paper model, learned)</p></td>
+<td><p>-3.56</p></td>
+<td><p>0.19</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 1</p></td>
+<td><p>-1.97</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 3</p></td>
+<td><p>-1.98</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 4</p></td>
+<td><p>-1.89</p></td>
+<td><p>0.99</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 2 (stuck)</p></td>
+<td><p>-2.96</p></td>
+<td><p>0.49</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 0 (stuck)</p></td>
+<td><p>-2.91</p></td>
+<td><p>0.40</p></td>
+</tr>
+</tbody>
+</table>
+<p>Three of five initialisations learn the grammar: they get within about 0.2 nats/observation of the ground truth and
+recover the true trees almost perfectly, while the Gaussian RBN cannot represent the non-linear splits. Two
+initialisations get stuck in a “blurry” local optimum where all noise levels are 2 to 3 times larger (terminal
+std 0.23 instead of 0.11, split std 0.5 to 0.8 instead of 0.24) and the noise explains much of the data.</p>
+<p>Training costs about 25 s per epoch for 1000 sequences of length 4 to 8 on one CPU thread. The run takes
+about 15 minutes per seed.</p>
 </section>
 <section id="next-steps">
 <h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading"></a></h2>
@@ -276,6 +322,8 @@ For the particle models this uses one sampled tree; for the Gaussian RBN it uses
 locally unlikely mode is needed higher up. Candidate fixes: k-means reduction (as in the notes; biased but keeps
 distant modes), a second, outside-informed pass (twisted proposals using outside estimates), or annealing
 <img class="math" src="_images/math/2f5aa019312e1bbc969deab8dca8b00f76025404.svg" alt="\alpha"/> over training.</p></li>
+<li><p><strong>Local optima.</strong> Two of five initialisations converge to a high-noise solution. Candidate remedies are
+annealing the decoder noise (start with a small fixed noise level), more particles early in training, or restarts.</p></li>
 <li><p><strong>Encoder training signal.</strong> The IWAE gradient for the encoder gets weaker as <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> grows (Rainforth et al.,
 2018). Options are doubly-reparameterised gradients (DReG), or training the encoder on a separate local/wake-phase
 objective with stop-gradients as described in the notes.</p></li>
