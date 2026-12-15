@@ -35,7 +35,7 @@ Gallery and Examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="This is an example of defining an autoencoder RBN with a single continuous variable.">
+    <div class="sphx-glr-thumbcontainer" tooltip="An autoencoder RBN is the special case of a neural RBN (rbnet.neural) with deterministic encoders and a single particle per chart cell (rbnet.neural.ParticleRBN.autoencoder). Each chart cell holds one encoded point and a weight given by the decoders (the forward model). Here we train one on a few short sequences from a hierarchical process and trace back a tree.">
 
 .. only:: html
 
@@ -46,7 +46,7 @@ Gallery and Examples
 
 .. raw:: html
 
-      <div class="sphx-glr-thumbnail-title">Autoencoder</div>
+      <div class="sphx-glr-thumbnail-title">Autoencoder RBN</div>
     </div>
 
 

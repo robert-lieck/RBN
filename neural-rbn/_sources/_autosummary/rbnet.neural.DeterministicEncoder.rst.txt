@@ -1,9 +1,9 @@
-rbnet.autoencoder.AutoencoderCell
+rbnet.neural.DeterministicEncoder
 =================================
 
-.. currentmodule:: rbnet.autoencoder
+.. currentmodule:: rbnet.neural
 
-.. autoclass:: AutoencoderCell
+.. autoclass:: DeterministicEncoder
    :members:
    :undoc-members:
    :show-inheritance:

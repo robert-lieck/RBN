@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autoencoder &mdash; rbnet  documentation</title>
+  <title>Autoencoder RBN &mdash; rbnet  documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
@@ -56,7 +56,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs (proof of concept)</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">Autoencoder</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Autoencoder RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="neural_rbn_proposals.html">Training proposals (encoders) for a fixed generative model</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
@@ -85,7 +85,7 @@
   <ul class="wy-breadcrumbs">
       <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
           <li class="breadcrumb-item"><a href="index.html">Gallery and Examples</a></li>
-      <li class="breadcrumb-item active">Autoencoder</li>
+      <li class="breadcrumb-item active">Autoencoder RBN</li>
       <li class="wy-breadcrumbs-aside">
       </li>
   </ul>
@@ -99,80 +99,61 @@
 <p><a class="reference internal" href="#sphx-glr-download-auto-examples-plot-autoencoder-py"><span class="std std-ref">Go to the end</span></a>
 to download the full example code.</p>
 </div>
-<section class="sphx-glr-example-title" id="autoencoder">
-<span id="sphx-glr-auto-examples-plot-autoencoder-py"></span><h1>Autoencoder<a class="headerlink" href="#autoencoder" title="Link to this heading"></a></h1>
-<p>This is an example of defining an autoencoder RBN with a single continuous variable.</p>
-<p>We use the classes defined in <a class="reference internal" href="../_autosummary/rbnet.autoencoder.html#module-rbnet.autoencoder" title="rbnet.autoencoder"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.autoencoder</span></code></a></p>
+<section class="sphx-glr-example-title" id="autoencoder-rbn">
+<span id="sphx-glr-auto-examples-plot-autoencoder-py"></span><h1>Autoencoder RBN<a class="headerlink" href="#autoencoder-rbn" title="Link to this heading"></a></h1>
+<p>An autoencoder RBN is the special case of a neural RBN (<a class="reference internal" href="../_autosummary/rbnet.neural.html#module-rbnet.neural" title="rbnet.neural"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.neural</span></code></a>) with <em>deterministic</em> encoders and a
+single particle per chart cell (<a class="reference internal" href="../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.autoencoder" title="rbnet.neural.ParticleRBN.autoencoder"><code class="xref py py-meth docutils literal notranslate"><span class="pre">rbnet.neural.ParticleRBN.autoencoder()</span></code></a>). Each chart cell holds one encoded point
+and a weight given by the decoders (the forward model). Here we train one on a few short sequences from a hierarchical
+process and trace back a tree.</p>
+<p>Data: each node splits into a left child shifted down and a right child shifted up (plus noise), leaves are observed.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span><span class="w">
 </span><span class="w">
-</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">sequential</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">SequentialRBN</span></a><span class="w">
-</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">autoencoder</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell" title="rbnet.autoencoder.AutoencoderCell"><span class="n">AutoencoderCell</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderTransition.html#rbnet.autoencoder.AutoencoderTransition" title="rbnet.autoencoder.AutoencoderTransition"><span class="n">AutoencoderTransition</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar" title="rbnet.autoencoder.AutoencoderNonTermVar"><span class="n">AutoencoderNonTermVar</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderPrior.html#rbnet.autoencoder.AutoencoderPrior" title="rbnet.autoencoder.AutoencoderPrior"><span class="n">AutoencoderPrior</span></a><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">neural</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParticleRBN</span><span class="w">
 </span><span class="w">
-</span><a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell" title="rbnet.autoencoder.AutoencoderCell"><span class="n">cell</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell" title="rbnet.autoencoder.AutoencoderCell"><span class="n">AutoencoderCell</span></a><span class="p">(</span><span class="w">
-</span>    <span class="n">transition</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderTransition.html#rbnet.autoencoder.AutoencoderTransition" title="rbnet.autoencoder.AutoencoderTransition"><span class="n">AutoencoderTransition</span></a><span class="p">(</span><span class="n">terminal_encoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">,</span><span class="w">
-</span>                                     <span class="n">terminal_decoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">_z</span><span class="p">,</span> <span class="n">_x</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
-</span>                                     <span class="c1"># non_terminal_encoder=lambda x1, x2: (x1 + x2) / 2,</span><span class="w">
-</span>                                     <span class="n">non_terminal_encoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">:</span> <span class="nb">max</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">x2</span><span class="p">)</span><span class="p">,</span><span class="w">
-</span>                                     <span class="n">non_terminal_decoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">_z</span><span class="p">,</span> <span class="n">_x1</span><span class="p">,</span> <span class="n">_x2</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">)</span><span class="p">,</span><span class="w">
-</span>    <span class="n">variable</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar" title="rbnet.autoencoder.AutoencoderNonTermVar"><span class="n">AutoencoderNonTermVar</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
-</span><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><span class="n">SequentialRBN</span></a><span class="p">(</span><span class="n">cells</span><span class="o">=</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell" title="rbnet.autoencoder.AutoencoderCell"><span class="n">cell</span></a><span class="p">]</span><span class="p">,</span> <span class="n">prior</span><span class="o">=</span><a class="sphx-glr-backref-module-rbnet-autoencoder sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.autoencoder.AutoencoderPrior.html#rbnet.autoencoder.AutoencoderPrior" title="rbnet.autoencoder.AutoencoderPrior"><span class="n">AutoencoderPrior</span></a><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
-</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span><span class="p">[</span><span class="p">:</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
-</span><span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
-</span>    <span class="nb">print</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="w">
+</span><span class="n">torch</span><span class="o">.</span><span class="n">manual_seed</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="k">def</span><span class="w"> </span><span class="nf">sample</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">depth</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span><span class="w">
+</span>        <span class="k">return</span> <span class="p">[</span><span class="n">x</span> <span class="o">+</span> <span class="mf">0.05</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span>    <span class="k">return</span> <span class="n">sample</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="mi">1</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="n">depth</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">sample</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="n">depth</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="n">data</span> <span class="o">=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">sample</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>(tensor([20208.]), tensor(42.))
-                             ╱╲
-                            ╱  ╲
-                           ╱    ╲
-                          ╱      ╲
-                         ╱[20208.]╲
-                        ╱╲        ╱╲
-                       ╱  ╲      ╱  ╲
-                      ╱    ╲    ╱    ╲
-                     ╱      ╲  ╱      ╲
-                    ╱  [598.]╲╱  [794.]╲
-                   ╱╲        ╱╲        ╱╲
-                  ╱  ╲      ╱  ╲      ╱  ╲
-                 ╱    ╲    ╱    ╲    ╱    ╲
-                ╱      ╲  ╱      ╲  ╱      ╲
-               ╱   [46.]╲╱   [64.]╲╱   [82.]╲
-              ╱╲        ╱╲        ╱╲        ╱╲
-             ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲
-            ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲
-           ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲
-          ╱    [8.]╲╱   [12.]╲╱   [16.]╲╱   [20.]╲
-         ╱╲        ╱╲        ╱╲        ╱╲        ╱╲
-        ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲
-       ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲
-      ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲
-     ╱    [2.]╲╱    [4.]╲╱    [6.]╲╱    [8.]╲╱   [10.]╲
-    ╱╲        ╱╲        ╱╲        ╱╲        ╱╲        ╱╲
-   ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲      ╱  ╲
-  ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲    ╱    ╲
- ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲  ╱      ╲
-╱    [0.]╲╱    [2.]╲╱    [4.]╲╱    [6.]╲╱    [8.]╲╱   [10.]╲
-                 ╱╲
-                ╱  ╲
-               ╱42.0╲
-              ╱╲    ╱╲
-             ╱  ╲  ╱  ╲
-            ╱14.0╲╱14.0╲
-           ╱╲    ╱╲    ╱╲
-          ╱  ╲  ╱  ╲  ╱  ╲
-         ╱ 5.0╲╱ 5.0╲╱ 5.0╲
-        ╱╲    ╱╲    ╱╲    ╱╲
-       ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲
-      ╱ 2.0╲╱ 2.0╲╱ 2.0╲╱ 2.0╲
-     ╱╲    ╱╲    ╱╲    ╱╲    ╱╲
-    ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲
-   ╱ 1.0╲╱ 1.0╲╱ 1.0╲╱ 1.0╲╱ 1.0╲
-  ╱╲    ╱╲    ╱╲    ╱╲    ╱╲    ╱╲
- ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲  ╱  ╲
-╱ 1.0╲╱ 1.0╲╱ 1.0╲╱ 1.0╲╱ 1.0╲╱ 1.0╲
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor([-0.6778,  1.3333,  1.6292,  3.5112])
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.007 seconds)</p>
+<p>Model and training: maximise the (point-approximated) log-likelihood end-to-end.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-neural sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><span class="n">model</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-neural sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.autoencoder" title="rbnet.neural.ParticleRBN.autoencoder"><span class="n">ParticleRBN</span><span class="o">.</span><span class="n">autoencoder</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">(</span><span class="mi">16</span><span class="p">,</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="n">opt</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-neural sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><span class="n">model</span></a><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="p">)</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">1e-2</span><span class="p">)</span><span class="w">
+</span><span class="k">for</span> <span class="n">epoch</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">total</span> <span class="o">=</span> <span class="mf">0.</span><span class="w">
+</span>    <span class="k">for</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span><span class="w">
+</span>        <span class="n">opt</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>        <span class="n">ll</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">model</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">y</span><span class="p">)</span><span class="w">
+</span>        <span class="p">(</span><span class="o">-</span><span class="n">ll</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>        <span class="n">opt</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>        <span class="n">total</span> <span class="o">+</span><span class="o">=</span> <span class="n">ll</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="k">if</span> <span class="n">epoch</span> <span class="o">%</span> <span class="mi">5</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span><span class="w">
+</span>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">epoch </span><span class="si">{</span><span class="n">epoch</span><span class="si">}</span><span class="s2">: log-likelihood </span><span class="si">{</span><span class="n">total</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>epoch 0: log-likelihood -14.16
+epoch 5: log-likelihood -5.46
+epoch 10: log-likelihood 1.59
+epoch 15: log-likelihood 5.91
+</pre></div>
+</div>
+<p>The encoded point and weight of the root cell, and the tree traced back from it.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">model</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-neural sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><span class="n">model</span><span class="o">.</span><span class="n">sample_tree</span></a><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>7.659753799438477
+((0, 4), ((0, 2), (0, 1), (1, 2)), ((2, 4), (2, 3), (3, 4)))
+</pre></div>
+</div>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 2.256 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-autoencoder-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/3dfb352a6e37ed8e583d8762672ea782/plot_autoencoder.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_autoencoder.ipynb</span></code></a></p>

@@ -28,7 +28,6 @@
    :template: custom-module-template.rst
    :recursive:
 
-   autoencoder
    base
    gaussian
    multivariate_normal

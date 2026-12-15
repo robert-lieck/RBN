@@ -57,6 +57,19 @@ Every particle records its split point and the indices of its two child particle
 root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
 (:meth:`~rbnet.neural.ParticleRBN.sample_tree`).
 
+Autoencoder RBNs as a special case
+..................................
+
+:meth:`ParticleRBN.autoencoder() <rbnet.neural.ParticleRBN.autoencoder>` is the special case of a
+*deterministic* encoder (:class:`~rbnet.neural.DeterministicEncoder`, a point mass) with :math:`K=1` particle per
+cell. Each cell then holds one encoded point. Its weight is the decoder probability times the children's weights,
+with no :math:`1/q` correction, because a point mass has no density. Candidates from different split points are not
+averaged: one is kept, with probability proportional to its weight, and carries the total weight. This replaces the
+earlier ``rbnet.autoencoder`` module (an unfinished sketch that averaged the encoded points over split points). The
+result is a point approximation of the likelihood, not an unbiased estimate. Without the importance correction,
+nothing stops the decoders from becoming overconfident, which is presumably the collapse risk described in the
+autoencoder notes.
+
 Keeping coverage
 ................
 

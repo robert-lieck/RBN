@@ -56,6 +56,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Neural RBNs (proof of concept)</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#model">Model</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#particle-inside-algorithm">Particle inside algorithm</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#autoencoder-rbns-as-a-special-case">Autoencoder RBNs as a special case</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#keeping-coverage">Keeping coverage</a></li>
 </ul>
 </li>
@@ -150,6 +151,18 @@ so they get no gradient from this objective and have to be trained with the slee
 <p>Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
 root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
 (<a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sample_tree()</span></code></a>).</p>
+<section id="autoencoder-rbns-as-a-special-case">
+<h3>Autoencoder RBNs as a special case<a class="headerlink" href="#autoencoder-rbns-as-a-special-case" title="Link to this heading"></a></h3>
+<p><a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.autoencoder" title="rbnet.neural.ParticleRBN.autoencoder"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.autoencoder()</span></code></a> is the special case of a
+<em>deterministic</em> encoder (<a class="reference internal" href="_autosummary/rbnet.neural.DeterministicEncoder.html#rbnet.neural.DeterministicEncoder" title="rbnet.neural.DeterministicEncoder"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeterministicEncoder</span></code></a>, a point mass) with <img class="math" src="_images/math/49e3622fefc570b43ee288e1854133ecf0c11098.svg" alt="K=1"/> particle per
+cell. Each cell then holds one encoded point. Its weight is the decoder probability times the children’s weights,
+with no <img class="math" src="_images/math/4920ce1cf4afef3e025b384714013d90b74f0afa.svg" alt="1/q"/> correction, because a point mass has no density. Candidates from different split points are not
+averaged: one is kept, with probability proportional to its weight, and carries the total weight. This replaces the
+earlier <code class="docutils literal notranslate"><span class="pre">rbnet.autoencoder</span></code> module (an unfinished sketch that averaged the encoded points over split points). The
+result is a point approximation of the likelihood, not an unbiased estimate. Without the importance correction,
+nothing stops the decoders from becoming overconfident, which is presumably the collapse risk described in the
+autoencoder notes.</p>
+</section>
 <section id="keeping-coverage">
 <h3>Keeping coverage<a class="headerlink" href="#keeping-coverage" title="Link to this heading"></a></h3>
 <p>Exact dynamic programming never loses a partial solution that looks bad locally but later turns out to be the only

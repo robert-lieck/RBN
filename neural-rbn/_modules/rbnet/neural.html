@@ -449,6 +449,52 @@
     <span class="k">return</span> <span class="n">log_q</span> <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="s2">&quot;reparameterised&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="k">else</span> <span class="n">log_q</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_PointMass</span><span class="p">:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A point mass (Dirac delta) at ``loc``, used as the &quot;distribution&quot; of a deterministic encoder. Sampling returns</span>
+<span class="sd">    ``loc`` (with gradients). A point mass has no density w.r.t. the Lebesgue measure, so there is no importance</span>
+<span class="sd">    correction: ``log_prob`` returns zero and particle weights are just decoder probabilities. Inside probabilities</span>
+<span class="sd">    computed this way are a point approximation (as in an autoencoder), not an unbiased likelihood estimate.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">reparameterised</span> <span class="o">=</span> <span class="kc">True</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">loc</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">loc</span> <span class="o">=</span> <span class="n">loc</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">mean</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">loc</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">rsample</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sample_shape</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">Size</span><span class="p">()):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">loc</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="o">*</span><span class="n">sample_shape</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">loc</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+
+    <span class="n">sample</span> <span class="o">=</span> <span class="n">rsample</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">log_prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">broadcast_shapes</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">loc</span><span class="o">.</span><span class="n">shape</span><span class="p">)[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">x</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">x</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="DeterministicEncoder">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.DeterministicEncoder.html#rbnet.neural.DeterministicEncoder">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">DeterministicEncoder</span><span class="p">(</span><span class="n">ConditionalDiagGaussian</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Deterministic encoder :math:`x = f(c)` (an MLP, see :class:`ConditionalDiagGaussian` for the architecture) that</span>
+<span class="sd">    returns a point mass (see :class:`_PointMass`). With ``n_particles=1``, a :class:`ParticleRBN` with deterministic</span>
+<span class="sd">    encoders is an *autoencoder RBN* (see :meth:`ParticleRBN.autoencoder`).</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">activation</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Tanh</span><span class="p">,</span> <span class="n">residual</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">in_dim</span><span class="p">,</span> <span class="n">out_dim</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="n">hidden</span><span class="p">,</span> <span class="n">activation</span><span class="o">=</span><span class="n">activation</span><span class="p">,</span> <span class="n">residual</span><span class="o">=</span><span class="n">residual</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raw_std</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>  <span class="c1"># unused</span>
+
+<div class="viewcode-block" id="DeterministicEncoder.forward">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.DeterministicEncoder.html#rbnet.neural.DeterministicEncoder.forward">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">c</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_PointMass</span><span class="p">(</span><span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">forward</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">)</span></div>
+</div>
+
+
+
 <span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
 <span class="c1"># RBN components</span>
 <span class="c1"># ----------------------------------------------------------------------------------------------------------------------</span>
@@ -714,6 +760,37 @@
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">,</span>
                    <span class="n">terminal_decoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">,</span> <span class="n">decoder_init_std</span><span class="p">),</span> <span class="n">terminal_encoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">obs_dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">init_std</span><span class="p">),</span>
                    <span class="n">binary_decoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">decoder_init_std</span><span class="p">),</span> <span class="n">binary_encoder</span><span class="o">=</span><span class="n">g</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">init_std</span><span class="p">),</span>
+                   <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ParticleRBN.autoencoder">
+<a class="viewcode-back" href="../../_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.autoencoder">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">autoencoder</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">decoder_init_std</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Autoencoder RBN: a neural RBN (see :meth:`neural`) with *deterministic* encoders</span>
+<span class="sd">        (:class:`DeterministicEncoder`) and a single particle per chart cell. Each cell holds one point</span>
+<span class="sd">        :math:`\bar{x}_{i:k}` with weight :math:`w_{i:k}`: terminal cells encode the observation, :math:`\bar{x} =</span>
+<span class="sd">        f_T(y)` with weight :math:`p_S(\mathrm{term})\,p_T(y \mid \bar{x})`, and non-terminal cells encode each pair of</span>
+<span class="sd">        children, :math:`\bar{x} = f_N(\bar{x}_{i:j}, \bar{x}_{j:k})` with weight</span>
+<span class="sd">        :math:`p_S(\mathrm{non\text{-}term})\,p_N(\bar{x}_{i:j}, \bar{x}_{j:k} \mid \bar{x})\,w_{i:j}\,w_{j:k}`.</span>
+<span class="sd">        The candidates from different split points are *not* averaged: one of them is kept, chosen with probability</span>
+<span class="sd">        proportional to its weight, and its weight becomes the total weight over all split points (the resampling of</span>
+<span class="sd">        :func:`resample` with :math:`K=1`).</span>
+
+<span class="sd">        There is no importance correction (a point mass has no density), so :meth:`inside` returns a point</span>
+<span class="sd">        approximation of the log-likelihood (the inside recursion evaluated at the encoded points), not an unbiased</span>
+<span class="sd">        estimate. Gradients flow through the encoded points, so encoders and decoders can be trained end-to-end.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">obs_dim</span> <span class="o">=</span> <span class="n">dim</span> <span class="k">if</span> <span class="n">obs_dim</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">obs_dim</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">dec</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">o</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">ConditionalDiagGaussian</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">hidden</span><span class="o">=</span><span class="n">hidden</span><span class="p">,</span> <span class="n">init_std</span><span class="o">=</span><span class="n">decoder_init_std</span><span class="p">)</span>
+
+        <span class="n">kwargs</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">&quot;n_particles&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">,</span>
+                   <span class="n">terminal_decoder</span><span class="o">=</span><span class="n">dec</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">obs_dim</span><span class="p">),</span> <span class="n">terminal_encoder</span><span class="o">=</span><span class="n">DeterministicEncoder</span><span class="p">(</span><span class="n">obs_dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="p">),</span>
+                   <span class="n">binary_decoder</span><span class="o">=</span><span class="n">dec</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">),</span> <span class="n">binary_encoder</span><span class="o">=</span><span class="n">DeterministicEncoder</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">dim</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">hidden</span><span class="p">),</span>
                    <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
 
 
