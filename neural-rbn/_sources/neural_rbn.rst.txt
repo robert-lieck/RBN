@@ -277,6 +277,34 @@ trained on the IWAE objective, and encoders are mixture density networks trained
 IWAE runs and comes close to the 2D runs that did not get stuck. This is the recommended default configuration for
 now.
 
+Batched inside pass
+-------------------
+
+:func:`~rbnet.neural.batched_inside` computes the same estimator as :meth:`ParticleRBN.inside()
+<rbnet.neural.ParticleRBN.inside>`, vectorised over a batch of sequences of equal length and over all cells and split
+points of a span length. It makes one encoder and one decoder call per span length and uses a vectorised version of
+the stratified, tempered systematic resampling (:func:`~rbnet.neural.batched_resample`). Against the exact
+linear-Gaussian likelihood, its bias and spread match the reference implementation for :math:`n = 1` to 8.
+:func:`~rbnet.neural.batched_sample_trees` traces back trees.
+
+Forward plus backward pass on CPU (4 threads, :math:`K=32`, MLPs with 2×64 hidden units), per sequence:
+
+==========  ===========  ==========  =================
+length n    batch size   latent 3D   latent 16D
+==========  ===========  ==========  =================
+8           128          2.9 ms      3.7 ms
+16          32           22 ms       29 ms
+25          16           75 ms       118 ms
+40          4            305 ms      521 ms
+==========  ===========  ==========  =================
+
+The unbatched implementation needs about 30 ms per sequence at :math:`n=8`. On the toy data, batched training
+(``--batch-size 16 --lr 3e-3``, sequences grouped by length) takes 3 s per epoch instead of 25 to 30 s. With the
+recommended configuration (3D latent, mixture encoders trained on the sleep loss), 100 epochs (about 5 minutes on one
+CPU thread) give test log-likelihoods of -1.95 to -1.98 nats/obs and tree F1 of 0.98 to 1.0 for all 4 seeds. That is
+better than the 10-epoch unbatched runs (-1.99 to -2.09) at the same wall-clock time. Batch size 32 and lr 1e-2
+were worse after 20 epochs.
+
 Next steps
 ----------
 
@@ -291,6 +319,6 @@ Next steps
   avoid that.
 - **Further datasets**: a PCFG with noisy embedded terminals (exact reference from the discrete RBN), and the paper's
   synthetic data (the Gaussian RBN is the truth there, so the neural RBN should match it, not beat it).
-- **Speed.** Batching across sequences and chart levels.
+- **Speed.** GPU runs for long sequences (the batched pass is device-agnostic but only tested on CPU).
 - **Gaussian RBN observation.** Learning the terminal probability of :class:`~rbnet.gaussian.GaussianRBN` together
   with the covariances (Adam, lr 1e-2) made training diverge on this toy data, so the baseline keeps it fixed at 0.5.

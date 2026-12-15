@@ -23,7 +23,7 @@ import time
 import torch
 from torch.distributions import Normal, Independent
 
-from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, tree_spans
+from rbnet.neural import batched_inside, batched_sample_trees, ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, tree_spans
 from rbnet.gaussian import GaussianRBN
 
 
@@ -59,6 +59,17 @@ def ground_truth(n_particles=64):
                        n_particles=n_particles)
 
 
+def length_batches(data, batch_size):
+    """Shuffled batches of sequences of equal length (at most ``batch_size`` each)."""
+    if batch_size <= 1:
+        return [[data[i]] for i in torch.randperm(len(data)).tolist()]
+    by_len = {}
+    for i in torch.randperm(len(data)).tolist():
+        by_len.setdefault(len(data[i]), []).append(data[i])
+    batches = [seqs[j:j + batch_size] for seqs in by_len.values() for j in range(0, len(seqs), batch_size)]
+    return [batches[i] for i in torch.randperm(len(batches)).tolist()]
+
+
 def set_particles(model, k):
     model._cells[0].variable.n_particles = k
     model._cells[0].terminal_transition.n_particles = k
@@ -66,12 +77,13 @@ def set_particles(model, k):
 
 def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, particle=True, checkpoint=None,
           curriculum=None, noise_warmup=0, warmup_std=0.1, encoder_objective="iwae", sleep_samples=4,
-          k_warmup=(0, None)):
+          k_warmup=(0, None), batch_size=1):
     """
     Train by maximising the (estimated) log-likelihood; optionally checkpoint after every epoch and resume.
 
     :param curriculum: [optional] ``(epochs, data)``: train on ``data`` (e.g. short sequences) for the first ``epochs``
     :param noise_warmup: number of epochs during which decoder noise levels are fixed at ``warmup_std``
+    :param batch_size: if > 1, use :func:`~rbnet.neural.batched_inside` on batches of equal-length sequences
     :param k_warmup: ``(epochs, K)``: use ``K`` particles (instead of ``k_train``) for the first ``epochs``
     :param encoder_objective: "iwae" (end-to-end), "sleep" (encoders only trained on
      :meth:`~rbnet.neural.ParticleRBN.sleep_loss`, decoders on IWAE), or "both"
@@ -103,13 +115,17 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
                 with torch.no_grad():
                     d.raw_std.fill_(math.log(math.expm1(warmup_std - d.min_std)))
             d.raw_std.requires_grad_(not frozen)
-        perm = torch.randperm(len(epoch_data))
         tot, tot_n = 0., 0
-        for i in perm.tolist():
-            y = epoch_data[i]
+        for batch in length_batches(epoch_data, batch_size if particle else 1):
             opt.zero_grad()
-            ll = model.inside(y)
-            loss = -ll / len(y)
+            if len(batch) == 1:
+                y = batch[0]
+                ll = model.inside(y)
+            else:
+                y = torch.stack(batch)
+                ll = batched_inside(model, y).sum()
+            n_obs = sum(len(s) for s in batch)
+            loss = -ll / n_obs
             loss.backward()
             if encoder_objective != "iwae":
                 cell = model._cells[0]
@@ -124,7 +140,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
             if hasattr(model, "enforce_constraints"):
                 model.enforce_constraints()
             tot += ll.item()
-            tot_n += len(y)
+            tot_n += n_obs
         hist.append(tot / tot_n)
         if checkpoint is not None:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "hist": hist, "epoch": epoch},
@@ -136,14 +152,28 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
 
 
 @torch.no_grad()
-def evaluate_particle(model, data, k, reps=4):
+def evaluate_particle(model, data, k, reps=4, batched=False):
     """Held-out log-likelihood per observation (log-mean-exp over reps) and tree-span F1 against true trees."""
     set_particles(model, k)
     lls, f1s = [], []
-    for y, tree in data:
-        ests = torch.stack([model.inside(y) for _ in range(reps)])
-        lls.append((torch.logsumexp(ests, 0) - math.log(reps)).item())
-        f1s.append(span_f1(tree_spans(model.sample_tree()), tree_spans(tree), len(y)))
+    if batched:
+        by_len = {}
+        for y, tree in data:
+            by_len.setdefault(len(y), []).append((y, tree))
+        for items in by_len.values():
+            Y = torch.stack([y for y, _ in items])
+            ests = []
+            for _ in range(reps):
+                ll, charts = batched_inside(model, Y, return_charts=True)
+                ests.append(ll)
+            lls += (torch.logsumexp(torch.stack(ests), 0) - math.log(reps)).tolist()
+            for (y, tree), t in zip(items, batched_sample_trees(model, charts)):
+                f1s.append(span_f1(tree_spans(t), tree_spans(tree), len(y)))
+    else:
+        for y, tree in data:
+            ests = torch.stack([model.inside(y) for _ in range(reps)])
+            lls.append((torch.logsumexp(ests, 0) - math.log(reps)).item())
+            f1s.append(span_f1(tree_spans(model.sample_tree()), tree_spans(tree), len(y)))
     n = sum(len(y) for y, _ in data)
     return sum(lls) / n, sum(f1s) / len(f1s)
 
@@ -198,6 +228,9 @@ def main():
     parser.add_argument("--encoder-components", type=int, default=1,
                         help="mixture components of the encoders (>1: mixture density networks; use with "
                              "--encoder-objective sleep, as mixture samples are not reparameterised)")
+    parser.add_argument("--batch-size", type=int, default=1,
+                        help="> 1: batched inside pass on batches of equal-length sequences")
+    parser.add_argument("--lr", type=float, default=1e-3, help="learning rate of the neural RBN")
     parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
     parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both"])
     parser.add_argument("--decoder-init-std", type=float, default=None,
@@ -252,13 +285,13 @@ def main():
         d = args.latent_dim
         cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)
         cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components)
-    results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, 1e-3, args.k_train,
+    results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                     name="neural RBN",
                                     checkpoint=None if args.out is None else args.out.replace(".json", ".ckpt"),
                                     curriculum=(args.curriculum_epochs, short_data) if args.curriculum_epochs else None,
                                     noise_warmup=args.noise_warmup, encoder_objective=args.encoder_objective,
-                                    k_warmup=tuple(args.k_warmup))
-    results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval)
+                                    k_warmup=tuple(args.k_warmup), batch_size=args.batch_size)
+    results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=args.batch_size > 1)
     print("neural RBN test LL/obs, tree F1:", results["neural_test"], flush=True)
 
     if args.out:
