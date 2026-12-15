@@ -120,7 +120,29 @@ with noise 0.15, observations are :math:`y = x + 0.1\,\epsilon`, and :math:`p_S(
 training and 100 test sequences. Tree F1 is computed over internal spans (excluding the root) against the true tree.
 For the particle models this uses one sampled tree; for the Gaussian RBN it uses ``max_tree``.
 
-NEURAL_RESULTS_TABLE
+Test log-likelihoods are per observation. Particle models are evaluated with :math:`K=256`, as the log-mean-exp
+over 4 repetitions. The neural RBN uses 2 hidden layers of 64 tanh units in every encoder and decoder, a learned
+constant noise level, :math:`K=32` during training, Adam (lr 1e-3), and 30 epochs (40 for seed 0).
+
+==============================================  ================  =======================
+model                                           test LL / obs     tree F1 (internal spans)
+==============================================  ================  =======================
+ground truth (true decoders, trained encoders)  -1.74             0.997
+Gaussian RBN (paper model, learned)             -3.56             0.19
+neural RBN, seed 1                              -1.97             1.00
+neural RBN, seed 3                              -1.98             1.00
+neural RBN, seed 4                              -1.89             0.99
+neural RBN, seed 2 (stuck)                      -2.96             0.49
+neural RBN, seed 0 (stuck)                      -2.91             0.40
+==============================================  ================  =======================
+
+Three of five initialisations learn the grammar: they get within about 0.2 nats/observation of the ground truth and
+recover the true trees almost perfectly, while the Gaussian RBN cannot represent the non-linear splits. Two
+initialisations get stuck in a "blurry" local optimum where all noise levels are 2 to 3 times larger (terminal
+std 0.23 instead of 0.11, split std 0.5 to 0.8 instead of 0.24) and the noise explains much of the data.
+
+Training costs about 25 s per epoch for 1000 sequences of length 4 to 8 on one CPU thread. The run takes
+about 15 minutes per seed.
 
 Next steps
 ----------
@@ -129,6 +151,8 @@ Next steps
   locally unlikely mode is needed higher up. Candidate fixes: k-means reduction (as in the notes; biased but keeps
   distant modes), a second, outside-informed pass (twisted proposals using outside estimates), or annealing
   :math:`\alpha` over training.
+- **Local optima.** Two of five initialisations converge to a high-noise solution. Candidate remedies are
+  annealing the decoder noise (start with a small fixed noise level), more particles early in training, or restarts.
 - **Encoder training signal.** The IWAE gradient for the encoder gets weaker as :math:`K` grows (Rainforth et al.,
   2018). Options are doubly-reparameterised gradients (DReG), or training the encoder on a separate local/wake-phase
   objective with stop-gradients as described in the notes.
