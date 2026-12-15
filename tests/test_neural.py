@@ -170,4 +170,3 @@ class TestReviewFixes(TestCase):
             torch.set_default_dtype(old)
         self.assertEqual(ll.dtype, torch.float64)
         self.assertEqual(model.split_posterior().dtype, torch.float64)
-
