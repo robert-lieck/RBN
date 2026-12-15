@@ -176,3 +176,33 @@ class TestOptimisation(TestCase):
         closure()
         np.testing.assert_allclose(param.detach().numpy(), data.mean(dim=(0, 1)).numpy(), atol=1e-5)
         self.assertLess(param.grad.abs().max().item(), 1e-5)
+
+
+class TestState(TestCase):
+
+    def test_gaussian_requires_inside(self):
+        model = make_gaussian()
+        for method in [model.outside, model.max_tree]:
+            with self.assertRaises(RuntimeError):
+                method()
+
+    def test_gaussian_no_stale_results(self):
+        """outside results of a previous sequence are cleared by a new inside pass (also if it fails)"""
+        model = make_gaussian()
+        model.inside(gaussian_sequence(5))
+        model.outside()
+        self.assertIsNotNone(model.node_log_probs)
+        model.inside(gaussian_sequence(3))
+        self.assertIsNone(model.node_log_probs)
+        self.assertIsNone(model.outside_chart)
+        self.assertEqual(model.outside().shape, (4, 4))
+        with self.assertRaises(ValueError):
+            model.inside(torch.zeros(3, 5))
+        self.assertIsNone(model.node_log_probs)
+        with self.assertRaises(RuntimeError):
+            model.outside()
+
+    def test_numpy_integer_transpositions(self):
+        model = GaussianRBN(dim=3, left_transpositions=np.array([0, 1]), right_transpositions=[np.int64(0)] * 2,
+                            log_mixture_weights=[0., 0.])
+        self.assertEqual(tuple(model._cell._transitions[1].left_inv_maps.shape), (2, 3, 3))

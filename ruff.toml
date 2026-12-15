@@ -3,7 +3,8 @@ line-length = 120
 
 [lint]
 # E9: syntax errors, F: pyflakes (undefined names, unused imports/variables, ...), ARG: unused arguments
-select = ["E9", "F", "ARG"]
+# RUF100: flag noqa comments that suppress nothing
+select = ["E9", "F", "ARG", "RUF100"]
 
 [lint.flake8-unused-arguments]
 # *args/**kwargs are routinely passed through or accepted for interface compatibility
