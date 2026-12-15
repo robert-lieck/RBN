@@ -151,8 +151,11 @@ Next steps
   locally unlikely mode is needed higher up. Candidate fixes: k-means reduction (as in the notes; biased but keeps
   distant modes), a second, outside-informed pass (twisted proposals using outside estimates), or annealing
   :math:`\alpha` over training.
-- **Local optima.** Two of five initialisations converge to a high-noise solution. Candidate remedies are
-  annealing the decoder noise (start with a small fixed noise level), more particles early in training, or restarts.
+- **Local optima.** Two of five initialisations converge to a high-noise solution. Starting the decoders with a
+  small noise level (``--decoder-init-std 0.1`` instead of 0.5) does *not* fix it: seeds 1, 3 and 4 then reach
+  -1.88, -1.86 and -1.83 (tree F1 ≈ 1.0, slightly better than above), but seed 2 still gets stuck (-2.93, F1 0.40).
+  So the problem is the initialisation of the networks rather than of the noise. Next candidates are keeping the
+  noise *fixed* and small during a warm-up phase, more particles early in training, or restarts.
 - **Encoder training signal.** The IWAE gradient for the encoder gets weaker as :math:`K` grows (Rainforth et al.,
   2018). Options are doubly-reparameterised gradients (DReG), or training the encoder on a separate local/wake-phase
   objective with stop-gradients as described in the notes.

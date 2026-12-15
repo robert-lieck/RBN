@@ -482,19 +482,25 @@ class ParticleRBN(SequentialRBN):
         self.dim, self.obs_dim = dim, obs_dim
 
     @classmethod
-    def neural(cls, dim, obs_dim=None, hidden=(64, 64), state_dependent_std=False, init_std=1., **kwargs):
+    def neural(cls, dim, obs_dim=None, hidden=(64, 64), state_dependent_std=False, init_std=1.,
+               decoder_init_std=None, **kwargs):
         """
         Neural RBN: all decoders and encoders are MLPs with Gaussian outputs (see :class:`ConditionalDiagGaussian`).
+
+        :param init_std: initial standard deviation of encoders (and decoders unless ``decoder_init_std`` is given)
+        :param decoder_init_std: [optional] initial standard deviation of decoders
         """
         obs_dim = dim if obs_dim is None else obs_dim
+        decoder_init_std = init_std if decoder_init_std is None else decoder_init_std
 
-        def g(i, o):
+        def g(i, o, std):
             return ConditionalDiagGaussian(i, o, hidden=hidden, state_dependent_std=state_dependent_std,
-                                           init_std=init_std)
+                                           init_std=std)
 
         return cls(dim, obs_dim,
-                   terminal_decoder=g(dim, obs_dim), terminal_encoder=g(obs_dim, dim),
-                   binary_decoder=g(dim, 2 * dim), binary_encoder=g(2 * dim, dim), **kwargs)
+                   terminal_decoder=g(dim, obs_dim, decoder_init_std), terminal_encoder=g(obs_dim, dim, init_std),
+                   binary_decoder=g(dim, 2 * dim, decoder_init_std), binary_encoder=g(2 * dim, dim, init_std),
+                   **kwargs)
 
     @classmethod
     def linear_gaussian(cls, dim, term_std, left_std, right_std, prior_std=1., encoder_hidden=(),
