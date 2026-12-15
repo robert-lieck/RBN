@@ -203,6 +203,9 @@ def main():
     parser.add_argument("--decoder-init-std", type=float, default=None,
                         help="initial decoder noise (default: same as encoders, 0.5)")
     args = parser.parse_args()
+    if args.encoder_components > 1 and args.encoder_objective != "sleep":
+        parser.error("--encoder-components > 1 requires --encoder-objective sleep (mixture samples are not "
+                     "reparameterised, so the IWAE objective gives no encoder gradient)")
     if args.quick:
         args.n_train, args.n_test, args.epochs, args.k_eval = 30, 10, 2, 64
     torch.manual_seed(args.seed)
@@ -245,9 +248,6 @@ def main():
     neural = ParticleRBN.neural(dim=args.latent_dim, obs_dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
                                 n_particles=args.k_train)
     if args.encoder_components > 1:
-        if args.encoder_objective != "sleep":
-            parser.error("--encoder-components > 1 requires --encoder-objective sleep (mixture samples are not "
-                         "reparameterised, so the IWAE objective gives no encoder gradient)")
         cell = neural._cells[0]
         d = args.latent_dim
         cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)

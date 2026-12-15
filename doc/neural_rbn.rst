@@ -172,6 +172,8 @@ mode being the *minority* mode for small :math:`\rho`. Only the context (sibling
 is correct. The exact likelihood sums over trees and all :math:`2^n` flip patterns. The setup uses :math:`n=6` and
 20 sequences per :math:`\rho`, half of which contain flipped observations, with 10 repetitions each. The table shows
 the bias of :math:`\log\hat p` on sequences *with* flips (sequences without flips are fine in all settings).
+These numbers were produced before a fix to the script (training a learned proposal used to reset the global random
+seed mid-run); re-running it now gives different data and noise for later settings, so expect small differences.
 
 =========================  =============  =============  =============  =============
 proposal                   rho = 0.5      rho = 0.2      rho = 0.05     K

@@ -58,6 +58,7 @@ for by the weights.
 import math
 from typing import NamedTuple
 
+import numpy as np
 import torch
 from torch.distributions import Normal, Independent
 
@@ -317,7 +318,7 @@ class ConditionalMixtureDiagGaussian(torch.nn.Module):
 
 
 class _MixtureWithSample(torch.distributions.MixtureSameFamily):
-    """
+    r"""
     Mixture whose ``rsample`` falls back to ``sample`` (no reparameterisation). Samples carry no gradient, so the
     importance weights cannot provide a correct gradient for the encoder; the inside pass therefore detaches
     :math:`\log q` for such encoders (see :func:`_proposal_log_prob`), and they have to be trained otherwise (e.g. with
@@ -331,7 +332,7 @@ class _MixtureWithSample(torch.distributions.MixtureSameFamily):
 
 
 def _proposal_log_prob(q, x):
-    """
+    r"""
     :math:`\log q(x)` for importance weights; detached for proposals whose samples are not reparameterised (their
     gradient w.r.t. the encoder would lack the score-function term and not be the gradient of the bound)
     """
@@ -601,7 +602,9 @@ class ParticleRBN(SequentialRBN):
                    binary_decoder=bin_dec, binary_encoder=bin_enc, prior=ParticlePrior(dim, std=prior_std), **kwargs)
 
     def init_inside(self, sequence):
-        sequence = torch.as_tensor(sequence).to(**self._factory_kwargs())
+        kwargs = self._factory_kwargs()
+        sequence = (sequence.to(**kwargs) if torch.is_tensor(sequence) else
+                    torch.as_tensor(np.asarray(sequence, dtype=np.float64)).to(**kwargs))
         if sequence.dim() == 1:
             sequence = sequence[:, None]
         super().init_inside(sequence=sequence)
