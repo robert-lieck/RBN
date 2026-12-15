@@ -1,3 +1,4 @@
+import math
 import warnings
 import sys
 from functools import wraps
@@ -123,16 +124,19 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
     A learnable (conditional) probability distribution, available both as probabilities :attr:`p` and as
     log-probabilities :attr:`log_p`, whichever is more convenient for the computation at hand.
 
-    Internally, the distribution is stored as an unconstrained parameter and normalised *inside* the computational
-    graph, so gradients are always correct and probabilities cannot drift, no matter how many optimisation steps
-    are taken or whether :meth:`enforce_constraints` is called. Two parameterisations are available:
+    Internally, the distribution is stored as a parameter and normalised *inside* the computational graph, so
+    gradients are always correct and the normalisation cannot drift, no matter how many optimisation steps are taken.
+    Two parameterisations are available:
 
-    - ``log_space=True`` (default, see :class:`LogProb`): free logits :math:`\theta` with
-      :math:`\log p = \theta - \log\sum\exp\theta` (a log-softmax). All probabilities stay positive unless
-      they are initialised to exactly zero (logit :math:`-\infty`), in which case they stay zero.
-    - ``log_space=False`` (see :class:`Prob`): non-negative weights :math:`w` with :math:`p = w / \sum w`.
-      :meth:`enforce_constraints` clips negative weights to zero after an optimisation step (projected gradient
-      descent), so probabilities can also *become* exactly zero.
+    - ``log_space=True`` (default, see :class:`LogProb`): free (unconstrained) logits :math:`\theta` with
+      :math:`\log p = \theta - \log\sum\exp\theta` (a log-softmax). Ordinary optimisers work without calling
+      :meth:`enforce_constraints`. All probabilities stay positive unless they are initialised to exactly zero
+      (logit :math:`-\infty`), in which case they stay zero (note that weight decay turns :math:`-\infty` logits into
+      NaN, so do not apply weight decay to them).
+    - ``log_space=False`` (see :class:`Prob`): weights :math:`w` with :math:`p = w / \sum w`. Normalisation is
+      in-graph, but *non-negativity is not*: :meth:`enforce_constraints` has to be called after each optimisation
+      step to clip negative weights to zero (projected gradient descent). This way, probabilities can also *become*
+      exactly zero (their log-probabilities then have zero gradient).
 
     In both cases, normalisation is applied along the dimensions ``dim`` (all dimensions by default), i.e., the
     probabilities sum to one along ``dim`` for every index of the remaining dimensions.
@@ -141,6 +145,9 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
     :ivar log_space: whether the logits (``True``) or the weights (``False``) are the parameter
     """
 
+    #: names of the parameter in state dicts saved before the in-graph normalisation was introduced
+    _legacy_names = {True: "log_p", False: "p"}
+
     def __init__(self, p=None, log_p=None, dim=None, log_space=True, raise_zero_norms=True, *args, **kwargs):
         """
         :param p: initial probabilities (or unnormalised weights)
@@ -148,7 +155,8 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
          ``log_p``
         :param dim: dimension(s) along which normalisation is to be applied or ``None`` for all dimensions
         :param log_space: parameterise via logits (``True``) or non-negative weights (``False``)
-        :param raise_zero_norms: raise an error if some distributions have zero total weight
+        :param raise_zero_norms: raise an error if some distributions have zero total weight (otherwise, their
+         probabilities are all zero)
         """
         super().__init__(*args, **kwargs)
         if (p is None) == (log_p is None):
@@ -181,11 +189,18 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
 
     @property
     def log_p(self):
-        """Normalised log-probabilities (differentiable)."""
+        """Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient)."""
         if self.log_space:
-            return self.logits - torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
+            log_norm = torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
+            # all-zero distributions (only possible with raise_zero_norms=False) stay -inf instead of becoming NaN
+            log_norm = torch.where(torch.isneginf(log_norm), torch.zeros_like(log_norm), log_norm)
+            return self.logits - log_norm
         else:
-            return torch.log(self.p)
+            p = self.p
+            positive = p > 0
+            # avoid log(0) in the graph: its infinite derivative times a zero upstream gradient would give NaN
+            return torch.where(positive, torch.log(torch.where(positive, p, torch.ones_like(p))),
+                               torch.full_like(p, -math.inf))
 
     @property
     def p(self):
@@ -193,7 +208,17 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
         if self.log_space:
             return torch.exp(self.log_p)
         else:
-            return self.weights / self.weights.sum(dim=self.dim, keepdim=True)
+            norm = self.weights.sum(dim=self.dim, keepdim=True)
+            # all-zero distributions (only possible with raise_zero_norms=False) stay zero instead of becoming NaN
+            return self.weights / torch.where(norm == 0, torch.ones_like(norm), norm)
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        # accept state dicts saved before the in-graph normalisation ('p' for Prob, 'log_p' for LogProb)
+        legacy, current = prefix + self._legacy_names[self.log_space], prefix + ("logits" if self.log_space
+                                                                                  else "weights")
+        if legacy in state_dict and current not in state_dict:
+            state_dict[current] = state_dict.pop(legacy)
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
     def _check_norms(self):
         if not self.raise_zero_norms:
@@ -216,13 +241,13 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
                 s = torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
                 if self.raise_zero_norms and torch.any(torch.isinf(s)):
                     raise RuntimeError("Some normalisation constants are zero")
-                self.logits.sub_(s)
+                self.logits.sub_(torch.where(torch.isinf(s), torch.zeros_like(s), s))
             else:
                 self.weights.clip_(0)
                 s = self.weights.sum(dim=self.dim, keepdim=True)
                 if self.raise_zero_norms and torch.any(s == 0):
                     raise RuntimeError("Some normalisation constants are zero")
-                self.weights.div_(s)
+                self.weights.div_(torch.where(s == 0, torch.ones_like(s), s))
 
     def remap(self, param, _top_level=True, prefix=None):  # noqa: ARG002 (interface)
         if param is self.parameter:
@@ -237,7 +262,8 @@ class Prob(Probability):
     zero through the clipping in :meth:`~Probability.enforce_constraints`.
     """
 
-    def __init__(self, p=None, log_p=None, dim=None, raise_zero_norms=True, *args, **kwargs):
+    def __init__(self, p=None, dim=None, raise_zero_norms=True, *args, log_p=None, **kwargs):
+        # positional order (p, dim, raise_zero_norms) as before the in-graph normalisation
         super().__init__(p=p, log_p=log_p, dim=dim, log_space=False, raise_zero_norms=raise_zero_norms,
                          *args, **kwargs)
 

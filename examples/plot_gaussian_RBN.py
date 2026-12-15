@@ -91,7 +91,9 @@ print(f"p(Y) = {p_Y.item():.3g} (paper, Eq. 150: 4.63e-5)")
 # Learning
 # --------
 # All parameters are PyTorch parameters, so we can optimise the marginal likelihood with gradient descent.
-# Constrained parameters (probabilities) are projected back after each step via ``enforce_constraints``.
+# Probabilities are normalised inside the computational graph, so ordinary optimisers work directly;
+# ``enforce_constraints`` only keeps the parameters in a canonical range (and is required for probabilities
+# in linear space, :class:`~rbnet.util.Prob`, to clip negative weights).
 
 optimizer = torch.optim.Adam(rbn.parameters(), lr=0.05)
 log_likelihoods = []

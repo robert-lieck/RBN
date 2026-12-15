@@ -108,3 +108,68 @@ class TestProbability(TestCase):
         prob.enforce_constraints()
         self.assertEqual(float(prob.p[1]), 0.)
         self.assertEqual(float(prob.p[0]), 1.)
+
+    def test_log_space_converges_without_projection(self):
+        """LogProb needs no enforce_constraints: plain Adam converges to the MLE and the gradient vanishes there"""
+        import torch
+        from rbnet.util import LogProb
+        counts = torch.tensor([[5., 4., 1.], [1., 1., 8.]], dtype=torch.float64)
+        target = counts / counts.sum(dim=1, keepdim=True)
+        prob = LogProb(p=torch.ones(2, 3, dtype=torch.float64), dim=1)
+        opt = torch.optim.Adam(prob.parameters(), lr=0.05)
+        for _ in range(1000):
+            opt.zero_grad()
+            (-(counts * prob.log_p).sum()).backward()
+            opt.step()
+        torch.testing.assert_close(prob.p.detach(), target, atol=1e-4, rtol=0)
+        opt.zero_grad()
+        (-(counts * prob.log_p).sum()).backward()
+        self.assertLess(prob.parameter.grad.abs().max().item(), 1e-3)
+
+    def test_zero_probability_gradients(self):
+        """log_p of a zero probability is -inf with zero (not NaN) gradient, also behind logsumexp"""
+        import torch
+        from rbnet.util import Prob, LogProb
+        x = torch.tensor([0.3, -1., 2.])
+        for cls in [Prob, LogProb]:
+            prob = cls(p=[0.5, 0., 0.5])
+            torch.logsumexp(prob.log_p + x, dim=0).backward()
+            self.assertTrue(torch.all(torch.isfinite(prob.parameter.grad)), msg=cls.__name__)
+            self.assertTrue(torch.isneginf(prob.log_p[1]))
+
+    def test_all_zero_distribution(self):
+        """with raise_zero_norms=False, an all-zero distribution stays zero instead of becoming NaN"""
+        import torch
+        from rbnet.util import Prob, LogProb
+        for cls in [Prob, LogProb]:
+            prob = cls(p=[[0., 0.], [1., 1.]], dim=1, raise_zero_norms=False)
+            self.assertFalse(torch.any(torch.isnan(prob.p)), msg=cls.__name__)
+            self.assertFalse(torch.any(torch.isnan(prob.log_p)), msg=cls.__name__)
+            torch.testing.assert_close(prob.p[0], torch.zeros(2))
+            torch.testing.assert_close(prob.p[1], torch.full((2,), 0.5))
+
+    def test_linear_space_needs_clipping(self):
+        """Prob: normalisation is in-graph, non-negativity is enforced by enforce_constraints"""
+        import torch
+        from rbnet.util import Prob
+        prob = Prob(p=[0.5, 0.5])
+        opt = torch.optim.SGD(prob.parameters(), lr=3.)
+        opt.zero_grad()
+        (-prob.p[0]).backward()
+        opt.step()
+        self.assertAlmostEqual(float(prob.p.sum()), 1., places=6)
+        prob.enforce_constraints()
+        self.assertTrue(torch.all(prob.p >= 0))
+
+    def test_legacy_state_dict_and_signature(self):
+        """state dicts with the old parameter names load; Prob keeps its old positional signature"""
+        import torch
+        from rbnet.util import Prob, LogProb
+        p = torch.tensor([[0.2, 0.8], [0.6, 0.4]])
+        prob = Prob(p, 1)
+        self.assertEqual(prob.dim, (1,))
+        prob.load_state_dict({"p": p.flip(1)})
+        torch.testing.assert_close(prob.p.detach(), p.flip(1))
+        log_prob = LogProb(p=p, dim=1)
+        log_prob.load_state_dict({"log_p": p.flip(1).log()})
+        torch.testing.assert_close(log_prob.p.detach(), p.flip(1))
