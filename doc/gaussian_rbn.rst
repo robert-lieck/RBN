@@ -107,7 +107,7 @@ Differences and generalisations
 - **Multiple variables:** the building blocks support several non-terminal variables (``left_idx``/``right_idx``,
   ``term_idx``, prior weights) in the same way as the discrete case, although :class:`~rbnet.gaussian.GaussianRBN`
   only builds the single-variable model from the paper.
-- **Structural probabilities** are stored via :class:`~rbnet.util.LogProb` (normalised and projected gradients) instead
+- **Structural probabilities** are stored via :class:`~rbnet.util.LogProb` (a log-softmax over free logits) instead
   of a raw ``terminal_log_prob`` parameter.
 
 Not (yet) ported

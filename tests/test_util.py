@@ -32,3 +32,80 @@ class TestUtil(TestCase):
                                           """  ╱ 3╲  \n"""
                                           """ ╱╲  ╱╲ \n"""
                                           """╱ 4╲╱ 5╲"""))
+
+class TestProbability(TestCase):
+
+    def test_values_and_normalisation(self):
+        import torch
+        from rbnet.util import Probability, Prob, LogProb
+        w = torch.tensor([[1., 2.], [3., 0.], [4., 6.]])
+        for cls in [Prob, LogProb]:
+            for dim, norm in [(None, w.sum()), (0, w.sum(dim=0, keepdim=True)), ((1,), w.sum(dim=1, keepdim=True))]:
+                prob = cls(p=w, dim=dim)
+                torch.testing.assert_close(prob.p, w / norm)
+                torch.testing.assert_close(prob.log_p.exp(), w / norm)
+                # init from log_p gives the same
+                torch.testing.assert_close(cls(log_p=torch.log(w), dim=dim).p, w / norm)
+        # exactly one of p and log_p
+        with self.assertRaises(ValueError):
+            Probability()
+        with self.assertRaises(ValueError):
+            Probability(p=[0.5, 0.5], log_p=[0., 0.])
+        with self.assertRaises(ValueError):
+            Probability(p=[-0.5, 1.5])
+        with self.assertRaises(RuntimeError):
+            Probability(p=[[0., 0.], [1., 1.]], dim=1)
+
+    def test_gradient_vanishes_at_mle(self):
+        """
+        For log-likelihood sum_i c_i log p_i, the maximum is at p = c / sum(c); the gradient w.r.t. the underlying
+        parameter has to vanish there (this failed for the old LogProb, whose probabilities therefore drifted).
+        """
+        import torch
+        from rbnet.util import Prob, LogProb
+        counts = torch.tensor([5., 4., 1.])
+        for cls in [Prob, LogProb]:
+            prob = cls(p=counts / counts.sum())
+            (counts * prob.log_p).sum().backward()
+            torch.testing.assert_close(prob.parameter.grad, torch.zeros(3), atol=1e-5, rtol=0)
+
+    def test_gradient_descent_converges_to_mle(self):
+        import torch
+        from rbnet.util import Prob, LogProb
+        counts = torch.tensor([[5., 4., 1.], [1., 1., 8.]])
+        target = counts / counts.sum(dim=1, keepdim=True)
+        for cls in [Prob, LogProb]:
+            prob = cls(p=torch.ones(2, 3), dim=1)
+            opt = torch.optim.Adam(prob.parameters(), lr=0.05)
+            for _ in range(500):
+                opt.zero_grad()
+                (-(counts * prob.log_p).sum()).backward()
+                opt.step()
+                prob.enforce_constraints()
+            torch.testing.assert_close(prob.p.detach(), target, atol=1e-3, rtol=0)
+
+    def test_zeros(self):
+        import torch
+        from rbnet.util import Prob, LogProb
+        p = torch.tensor([0.5, 0., 0.5])
+        for cls in [Prob, LogProb]:
+            prob = cls(p=p)
+            opt = torch.optim.SGD(prob.parameters(), lr=0.1)
+            for _ in range(10):
+                opt.zero_grad()
+                (-prob.p[1] - prob.p[0]).backward()
+                opt.step()
+                prob.enforce_constraints()
+            self.assertTrue(torch.all(torch.isfinite(prob.p)))
+            self.assertAlmostEqual(float(prob.p.sum()), 1., places=6)
+        # in log space, an initial zero stays zero
+        self.assertEqual(float(prob.p[1]), 0.)
+        # in linear space, clipping can make probabilities exactly zero
+        prob = Prob(p=[0.5, 0.5])
+        opt = torch.optim.SGD(prob.parameters(), lr=1.)
+        opt.zero_grad()
+        (-prob.p[0]).backward()
+        opt.step()
+        prob.enforce_constraints()
+        self.assertEqual(float(prob.p[1]), 0.)
+        self.assertEqual(float(prob.p[0]), 1.)

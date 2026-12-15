@@ -71,7 +71,7 @@ class ConstrainedModuleMixin:
     Typical usage would be to call :meth:`~enforce_constraints` on the top-level parent module before the forward pass
     and/or after an optimisation step.
 
-    See :class:`~Prob` for an example.
+    See :class:`~Probability` for an example.
     """
 
     def enforce_constraints(self, recurse=True):
@@ -118,96 +118,139 @@ class ConstrainedModuleList(torch.nn.ModuleList, ConstrainedModuleMixin):
     pass
 
 
-class Prob(torch.nn.Module, ConstrainedModuleMixin):
-    """
-    A class for probability distributions that enforces positivity and normalisation constraints and projects the
-    gradient in backward passes.
+class Probability(torch.nn.Module, ConstrainedModuleMixin):
+    r"""
+    A learnable (conditional) probability distribution, available both as probabilities :attr:`p` and as
+    log-probabilities :attr:`log_p`, whichever is more convenient for the computation at hand.
 
-    :ivar p: probabilities
+    Internally, the distribution is stored as an unconstrained parameter and normalised *inside* the computational
+    graph, so gradients are always correct and probabilities cannot drift, no matter how many optimisation steps
+    are taken or whether :meth:`enforce_constraints` is called. Two parameterisations are available:
+
+    - ``log_space=True`` (default, see :class:`LogProb`): free logits :math:`\theta` with
+      :math:`\log p = \theta - \log\sum\exp\theta` (a log-softmax). All probabilities stay positive unless
+      they are initialised to exactly zero (logit :math:`-\infty`), in which case they stay zero.
+    - ``log_space=False`` (see :class:`Prob`): non-negative weights :math:`w` with :math:`p = w / \sum w`.
+      :meth:`enforce_constraints` clips negative weights to zero after an optimisation step (projected gradient
+      descent), so probabilities can also *become* exactly zero.
+
+    In both cases, normalisation is applied along the dimensions ``dim`` (all dimensions by default), i.e., the
+    probabilities sum to one along ``dim`` for every index of the remaining dimensions.
+
     :ivar dim: dimensions along which normalisation is applied
+    :ivar log_space: whether the logits (``True``) or the weights (``False``) are the parameter
     """
-    def __init__(self, p, dim=None, raise_zero_norms=True, *args, **kwargs):
+
+    def __init__(self, p=None, log_p=None, dim=None, log_space=True, raise_zero_norms=True, *args, **kwargs):
         """
-        :param p: initial probabilities
-        :param dim: dimensions along which normalisation is to be applied or ``None`` for all dimensions
-        :param args: passed on to super()__init__
-        :param kwargs: passed on to super()__init__
+        :param p: initial probabilities (or unnormalised weights)
+        :param log_p: initial log-probabilities (or unnormalised log-weights); provide exactly one of ``p`` and
+         ``log_p``
+        :param dim: dimension(s) along which normalisation is to be applied or ``None`` for all dimensions
+        :param log_space: parameterise via logits (``True``) or non-negative weights (``False``)
+        :param raise_zero_norms: raise an error if some distributions have zero total weight
         """
-        super().__init__(*args, **kwargs)
-        self.p = torch.nn.Parameter(ensure_is_floating_point(p,
-                                                             "Probabilities 'p' must be of floating point type"))
-        self.p.register_hook(self.project_grad)
-        if dim is None:
-            self.dim = tuple(range(len(self.p.shape)))
-        else:
-            self.dim = dim
-        self.raise_zero_norms = raise_zero_norms
-        self.enforce_constraints()
-
-    def project_grad(self, grad):
-        r"""
-        Projects the gradient to the tangent space :math:`\bar{g} = g - 1/|g| \sum g`, registered as a hook on the
-        parameter.
-
-        :param grad: unconstrained gradient
-        :return: projected gradient
-        """
-        shape = np.array(grad.shape)
-        return grad - grad.sum(dim=self.dim, keepdim=True) / np.prod(shape[torch.tensor(self.dim)])
-
-    def enforce_constraints(self, recurse=True):
-        """
-        Enforces positivity constraints (by clipping) and normalisation constraints.
-        """
-        with torch.no_grad():
-            self.p.clip_(0)
-            s = self.p.sum(dim=self.dim, keepdim=True)
-            if self.raise_zero_norms and torch.any(s == 0):
-                raise RuntimeError("Some normalisation constants are zero")
-            self.p.div_(s)
-
-
-class LogProb(torch.nn.Module, ConstrainedModuleMixin):
-
-    def __init__(self, p=None, log_p=None, dim=None, raise_zero_norms=True, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if (p is None) == (log_p is None):
             raise ValueError("Have to provide exactly one of 'p' and 'log_p'")
-        if p is not None:
-            log_p = torch.log(torch.as_tensor(p))
-        self.log_p = torch.nn.Parameter(log_p)
-        self.log_p.register_hook(self.project_grad)
+        value = torch.as_tensor(p if p is not None else log_p).clone().detach()
+        if not torch.is_floating_point(value):
+            value = value.to(torch.get_default_dtype())
+        if p is not None and torch.any(value < 0):
+            raise ValueError("Probabilities 'p' must be non-negative")
         if dim is None:
-            self.dim = tuple(range(len(self.log_p.shape)))
-        else:
-            self.dim = dim
+            dim = tuple(range(value.dim()))
+        elif isinstance(dim, int):
+            dim = (dim,)
+        self.dim = tuple(dim)
+        self.log_space = log_space
         self.raise_zero_norms = raise_zero_norms
+        if log_space:
+            value = torch.log(value) if p is not None else value
+            self.logits = torch.nn.Parameter(value)
+        else:
+            value = value if p is not None else torch.exp(value)
+            self.weights = torch.nn.Parameter(value)
+        self._check_norms()
         self.enforce_constraints()
 
+    @property
+    def parameter(self):
+        """The underlying unconstrained parameter (logits or weights)."""
+        return self.logits if self.log_space else self.weights
+
+    @property
+    def log_p(self):
+        """Normalised log-probabilities (differentiable)."""
+        if self.log_space:
+            return self.logits - torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
+        else:
+            return torch.log(self.p)
+
+    @property
+    def p(self):
+        """Normalised probabilities (differentiable)."""
+        if self.log_space:
+            return torch.exp(self.log_p)
+        else:
+            return self.weights / self.weights.sum(dim=self.dim, keepdim=True)
+
+    def _check_norms(self):
+        if not self.raise_zero_norms:
+            return
+        with torch.no_grad():
+            if self.log_space:
+                zero = torch.isneginf(torch.logsumexp(self.logits, dim=self.dim))
+            else:
+                zero = self.weights.clip(0).sum(dim=self.dim) == 0
+            if torch.any(zero):
+                raise RuntimeError("Some normalisation constants are zero")
+
+    def enforce_constraints(self, recurse=True):
+        """
+        Keep the parameter in a canonical range. This does not change the represented distribution, except for
+        clipping negative weights to zero in linear space (``log_space=False``) after an optimisation step.
+        """
+        with torch.no_grad():
+            if self.log_space:
+                s = torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
+                if self.raise_zero_norms and torch.any(torch.isinf(s)):
+                    raise RuntimeError("Some normalisation constants are zero")
+                self.logits.sub_(s)
+            else:
+                self.weights.clip_(0)
+                s = self.weights.sum(dim=self.dim, keepdim=True)
+                if self.raise_zero_norms and torch.any(s == 0):
+                    raise RuntimeError("Some normalisation constants are zero")
+                self.weights.div_(s)
+
     def remap(self, param, _top_level=True, prefix=None):
-        if param is self.log_p:
+        if param is self.parameter:
             return self.p
         else:
             raise KeyError
 
-    def enforce_constraints(self, recurse=True):
-        with torch.no_grad():
-            s = torch.logsumexp(self.log_p, dim=self.dim, keepdim=True)
-            if self.raise_zero_norms and torch.any(torch.isinf(s)):
-                raise RuntimeError("Some log-normalisation constants are inf")
-            self.log_p.sub_(s)
 
-    def project_grad(self, grad):
-        shape = np.array(grad.shape)
-        return grad - grad.sum(dim=self.dim, keepdim=True) / np.prod(shape[torch.tensor(self.dim)])
+class Prob(Probability):
+    """
+    A :class:`Probability` parameterised by non-negative weights (linear space). Probabilities may become exactly
+    zero through the clipping in :meth:`~Probability.enforce_constraints`.
+    """
 
-    @property
-    def p(self):
-        return torch.exp(self.log_p)
+    def __init__(self, p=None, log_p=None, dim=None, raise_zero_norms=True, *args, **kwargs):
+        super().__init__(p=p, log_p=log_p, dim=dim, log_space=False, raise_zero_norms=raise_zero_norms,
+                         *args, **kwargs)
 
-    @p.setter
-    def p(self, value):
-        self.log_p = torch.log(value)
+
+class LogProb(Probability):
+    """
+    A :class:`Probability` parameterised by free logits (log space). Probabilities stay positive unless initialised
+    to exactly zero.
+    """
+
+    def __init__(self, p=None, log_p=None, dim=None, raise_zero_norms=True, *args, **kwargs):
+        super().__init__(p=p, log_p=log_p, dim=dim, log_space=True, raise_zero_norms=raise_zero_norms,
+                         *args, **kwargs)
 
 
 class SequenceDataModule(pl.LightningDataModule):
