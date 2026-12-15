@@ -320,7 +320,7 @@ def normalize_non_zero(a, axis=_no_value, make_zeros_uniform=False, skip_type_ch
         lib = "numpy"
         any = np.any
         all = np.all
-        logical_not = np.logical_not  # noqa: F841 (kept identical to pyulib, see tests/test_util.py)
+        logical_not = np.logical_not
         ones_like = np.ones_like
     elif isinstance(a, torch.Tensor):
         lib = "pytorch"

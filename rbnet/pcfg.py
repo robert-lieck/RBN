@@ -206,7 +206,7 @@ class DiscreteNonTermVar(NonTermVar):
         # dtype and device of the current chart (set by get_chart)
         self._factory_kwargs = {}
 
-    def get_chart(self, n, *args, dtype=None, device=None, **kwargs):  # noqa: ARG002 (interface)
+    def get_chart(self, n, *args, dtype=None, device=None, **kwargs):
         """
         Initialise a chart for sequence of length `n`.
         :param n: length of the sequence
