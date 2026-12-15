@@ -57,6 +57,11 @@ class AutoencoderNonTermVar(NonTermVar):
             mix_weights = torch.as_tensor(weights) * mix_weights
         return (mix_weights * components).sum(dim=dim), mix_weights.sum(dim=dim)
 
+    def zero_log_scale(self, value):
+        """A scalar (node-existence marginal) matching the dtype and device of the inside weight."""
+        weight = value[1]
+        return torch.zeros((), dtype=weight.dtype, device=weight.device)
+
     def scale(self, value, log_scale):
         """Scale the weight of a (value, weight) pair."""
         var, weight = value

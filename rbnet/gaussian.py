@@ -158,6 +158,10 @@ class GaussianNonTermVar(NonTermVar):
         approx = ApproximateMixture(means=components.mean, log_weights=log_coef, covariances=components.cov)
         return ScaledGaussian(approx.log_norm, approx.mean, approx.covariance)
 
+    def zero_log_scale(self, value):
+        """A scalar (node-existence marginal) matching the dtype and device of the inside coefficient."""
+        return torch.zeros((), dtype=value.log_coef.dtype, device=value.log_coef.device)
+
     def scale(self, value, log_scale):
         return ScaledGaussian(value.log_coef + log_scale, value.mean, value.cov)
 
@@ -540,7 +544,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
 
         """
         if method == "gradient":
-            _, marginals = self.marginals(self.terminal_chart)
+            _, marginals = self.marginals()
             self.node_probs = self.marginal_chart(marginals)
             with torch.no_grad():
                 self.node_log_probs = torch.full((self.n + 1, self.n + 1), -math.inf)

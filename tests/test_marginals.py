@@ -79,8 +79,7 @@ class TestMarginals(TestCase):
             np.testing.assert_allclose(chart, expected, rtol=1e-6, atol=1e-12)
             # every binary tree has 2n-1 nodes
             np.testing.assert_allclose(chart.sum(), 2 * len(sequence) - 1, rtol=1e-6)
-            # marginals do not leave gradients or the scaling active
-            self.assertIsNone(pcfg._marginal_log_scales)
+            # marginals do not accumulate gradients in the parameters
             self.assertFalse(any(p.grad is not None for p in pcfg.parameters()))
 
     def test_pcfg_create_graph(self):
@@ -90,6 +89,37 @@ class TestMarginals(TestCase):
         loss = pcfg.marginal_chart(marginals)[0, 2].sum()
         loss.backward()
         self.assertTrue(any(p.grad is not None and torch.any(p.grad != 0) for p in pcfg.parameters()))
+
+    def test_reuse_inside(self):
+        """Without arguments, marginals reuse the preceding inside pass if it was run with gradients."""
+        pcfg = random_pcfg(0)
+        _, expected = pcfg.marginals(sequence="abab")
+        calls = []
+        init_inside = pcfg.init_inside
+
+        def counting_init_inside(*args, **kwargs):
+            calls.append(1)
+            return init_inside(*args, **kwargs)
+
+        pcfg.init_inside = counting_init_inside
+        # with gradients (e.g. training): no new inside pass, and the loss can still be backpropagated
+        log_likelihood = torch.log(pcfg.inside(sequence="abab"))
+        _, marginals = pcfg.marginals()
+        self.assertEqual(len(calls), 1)
+        for k in expected:
+            np.testing.assert_allclose(marginals[k], expected[k], rtol=1e-6)
+        (-log_likelihood).backward()
+        self.assertTrue(any(p.grad is not None for p in pcfg.parameters()))
+        # without gradients: inside is repeated once with the same inputs
+        with torch.no_grad():
+            pcfg.inside(sequence="abab")
+        _, marginals = pcfg.marginals()
+        self.assertEqual(len(calls), 3)
+        for k in expected:
+            np.testing.assert_allclose(marginals[k], expected[k], rtol=1e-6)
+        # no preceding inside pass
+        with self.assertRaises(RuntimeError):
+            random_pcfg(1).marginals()
 
     def test_gaussian_exact_case(self):
         """
@@ -239,3 +269,4 @@ class TestMarginalBounds(TestCase):
         chart = rbn.marginal_chart(marginals)
         self.assertTrue(torch.all(torch.isfinite(chart)))
         np.testing.assert_allclose(chart[0, n].detach(), 1, rtol=1e-5)
+

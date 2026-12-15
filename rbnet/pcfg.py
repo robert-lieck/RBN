@@ -239,7 +239,7 @@ class DiscreteNonTermVar(NonTermVar):
 
     def zero_log_scale(self, value):
         """One scale per value, so that :meth:`~rbnet.base.RBN.marginals` returns marginals for each value."""
-        return torch.zeros(self.cardinality)
+        return torch.zeros_like(value)
 
     def scale(self, value, log_scale):
         return value * log_scale.exp()
