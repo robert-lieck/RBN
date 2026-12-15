@@ -255,12 +255,12 @@ tensor(0.0078, dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
 </span>    <span class="n">marginal_likelihood</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="n">sentence</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
 </span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">sentence</span><span class="si">}</span><span class="s2"> --&gt; </span><span class="si">{</span><span class="n">marginal_likelihood</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>I run --&gt; 0.0416666679084301
-You never run --&gt; 0.0017361111240461469
-We run very veeery slowly --&gt; 1.3563368156610522e-05
-They always run alone --&gt; 0.00028935185400769114
-I never sleep really very quickly --&gt; 1.1302806797175435e-06
-You do-not drink very quickly --&gt; 9.042245437740348e-06
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>I run --&gt; 0.04166666666666667
+You never run --&gt; 0.0017361111111111117
+We run very veeery slowly --&gt; 1.356336805555556e-05
+They always run alone --&gt; 0.000289351851851852
+I never sleep really very quickly --&gt; 1.1302806712962969e-06
+You do-not drink very quickly --&gt; 9.042245370370375e-06
 I You --&gt; 0.0
 run fast --&gt; 0.0
 </pre></div>
@@ -315,10 +315,7 @@ Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pyto
 <section id="training-parameters">
 <h2>Training Parameters<a class="headerlink" href="#training-parameters" title="Link to this heading"></a></h2>
 <p>For a given dataset of sentences, we can train the model parameters</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">pytorch_lightning</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span><span class="w">
-</span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span><span class="w">
-</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
-</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">util</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><span class="n">SequenceDataModule</span></a><span class="w">
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">util</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><span class="n">SequenceDataModule</span></a><span class="w">
 </span><span class="w">
 </span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a><span class="p">)</span><span class="w">
 </span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a><span class="o">.</span><span class="n">auto_tokenise</span> <span class="o">=</span> <span class="kc">False</span><span class="w">
@@ -367,7 +364,7 @@ Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pyto
 )
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.019 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.015 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-pcfg-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/cfcf0afa49cfde57bfef252aaa21d878/plot_PCFG.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_PCFG.ipynb</span></code></a></p>

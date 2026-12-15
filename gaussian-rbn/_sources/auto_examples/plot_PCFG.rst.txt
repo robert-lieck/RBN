@@ -277,12 +277,12 @@ Let's test the grammar by computing the marginal likelihood of some grammatical 
 
  .. code-block:: none
 
-    I run --> 0.0416666679084301
-    You never run --> 0.0017361111240461469
-    We run very veeery slowly --> 1.3563368156610522e-05
-    They always run alone --> 0.00028935185400769114
-    I never sleep really very quickly --> 1.1302806797175435e-06
-    You do-not drink very quickly --> 9.042245437740348e-06
+    I run --> 0.04166666666666667
+    You never run --> 0.0017361111111111117
+    We run very veeery slowly --> 1.356336805555556e-05
+    They always run alone --> 0.000289351851851852
+    I never sleep really very quickly --> 1.1302806712962969e-06
+    You do-not drink very quickly --> 9.042245370370375e-06
     I You --> 0.0
     run fast --> 0.0
 
@@ -358,13 +358,10 @@ Training Parameters
 -------------------
 For a given dataset of sentences, we can train the model parameters
 
-.. GENERATED FROM PYTHON SOURCE LINES 104-132
+.. GENERATED FROM PYTHON SOURCE LINES 104-129
 
 .. code-block:: Python
 
-    import pytorch_lightning as pl
-    import torch
-    import numpy as np
     from rbnet.util import SequenceDataModule
 
     print(pcfg)
@@ -426,7 +423,7 @@ For a given dataset of sentences, we can train the model parameters
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.019 seconds)
+   **Total running time of the script:** (0 minutes 0.015 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_PCFG.py:
