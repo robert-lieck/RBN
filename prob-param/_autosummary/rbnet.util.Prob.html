@@ -115,7 +115,7 @@
 <h1>rbnet.util.Prob<a class="headerlink" href="#rbnet-util-prob" title="Link to this heading"></a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="rbnet.util.Prob">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">rbnet.util.</span></span><span class="sig-name descname"><span class="pre">Prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raise_zero_norms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">rbnet.util.</span></span><span class="sig-name descname"><span class="pre">Prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raise_zero_norms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></p>
 <p>A <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a> parameterised by non-negative weights (linear space). Probabilities may become exactly
 zero through the clipping in <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a>.</p>
@@ -127,7 +127,8 @@ zero through the clipping in <a class="reference internal" href="rbnet.util.Prob
 <code class="docutils literal notranslate"><span class="pre">log_p</span></code></p></li>
 <li><p><strong>dim</strong> – dimension(s) along which normalisation is to be applied or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all dimensions</p></li>
 <li><p><strong>log_space</strong> – parameterise via logits (<code class="docutils literal notranslate"><span class="pre">True</span></code>) or non-negative weights (<code class="docutils literal notranslate"><span class="pre">False</span></code>)</p></li>
-<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight</p></li>
+<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight (otherwise, their
+probabilities are all zero)</p></li>
 </ul>
 </dd>
 </dl>
@@ -139,7 +140,7 @@ zero through the clipping in <a class="reference internal" href="rbnet.util.Prob
 <td><p>The underlying unconstrained parameter (logits or weights).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.log_p" title="rbnet.util.Probability.log_p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_p</span></code></a></p></td>
-<td><p>Normalised log-probabilities (differentiable).</p></td>
+<td><p>Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.p" title="rbnet.util.Probability.p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">p</span></code></a></p></td>
 <td><p>Normalised probabilities (differentiable).</p></td>
@@ -164,7 +165,7 @@ zero through the clipping in <a class="reference internal" href="rbnet.util.Prob
 <p class="rubric">Public Methods:</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>([p, log_p, dim, raise_zero_norms])</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>([p, dim, raise_zero_norms, log_p])</p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -376,7 +377,14 @@ zero through the clipping in <a class="reference internal" href="rbnet.util.Prob
 </details></div>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Private Data Attributes:</p>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_legacy_names</span></code></p></td>
+<td><p>names of the parameter in state dicts saved before the in-graph normalisation was introduced</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_version</span></code></p></td>
 <td><p>This allows better BC support for <code class="xref py py-meth docutils literal notranslate"><span class="pre">load_state_dict()</span></code>.</p></td>
@@ -391,7 +399,10 @@ zero through the clipping in <a class="reference internal" href="rbnet.util.Prob
 <p class="rubric">Private Methods:</p>
 <details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_from_state_dict</span></code>(state_dict, prefix, ...)</p></td>
+<td><p>Copy parameters and buffers from <code class="xref py py-attr docutils literal notranslate"><span class="pre">state_dict</span></code> into only this module, but not its descendants.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
 <td><p></p></td>
 </tr>
 </tbody>

@@ -127,7 +127,8 @@ to exactly zero.</p>
 <code class="docutils literal notranslate"><span class="pre">log_p</span></code></p></li>
 <li><p><strong>dim</strong> – dimension(s) along which normalisation is to be applied or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all dimensions</p></li>
 <li><p><strong>log_space</strong> – parameterise via logits (<code class="docutils literal notranslate"><span class="pre">True</span></code>) or non-negative weights (<code class="docutils literal notranslate"><span class="pre">False</span></code>)</p></li>
-<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight</p></li>
+<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight (otherwise, their
+probabilities are all zero)</p></li>
 </ul>
 </dd>
 </dl>
@@ -139,7 +140,7 @@ to exactly zero.</p>
 <td><p>The underlying unconstrained parameter (logits or weights).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.log_p" title="rbnet.util.Probability.log_p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_p</span></code></a></p></td>
-<td><p>Normalised log-probabilities (differentiable).</p></td>
+<td><p>Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.p" title="rbnet.util.Probability.p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">p</span></code></a></p></td>
 <td><p>Normalised probabilities (differentiable).</p></td>
@@ -376,7 +377,14 @@ to exactly zero.</p>
 </details></div>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Private Data Attributes:</p>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_legacy_names</span></code></p></td>
+<td><p>names of the parameter in state dicts saved before the in-graph normalisation was introduced</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_version</span></code></p></td>
 <td><p>This allows better BC support for <code class="xref py py-meth docutils literal notranslate"><span class="pre">load_state_dict()</span></code>.</p></td>
@@ -391,7 +399,10 @@ to exactly zero.</p>
 <p class="rubric">Private Methods:</p>
 <details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_from_state_dict</span></code>(state_dict, prefix, ...)</p></td>
+<td><p>Copy parameters and buffers from <code class="xref py py-attr docutils literal notranslate"><span class="pre">state_dict</span></code> into only this module, but not its descendants.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
 <td><p></p></td>
 </tr>
 </tbody>

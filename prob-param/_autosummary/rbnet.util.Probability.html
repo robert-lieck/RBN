@@ -119,16 +119,19 @@
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code>, <a class="reference internal" href="rbnet.util.ConstrainedModuleMixin.html#rbnet.util.ConstrainedModuleMixin" title="rbnet.util.ConstrainedModuleMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConstrainedModuleMixin</span></code></a></p>
 <p>A learnable (conditional) probability distribution, available both as probabilities <a class="reference internal" href="#rbnet.util.Probability.p" title="rbnet.util.Probability.p"><code class="xref py py-attr docutils literal notranslate"><span class="pre">p</span></code></a> and as
 log-probabilities <a class="reference internal" href="#rbnet.util.Probability.log_p" title="rbnet.util.Probability.log_p"><code class="xref py py-attr docutils literal notranslate"><span class="pre">log_p</span></code></a>, whichever is more convenient for the computation at hand.</p>
-<p>Internally, the distribution is stored as an unconstrained parameter and normalised <em>inside</em> the computational
-graph, so gradients are always correct and probabilities cannot drift, no matter how many optimisation steps
-are taken or whether <a class="reference internal" href="#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a> is called. Two parameterisations are available:</p>
+<p>Internally, the distribution is stored as a parameter and normalised <em>inside</em> the computational graph, so
+gradients are always correct and the normalisation cannot drift, no matter how many optimisation steps are taken.
+Two parameterisations are available:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">log_space=True</span></code> (default, see <a class="reference internal" href="rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-class docutils literal notranslate"><span class="pre">LogProb</span></code></a>): free logits <img class="math" src="../_images/math/8a87f04e7d7cca18343c084cceca5237fae62491.svg" alt="\theta"/> with
-<img class="math" src="../_images/math/c9999260f52050d3bfa1a5fd31f5f6d05081e34e.svg" alt="\log p = \theta - \log\sum\exp\theta"/> (a log-softmax). All probabilities stay positive unless
-they are initialised to exactly zero (logit <img class="math" src="../_images/math/7d19a2ad51ef206644cd2f5730358a89969ecabc.svg" alt="-\infty"/>), in which case they stay zero.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">log_space=False</span></code> (see <a class="reference internal" href="rbnet.util.Prob.html#rbnet.util.Prob" title="rbnet.util.Prob"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prob</span></code></a>): non-negative weights <img class="math" src="../_images/math/cc87ee665749db882f94e0d3707eb23e39638650.svg" alt="w"/> with <img class="math" src="../_images/math/46d5844fc585f83e3b3acc2c58e6fed2000774e7.svg" alt="p = w / \sum w"/>.
-<a class="reference internal" href="#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a> clips negative weights to zero after an optimisation step (projected gradient
-descent), so probabilities can also <em>become</em> exactly zero.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">log_space=True</span></code> (default, see <a class="reference internal" href="rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-class docutils literal notranslate"><span class="pre">LogProb</span></code></a>): free (unconstrained) logits <img class="math" src="../_images/math/8a87f04e7d7cca18343c084cceca5237fae62491.svg" alt="\theta"/> with
+<img class="math" src="../_images/math/c9999260f52050d3bfa1a5fd31f5f6d05081e34e.svg" alt="\log p = \theta - \log\sum\exp\theta"/> (a log-softmax). Ordinary optimisers work without calling
+<a class="reference internal" href="#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a>. All probabilities stay positive unless they are initialised to exactly zero
+(logit <img class="math" src="../_images/math/7d19a2ad51ef206644cd2f5730358a89969ecabc.svg" alt="-\infty"/>), in which case they stay zero (note that weight decay turns <img class="math" src="../_images/math/7d19a2ad51ef206644cd2f5730358a89969ecabc.svg" alt="-\infty"/> logits into
+NaN, so do not apply weight decay to them).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">log_space=False</span></code> (see <a class="reference internal" href="rbnet.util.Prob.html#rbnet.util.Prob" title="rbnet.util.Prob"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prob</span></code></a>): weights <img class="math" src="../_images/math/cc87ee665749db882f94e0d3707eb23e39638650.svg" alt="w"/> with <img class="math" src="../_images/math/46d5844fc585f83e3b3acc2c58e6fed2000774e7.svg" alt="p = w / \sum w"/>. Normalisation is
+in-graph, but <em>non-negativity is not</em>: <a class="reference internal" href="#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a> has to be called after each optimisation
+step to clip negative weights to zero (projected gradient descent). This way, probabilities can also <em>become</em>
+exactly zero (their log-probabilities then have zero gradient).</p></li>
 </ul>
 <p>In both cases, normalisation is applied along the dimensions <code class="docutils literal notranslate"><span class="pre">dim</span></code> (all dimensions by default), i.e., the
 probabilities sum to one along <code class="docutils literal notranslate"><span class="pre">dim</span></code> for every index of the remaining dimensions.</p>
@@ -146,7 +149,8 @@ probabilities sum to one along <code class="docutils literal notranslate"><span 
 <code class="docutils literal notranslate"><span class="pre">log_p</span></code></p></li>
 <li><p><strong>dim</strong> – dimension(s) along which normalisation is to be applied or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all dimensions</p></li>
 <li><p><strong>log_space</strong> – parameterise via logits (<code class="docutils literal notranslate"><span class="pre">True</span></code>) or non-negative weights (<code class="docutils literal notranslate"><span class="pre">False</span></code>)</p></li>
-<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight</p></li>
+<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight (otherwise, their
+probabilities are all zero)</p></li>
 </ul>
 </dd>
 </dl>
@@ -158,7 +162,7 @@ probabilities sum to one along <code class="docutils literal notranslate"><span 
 <td><p>The underlying unconstrained parameter (logits or weights).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#rbnet.util.Probability.log_p" title="rbnet.util.Probability.log_p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_p</span></code></a></p></td>
-<td><p>Normalised log-probabilities (differentiable).</p></td>
+<td><p>Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.util.Probability.p" title="rbnet.util.Probability.p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">p</span></code></a></p></td>
 <td><p>Normalised probabilities (differentiable).</p></td>
@@ -388,6 +392,13 @@ probabilities sum to one along <code class="docutils literal notranslate"><span 
 </details></div>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Private Data Attributes:</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_legacy_names</span></code></p></td>
+<td><p>names of the parameter in state dicts saved before the in-graph normalisation was introduced</p></td>
+</tr>
+</tbody>
+</table>
 <details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_version</span></code></p></td>
@@ -403,7 +414,10 @@ probabilities sum to one along <code class="docutils literal notranslate"><span 
 <p class="rubric">Private Methods:</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_from_state_dict</span></code>(state_dict, prefix, ...)</p></td>
+<td><p>Copy parameters and buffers from <code class="xref py py-attr docutils literal notranslate"><span class="pre">state_dict</span></code> into only this module, but not its descendants.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -466,7 +480,7 @@ clipping negative weights to zero in linear space (<code class="docutils literal
 <dl class="py property">
 <dt class="sig sig-object py" id="rbnet.util.Probability.log_p">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">log_p</span></span><a class="headerlink" href="#rbnet.util.Probability.log_p" title="Link to this definition"></a></dt>
-<dd><p>Normalised log-probabilities (differentiable).</p>
+<dd><p>Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).</p>
 </dd></dl>
 
 <dl class="py property">

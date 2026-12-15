@@ -79,7 +79,8 @@
            <div itemprop="articleBody">
              
   <h1>Source code for rbnet.util</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">wraps</span>
 
@@ -221,16 +222,19 @@
 <span class="sd">    A learnable (conditional) probability distribution, available both as probabilities :attr:`p` and as</span>
 <span class="sd">    log-probabilities :attr:`log_p`, whichever is more convenient for the computation at hand.</span>
 
-<span class="sd">    Internally, the distribution is stored as an unconstrained parameter and normalised *inside* the computational</span>
-<span class="sd">    graph, so gradients are always correct and probabilities cannot drift, no matter how many optimisation steps</span>
-<span class="sd">    are taken or whether :meth:`enforce_constraints` is called. Two parameterisations are available:</span>
+<span class="sd">    Internally, the distribution is stored as a parameter and normalised *inside* the computational graph, so</span>
+<span class="sd">    gradients are always correct and the normalisation cannot drift, no matter how many optimisation steps are taken.</span>
+<span class="sd">    Two parameterisations are available:</span>
 
-<span class="sd">    - ``log_space=True`` (default, see :class:`LogProb`): free logits :math:`\theta` with</span>
-<span class="sd">      :math:`\log p = \theta - \log\sum\exp\theta` (a log-softmax). All probabilities stay positive unless</span>
-<span class="sd">      they are initialised to exactly zero (logit :math:`-\infty`), in which case they stay zero.</span>
-<span class="sd">    - ``log_space=False`` (see :class:`Prob`): non-negative weights :math:`w` with :math:`p = w / \sum w`.</span>
-<span class="sd">      :meth:`enforce_constraints` clips negative weights to zero after an optimisation step (projected gradient</span>
-<span class="sd">      descent), so probabilities can also *become* exactly zero.</span>
+<span class="sd">    - ``log_space=True`` (default, see :class:`LogProb`): free (unconstrained) logits :math:`\theta` with</span>
+<span class="sd">      :math:`\log p = \theta - \log\sum\exp\theta` (a log-softmax). Ordinary optimisers work without calling</span>
+<span class="sd">      :meth:`enforce_constraints`. All probabilities stay positive unless they are initialised to exactly zero</span>
+<span class="sd">      (logit :math:`-\infty`), in which case they stay zero (note that weight decay turns :math:`-\infty` logits into</span>
+<span class="sd">      NaN, so do not apply weight decay to them).</span>
+<span class="sd">    - ``log_space=False`` (see :class:`Prob`): weights :math:`w` with :math:`p = w / \sum w`. Normalisation is</span>
+<span class="sd">      in-graph, but *non-negativity is not*: :meth:`enforce_constraints` has to be called after each optimisation</span>
+<span class="sd">      step to clip negative weights to zero (projected gradient descent). This way, probabilities can also *become*</span>
+<span class="sd">      exactly zero (their log-probabilities then have zero gradient).</span>
 
 <span class="sd">    In both cases, normalisation is applied along the dimensions ``dim`` (all dimensions by default), i.e., the</span>
 <span class="sd">    probabilities sum to one along ``dim`` for every index of the remaining dimensions.</span>
@@ -239,6 +243,9 @@
 <span class="sd">    :ivar log_space: whether the logits (``True``) or the weights (``False``) are the parameter</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
+    <span class="c1">#: names of the parameter in state dicts saved before the in-graph normalisation was introduced</span>
+    <span class="n">_legacy_names</span> <span class="o">=</span> <span class="p">{</span><span class="kc">True</span><span class="p">:</span> <span class="s2">&quot;log_p&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">:</span> <span class="s2">&quot;p&quot;</span><span class="p">}</span>
+
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">log_p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">log_space</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">raise_zero_norms</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        :param p: initial probabilities (or unnormalised weights)</span>
@@ -246,7 +253,8 @@
 <span class="sd">         ``log_p``</span>
 <span class="sd">        :param dim: dimension(s) along which normalisation is to be applied or ``None`` for all dimensions</span>
 <span class="sd">        :param log_space: parameterise via logits (``True``) or non-negative weights (``False``)</span>
-<span class="sd">        :param raise_zero_norms: raise an error if some distributions have zero total weight</span>
+<span class="sd">        :param raise_zero_norms: raise an error if some distributions have zero total weight (otherwise, their</span>
+<span class="sd">         probabilities are all zero)</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="k">if</span> <span class="p">(</span><span class="n">p</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">log_p</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
@@ -279,11 +287,20 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">log_p</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Normalised log-probabilities (differentiable).&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).&quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_space</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">logits</span> <span class="o">-</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># all-zero distributions (only possible with raise_zero_norms=False) stay -inf instead of becoming NaN;</span>
+            <span class="c1"># their logits are replaced by zeros *before* logsumexp, whose gradient would otherwise be NaN</span>
+            <span class="n">all_zero</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">isneginf</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">safe_logits</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">all_zero</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="p">)</span>
+            <span class="n">log_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="n">safe_logits</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">logits</span> <span class="o">-</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">all_zero</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">log_norm</span><span class="p">),</span> <span class="n">log_norm</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">)</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span>
+            <span class="n">positive</span> <span class="o">=</span> <span class="n">p</span> <span class="o">&gt;</span> <span class="mi">0</span>
+            <span class="c1"># avoid log(0) in the graph: its infinite derivative times a zero upstream gradient would give NaN</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">positive</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">positive</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">p</span><span class="p">))),</span>
+                               <span class="n">torch</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">))</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">p</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -291,7 +308,17 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_space</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">log_p</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">weights</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">norm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># all-zero distributions (only possible with raise_zero_norms=False) stay zero instead of becoming NaN</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">weights</span> <span class="o">/</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">norm</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">norm</span><span class="p">),</span> <span class="n">norm</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_load_from_state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dict</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="c1"># accept state dicts saved before the in-graph normalisation (&#39;p&#39; for Prob, &#39;log_p&#39; for LogProb)</span>
+        <span class="n">legacy</span><span class="p">,</span> <span class="n">current</span> <span class="o">=</span> <span class="n">prefix</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_legacy_names</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">log_space</span><span class="p">],</span> <span class="n">prefix</span> <span class="o">+</span> <span class="p">(</span><span class="s2">&quot;logits&quot;</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_space</span>
+                                                                                  <span class="k">else</span> <span class="s2">&quot;weights&quot;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">legacy</span> <span class="ow">in</span> <span class="n">state_dict</span> <span class="ow">and</span> <span class="n">current</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">state_dict</span><span class="p">:</span>
+            <span class="n">state_dict</span><span class="p">[</span><span class="n">current</span><span class="p">]</span> <span class="o">=</span> <span class="n">state_dict</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">legacy</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">_load_from_state_dict</span><span class="p">(</span><span class="n">state_dict</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_check_norms</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">raise_zero_norms</span><span class="p">:</span>
@@ -306,7 +333,7 @@
 
 <div class="viewcode-block" id="Probability.enforce_constraints">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.Probability.html#rbnet.util.Probability.enforce_constraints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (interface; no sub-modules)</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Keep the parameter in a canonical range. This does not change the represented distribution, except for</span>
 <span class="sd">        clipping negative weights to zero in linear space (``log_space=False``) after an optimisation step.</span>
@@ -316,18 +343,18 @@
                 <span class="n">s</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">raise_zero_norms</span> <span class="ow">and</span> <span class="n">torch</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">s</span><span class="p">)):</span>
                     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;Some normalisation constants are zero&quot;</span><span class="p">)</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="o">.</span><span class="n">sub_</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">logits</span><span class="o">.</span><span class="n">sub_</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="n">s</span><span class="p">))</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">clip_</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
                 <span class="n">s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">raise_zero_norms</span> <span class="ow">and</span> <span class="n">torch</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">s</span> <span class="o">==</span> <span class="mi">0</span><span class="p">):</span>
                     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;Some normalisation constants are zero&quot;</span><span class="p">)</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="n">s</span><span class="p">)</span></div>
+                <span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">s</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="n">s</span><span class="p">))</span></div>
 
 
 <div class="viewcode-block" id="Probability.remap">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.Probability.html#rbnet.util.Probability.remap">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">remap</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">param</span><span class="p">,</span> <span class="n">_top_level</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remap</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">param</span><span class="p">,</span> <span class="n">_top_level</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (interface)</span>
         <span class="k">if</span> <span class="n">param</span> <span class="ow">is</span> <span class="bp">self</span><span class="o">.</span><span class="n">parameter</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span>
         <span class="k">else</span><span class="p">:</span>
@@ -344,7 +371,8 @@
 <span class="sd">    zero through the clipping in :meth:`~Probability.enforce_constraints`.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">log_p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">raise_zero_norms</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">raise_zero_norms</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">log_p</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="c1"># positional order (p, dim, raise_zero_norms) as before the in-graph normalisation</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">p</span><span class="o">=</span><span class="n">p</span><span class="p">,</span> <span class="n">log_p</span><span class="o">=</span><span class="n">log_p</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="n">dim</span><span class="p">,</span> <span class="n">log_space</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">raise_zero_norms</span><span class="o">=</span><span class="n">raise_zero_norms</span><span class="p">,</span>
                          <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
 
@@ -375,7 +403,7 @@
 
 <div class="viewcode-block" id="SequenceDataModule.setup">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule.setup">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (LightningDataModule interface)</span>
         <span class="n">total_samples</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sequences</span><span class="p">)</span>
         <span class="n">val_size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">total_samples</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">val_split</span><span class="p">)</span>
         <span class="n">test_size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">total_samples</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_split</span><span class="p">)</span>
@@ -428,7 +456,7 @@
         <span class="n">lib</span> <span class="o">=</span> <span class="s2">&quot;pytorch&quot;</span>
         <span class="nb">any</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">any</span>
         <span class="nb">all</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">all</span>
-        <span class="n">logical_not</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_not</span>
+        <span class="n">logical_not</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_not</span>  <span class="c1"># noqa: F841 (kept identical to pyulib, see tests/test_util.py)</span>
         <span class="n">ones_like</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Not implemented for arrays of type </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>

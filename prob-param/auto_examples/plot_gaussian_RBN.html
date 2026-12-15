@@ -197,7 +197,9 @@ p(Y) = 4.63e-05 (paper, Eq. 150: 4.63e-5)
 <section id="learning">
 <h2>Learning<a class="headerlink" href="#learning" title="Link to this heading"></a></h2>
 <p>All parameters are PyTorch parameters, so we can optimise the marginal likelihood with gradient descent.
-Constrained parameters (probabilities) are projected back after each step via <code class="docutils literal notranslate"><span class="pre">enforce_constraints</span></code>.</p>
+Probabilities are normalised inside the computational graph, so ordinary optimisers work directly;
+<code class="docutils literal notranslate"><span class="pre">enforce_constraints</span></code> only keeps the parameters in a canonical range (and is required for probabilities
+in linear space, <a class="reference internal" href="../_autosummary/rbnet.util.Prob.html#rbnet.util.Prob" title="rbnet.util.Prob"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prob</span></code></a>, to clip negative weights).</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">optimizer</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">rbn</span></a><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="p">)</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span><span class="w">
 </span><span class="n">log_likelihoods</span> <span class="o">=</span> <span class="p">[</span><span class="p">]</span><span class="w">
 </span><span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">30</span><span class="p">)</span><span class="p">:</span><span class="w">
@@ -213,7 +215,7 @@ Constrained parameters (probabilities) are projected back after each step via <c
 </span><span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">marginal log-likelihood</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<img src="../_images/sphx_glr_plot_gaussian_RBN_002.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_002.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/><p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 7.480 seconds)</p>
+<img src="../_images/sphx_glr_plot_gaussian_RBN_002.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_002.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/><p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 10.399 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-gaussian-rbn-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/82375617b4780d2624542604679242e0/plot_gaussian_RBN.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_gaussian_RBN.ipynb</span></code></a></p>
