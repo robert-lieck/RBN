@@ -36,7 +36,9 @@ backward importance sampling:
 The structure (tree) is still marginalised exactly via the CYK-style inside recursion; only the continuous variables
 are sampled. :math:`\hat{p}(Y)` is an unbiased estimate of the marginal likelihood, so
 :math:`\mathbb{E}[\log\hat{p}(Y)] \le \log p(Y)` is an IWAE-style lower bound that can be maximised end-to-end
-(proposals are reparameterised; resampling indices are treated as constants).
+(proposals are reparameterised; resampling indices are treated as constants, so the gradient is a *biased* estimate of
+the gradient of this bound, as usual for differentiable particle methods: the score-function terms of the discrete
+resampling and pairing choices are dropped).
 
 Keeping coverage when reducing particles
 ----------------------------------------
@@ -54,7 +56,7 @@ Both keep the particle approximation unbiased, because only the *selection* prob
 for by the weights.
 """
 import math
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 import torch
 from torch.distributions import Normal, Independent
@@ -94,7 +96,8 @@ class ParticleSet(NamedTuple):
 
 def _systematic(probs, n, generator=None):
     """Systematic resampling: ``n`` indices drawn with expected counts ``n * probs``."""
-    u = (torch.rand(1, generator=generator) + torch.arange(n, dtype=probs.dtype)) / n
+    u = (torch.rand(1, generator=generator, dtype=probs.dtype).to(probs.device)
+         + torch.arange(n, dtype=probs.dtype, device=probs.device)) / n
     cdf = torch.cumsum(probs, dim=0)
     cdf[-1] = 1.
     return torch.searchsorted(cdf, u.clamp(max=1. - 1e-12)).clamp(max=len(probs) - 1)
@@ -105,7 +108,6 @@ def _allocate(log_mass, sizes, budget, min_per_group):
     Allocate ``budget`` slots to groups with given (tempered) log-masses, at least ``min_per_group`` per group (unless a
     group is smaller), at most ``sizes[g]`` per group, the rest proportional to mass (largest remainder).
     """
-    G = len(sizes)
     alloc = torch.minimum(sizes, torch.full_like(sizes, min_per_group))
     if alloc.sum() > budget:
         # not enough budget for minimum allocation: fall back to proportional allocation (at least one each, if possible)
@@ -117,12 +119,12 @@ def _allocate(log_mass, sizes, budget, min_per_group):
         free = alloc < sizes
         if not free.any():
             break
-        p = torch.where(free, log_mass, torch.tensor(-math.inf)).softmax(0)
+        p = torch.where(free, log_mass, torch.full_like(log_mass, -math.inf)).softmax(0)
         ideal = p * remaining
         add = torch.minimum(ideal.floor().long(), sizes - alloc)
         if add.sum() == 0:
             # hand out one slot to the group with largest remainder
-            rem = torch.where(free, ideal - ideal.floor(), torch.tensor(-1.))
+            rem = torch.where(free, ideal - ideal.floor(), torch.full_like(ideal, -1.))
             add = torch.zeros_like(alloc)
             add[rem.argmax()] = 1
         alloc = alloc + add
@@ -147,16 +149,22 @@ def resample(particles: ParticleSet, n, groups=None, alpha=1., min_per_group=1, 
     :param alpha: tempering exponent for selection probabilities (and group allocation)
     :param min_per_group: minimum number of slots per group
     :return: reduced :class:`ParticleSet`
+
+    Stratification is only guaranteed if there are at most ``n`` groups (otherwise it is switched off) and
+    ``min_per_group`` times the number of groups fits into ``n`` (otherwise each group gets at least one slot).
     """
     N = particles.size
     if N <= n:
         return particles
     log_w = particles.log_w.detach()
+    if torch.any(torch.isnan(log_w) | torch.isposinf(log_w)):
+        # numerical blow-up; dropping these particles silently would bias the estimate
+        raise RuntimeError("Particle log-weights contain NaN or +inf")
     finite = torch.isfinite(log_w)
     if not finite.any():
-        return particles.index(torch.arange(n))
+        return particles.index(torch.arange(n, device=log_w.device))
     if groups is None:
-        groups = torch.zeros(N, dtype=torch.long)
+        groups = torch.zeros(N, dtype=torch.long, device=log_w.device)
     # drop zero-weight particles
     particles, log_w, groups = particles.index(finite), log_w[finite], groups[finite]
     if particles.size <= n:
@@ -309,11 +317,26 @@ class ConditionalMixtureDiagGaussian(torch.nn.Module):
 
 
 class _MixtureWithSample(torch.distributions.MixtureSameFamily):
-    """Mixture whose ``rsample`` falls back to ``sample`` (no reparameterisation; for inference-only use)."""
+    """
+    Mixture whose ``rsample`` falls back to ``sample`` (no reparameterisation). Samples carry no gradient, so the
+    importance weights cannot provide a correct gradient for the encoder; the inside pass therefore detaches
+    :math:`\log q` for such encoders (see :func:`_proposal_log_prob`), and they have to be trained otherwise (e.g. with
+    :meth:`ParticleRBN.sleep_loss`).
+    """
     has_rsample = True
+    reparameterised = False
 
     def rsample(self, sample_shape=torch.Size()):
         return self.sample(sample_shape)
+
+
+def _proposal_log_prob(q, x):
+    """
+    :math:`\log q(x)` for importance weights; detached for proposals whose samples are not reparameterised (their
+    gradient w.r.t. the encoder would lack the score-function term and not be the gradient of the bound)
+    """
+    log_q = q.log_prob(x)
+    return log_q if getattr(q, "reparameterised", True) else log_q.detach()
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -333,7 +356,7 @@ class ParticleNonTermVar(NonTermVar):
         self.alpha = alpha
         self.min_per_group = min_per_group
 
-    def get_chart(self, n, *args, **kwargs):
+    def get_chart(self, n, *args, **kwargs):  # noqa: ARG002 (interface; dict chart for any n)
         return {}
 
     def mixture(self, components, groups=None):
@@ -345,7 +368,8 @@ class ParticleNonTermVar(NonTermVar):
         components = list(components)
         if groups is None:
             groups = range(len(components))
-        labels = torch.cat([torch.full((c.size,), g, dtype=torch.long) for c, g in zip(components, groups)])
+        labels = torch.cat([torch.full((c.size,), g, dtype=torch.long, device=c.log_w.device)
+                            for c, g in zip(components, groups)])
         pool = ParticleSet.cat(components)
         return resample(pool, self.n_particles, groups=labels, alpha=self.alpha, min_per_group=self.min_per_group)
 
@@ -363,16 +387,16 @@ class ParticleTerminalTransition(Transition):
         self.encoder = encoder
         self.n_particles = n_particles
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         start, end = location
         if end - start != 1:
             return []
         y = terminal_chart[start]
         q = self.encoder(y[None])
         x = q.rsample((self.n_particles,))[:, 0]                      # (K, D)
-        log_w = (self.decoder(x).log_prob(y.expand(self.n_particles, -1)) - q.log_prob(x[:, None])[:, 0]
+        log_w = (self.decoder(x).log_prob(y.expand(self.n_particles, -1)) - _proposal_log_prob(q, x[:, None])[:, 0]
                  - math.log(self.n_particles))
-        minus_one = torch.full((self.n_particles,), -1, dtype=torch.long)
+        minus_one = torch.full((self.n_particles,), -1, dtype=torch.long, device=x.device)
         return [ParticleSet(x, log_w, minus_one, minus_one, minus_one)]
 
 
@@ -399,41 +423,41 @@ class ParticleBinaryTransition(Transition):
         self.all_pairs = all_pairs
         self.left_idx, self.right_idx = left_idx, right_idx
 
-    def _pairs(self, n_l, n_r):
+    def _pairs(self, n_l, n_r, device=None):
         """
         Indices of child pairs. Each of the ``n_l * n_r`` pairs has the same marginal probability of being selected,
         so reweighting by ``n_l * n_r / n_pairs`` gives an unbiased estimate of the sum over all pairs.
         """
         if self.all_pairs:
-            a, b = torch.meshgrid(torch.arange(n_l), torch.arange(n_r), indexing="ij")
+            a, b = torch.meshgrid(torch.arange(n_l, device=device), torch.arange(n_r, device=device), indexing="ij")
             return a.flatten(), b.flatten()
         if n_l == n_r:
             # random matchings (each particle is used exactly once per matching)
-            a = torch.cat([torch.randperm(n_l) for _ in range(self.pairs_factor)])
-            b = torch.cat([torch.randperm(n_r) for _ in range(self.pairs_factor)])
+            a = torch.cat([torch.randperm(n_l, device=device) for _ in range(self.pairs_factor)])
+            b = torch.cat([torch.randperm(n_r, device=device) for _ in range(self.pairs_factor)])
             return a, b
         n = self.pairs_factor * max(n_l, n_r)
-        return torch.randint(n_l, (n,)), torch.randint(n_r, (n,))
+        return torch.randint(n_l, (n,), device=device), torch.randint(n_r, (n,), device=device)
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         start, end = location
         if end - start < 2:
             return []
-        xl, xr, lw, js, ia, ib, log_corr = [], [], [], [], [], [], []
+        xl, xr, lw, js, ia, ib = [], [], [], [], [], []
         for split in range(start + 1, end):
             left = inside_chart[self.left_idx][start, split]
             right = inside_chart[self.right_idx][split, end]
-            a, b = self._pairs(left.size, right.size)
+            a, b = self._pairs(left.size, right.size, device=left.x.device)
             xl.append(left.x[a])
             xr.append(right.x[b])
             lw.append(left.log_w[a] + right.log_w[b] + math.log(left.size * right.size / len(a)))
-            js.append(torch.full((len(a),), split, dtype=torch.long))
+            js.append(torch.full((len(a),), split, dtype=torch.long, device=a.device))
             ia.append(a)
             ib.append(b)
         children = torch.cat([torch.cat(xl), torch.cat(xr)], dim=-1)  # (P, 2D)
         q = self.encoder(children)
         x = q.rsample()                                                # (P, D)
-        log_w = self.decoder(x).log_prob(children) - q.log_prob(x) + torch.cat(lw)
+        log_w = self.decoder(x).log_prob(children) - _proposal_log_prob(q, x) + torch.cat(lw)
         js, ia, ib = torch.cat(js), torch.cat(ia), torch.cat(ib)
         sizes = [len(t) for t in xl]
         return [ParticleSet(*t) for t in zip(*(s.split(sizes) for s in (x, log_w, js, ia, ib)))]
@@ -567,6 +591,9 @@ class ParticleRBN(SequentialRBN):
             bin_enc = ConditionalDiagGaussian(2 * dim, dim, hidden=())
             bin_enc.set_affine(torch.cat([torch.diag(vr / (vl + vr)), torch.diag(vl / (vl + vr))], dim=1),
                                std=(vl * vr / (vl + vr)).sqrt())
+            # the analytic proposals are part of the exact reference: keep them fixed
+            for p in list(term_enc.parameters()) + list(bin_enc.parameters()):
+                p.requires_grad_(False)
         else:
             term_enc = ConditionalDiagGaussian(dim, dim, hidden=encoder_hidden)
             bin_enc = ConditionalDiagGaussian(2 * dim, dim, hidden=encoder_hidden)
@@ -574,7 +601,7 @@ class ParticleRBN(SequentialRBN):
                    binary_decoder=bin_dec, binary_encoder=bin_enc, prior=ParticlePrior(dim, std=prior_std), **kwargs)
 
     def init_inside(self, sequence):
-        sequence = torch.as_tensor(sequence, dtype=torch.get_default_dtype())
+        sequence = torch.as_tensor(sequence).to(**self._factory_kwargs())
         if sequence.dim() == 1:
             sequence = sequence[:, None]
         super().init_inside(sequence=sequence)
@@ -679,7 +706,7 @@ class ParticleRBN(SequentialRBN):
         location = self.root_location if location is None else location
         p = self.inside_chart[0][location]
         log_w = self.prior.root_log_weights(p) if location == self.root_location else p.log_w
-        probs = torch.zeros(location[1] - location[0] + 1)
+        probs = torch.zeros(location[1] - location[0] + 1, dtype=log_w.dtype, device=log_w.device)
         probs.index_add_(0, (p.split - location[0]).clamp(min=0), log_w.softmax(0))
         return probs
 

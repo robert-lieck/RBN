@@ -114,3 +114,59 @@ class TestSignFlipAndSleep(TestCase):
             self.assertTrue(all(p.grad is None for p in dec.parameters()))
         # mixture encoder works as a proposal
         self.assertTrue(torch.isfinite(model.inside(torch.randn(4, 2))))
+
+
+class TestReviewFixes(TestCase):
+
+    def test_resample_rejects_nan(self):
+        z = torch.zeros(5, dtype=torch.long)
+        for bad in [math.nan, math.inf]:
+            log_w = torch.tensor([0., 1., bad, -1., 0.5])
+            with self.assertRaises(RuntimeError):
+                resample(ParticleSet(torch.randn(5, 1), log_w, z, z, z), 2)
+        # -inf (zero weight) is fine and dropped
+        log_w = torch.tensor([0., 1., -math.inf, -1., 0.5])
+        self.assertEqual(resample(ParticleSet(torch.randn(5, 1), log_w, z, z, z), 2).size, 2)
+
+    def test_pairing_variants_unbiased(self):
+        """the likelihood estimate is unbiased for all pairing variants (pairs_factor, all_pairs)"""
+        torch.manual_seed(0)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        y = torch.randn(3, 2)
+        exact = exact_linear_gaussian_log_likelihood(y, **stds).item()
+        for kwargs in [dict(pairs_factor=3), dict(all_pairs=True)]:
+            with self.subTest(**kwargs):
+                model = ParticleRBN.linear_gaussian(2, n_particles=16, **stds)
+                model._cells[0].binary_transition.pairs_factor = kwargs.get("pairs_factor", 1)
+                model._cells[0].binary_transition.all_pairs = kwargs.get("all_pairs", False)
+                with torch.no_grad():
+                    est = torch.stack([model.inside(y) for _ in range(200)])
+                self.assertAlmostEqual((torch.logsumexp(est, 0) - math.log(len(est))).item(), exact, delta=0.15)
+
+    def test_analytic_reference_is_fixed(self):
+        model = ParticleRBN.linear_gaussian(2, term_std=0.3, left_std=0.5, right_std=0.4)
+        self.assertFalse(any(p.requires_grad for p in model.parameters()))
+
+    def test_mixture_encoder_gets_no_iwae_gradient(self):
+        """mixture samples are not reparameterised: the bound gives no (wrong) gradient to such encoders"""
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=2, hidden=(16,), n_particles=8)
+        cell = model._cells[0]
+        cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, 2, 2, hidden=(16,))
+        model.inside(torch.randn(4, 2)).backward()
+        for p in cell.terminal_transition.encoder.parameters():
+            self.assertTrue(p.grad is None or torch.all(p.grad == 0))
+        self.assertTrue(any(p.grad is not None and torch.any(p.grad != 0)
+                            for p in cell.terminal_transition.decoder.parameters()))
+
+    def test_float64(self):
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=2, hidden=(16,), n_particles=8).double()
+        old = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float32)
+        try:
+            ll = model.inside(torch.randn(4, 2))
+        finally:
+            torch.set_default_dtype(old)
+        self.assertEqual(ll.dtype, torch.float64)
+        self.assertEqual(model.split_posterior().dtype, torch.float64)

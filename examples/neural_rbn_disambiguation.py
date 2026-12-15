@@ -18,7 +18,6 @@ Run as ``python examples/neural_rbn_disambiguation.py`` (a few minutes on one CP
 """
 import argparse
 import json
-import math
 
 import torch
 
@@ -50,15 +49,15 @@ def make_model(flip_prob, proposal, n_particles=64, alpha=1., min_per_group=1):
 
 
 def learn_proposal(model, encoder, steps=5000, lr=3e-3):
-    """Train the terminal encoder with the sleep-phase loss (binary encoder stays analytic)."""
-    torch.manual_seed(123)
-    opt = torch.optim.Adam(encoder.parameters(), lr=lr)
-    for _ in range(steps):
-        opt.zero_grad()
-        model.sleep_loss(n_samples=8, max_len=8).backward()
-        opt.step()
-        # sleep_loss also produces gradients for the (analytic) binary encoder: discard them
-        model._cells[0].binary_transition.encoder.zero_grad(set_to_none=True)
+    """Train the terminal encoder with the sleep-phase loss (binary encoder stays analytic, i.e. fixed)."""
+    # fixed seed for training, without resetting the global random state of the experiment
+    with torch.random.fork_rng():
+        torch.manual_seed(123)
+        opt = torch.optim.Adam(encoder.parameters(), lr=lr)
+        for _ in range(steps):
+            opt.zero_grad()
+            model.sleep_loss(n_samples=8, max_len=8).backward()
+            opt.step()
 
 
 def main():
@@ -79,7 +78,8 @@ def main():
     for flip_prob in args.flip_probs:
         gen = make_model(flip_prob, "unimodal")
         data, n_flipped = [], []
-        # rejection: make half of the sequences contain at least one flipped observation
+        # rejection: make half of the sequences contain at least one flipped observation (heuristic: an observation
+        # counts as flipped if it is closer to the flipped latent; ambiguous observations may be mislabelled)
         while len(data) < args.n_seqs:
             y, tree, latents = gen.sample(min_len=args.n, max_len=args.n)
             leaves = torch.stack([latents[(i, i + 1)] for i in range(args.n)])

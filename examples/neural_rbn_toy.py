@@ -10,7 +10,9 @@ Sequences are generated from a *non-linear* RBN (2D latent variables, tanh-rotat
 and compare held-out log-likelihoods and recovered tree structure. The ground-truth likelihood is estimated with the
 same particle method, using the true decoders and encoders trained for them (amortised inference only).
 
-Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery; takes ~30-60 min on 4 CPUs).
+Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery; about 15 min per seed on one thread).
+The arguments of each run are stored in its JSON output (``--out``), which records the exact settings behind the
+results in the documentation.
 """
 import argparse
 import json
@@ -21,7 +23,7 @@ import time
 import torch
 from torch.distributions import Normal, Independent
 
-from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, ParticlePrior, tree_spans
+from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, tree_spans
 from rbnet.gaussian import GaussianRBN
 
 
@@ -173,8 +175,8 @@ def span_f1(pred, true, n):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true")
-    parser.add_argument("--n-train", type=int, default=300)
-    parser.add_argument("--n-test", type=int, default=50)
+    parser.add_argument("--n-train", type=int, default=1000)
+    parser.add_argument("--n-test", type=int, default=100)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--k-train", type=int, default=32)
     parser.add_argument("--k-eval", type=int, default=256)
@@ -243,6 +245,9 @@ def main():
     neural = ParticleRBN.neural(dim=args.latent_dim, obs_dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
                                 n_particles=args.k_train)
     if args.encoder_components > 1:
+        if args.encoder_objective != "sleep":
+            parser.error("--encoder-components > 1 requires --encoder-objective sleep (mixture samples are not "
+                         "reparameterised, so the IWAE objective gives no encoder gradient)")
         cell = neural._cells[0]
         d = args.latent_dim
         cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)

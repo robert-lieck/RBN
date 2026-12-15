@@ -49,7 +49,9 @@ They are computed bottom-up by backward importance sampling, as in the *Autoenco
 :math:`\hat p(Y)` is an unbiased estimate of the marginal likelihood. So :math:`\mathbb{E}[\log \hat p(Y)] \le \log
 p(Y)` is an IWAE-style lower bound, and the model is trained end-to-end by maximising :math:`\log\hat p(Y)`. Proposals
 are reparameterised. Resampling indices are treated as constants, but gradients still flow through the weights of the
-selected particles.
+selected particles. Dropping the score-function terms of these discrete choices makes the gradient a *biased* estimate
+of the gradient of the bound (as usual for differentiable particle methods). Mixture encoders are not reparameterised,
+so they get no gradient from this objective and have to be trained with the sleep loss.
 
 Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
 root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
@@ -63,7 +65,9 @@ good one. With sampling, two things could be lost:
 
 - **Structure: never lost.** Every span still gets its own cell with :math:`K` particles, however small its inside
   probability is. The reduction step also stratifies over split points: each split point keeps at least
-  ``min_per_group`` particles, and the remaining budget is shared in proportion to (tempered) mass.
+  ``min_per_group`` particles, and the remaining budget is shared in proportion to (tempered) mass. This needs
+  :math:`K` to be at least the number of split points (times ``min_per_group``); for longer spans with small
+  :math:`K`, stratification is weakened or switched off and split points can be lost.
 - **Regions of the continuous space: can be lost.** Within a split point, particles are selected with probability
   :math:`\pi_m \propto w_m^\alpha` and reweighted by :math:`w_m/(K_g\pi_m)`. :math:`\alpha=1` is standard
   importance resampling, :math:`\alpha<1` keeps more low-weight particles alive, and :math:`\alpha=0` is uniform
