@@ -68,8 +68,8 @@ class SequentialRBN(RBN, torch.nn.Module):
         entries = {loc: m for (idx, loc), m in marginals.items() if idx == var_idx}
         if not entries:
             raise ValueError(f"No marginals for variable {var_idx}")
-        shape = next(iter(entries.values())).shape
-        chart = torch.zeros((self.n + 1, self.n + 1) + tuple(shape))
+        first = next(iter(entries.values()))
+        chart = torch.zeros((self.n + 1, self.n + 1) + tuple(first.shape), dtype=first.dtype, device=first.device)
         for (start, end), m in entries.items():
             chart[start, end] = m
         return chart

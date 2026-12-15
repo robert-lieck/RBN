@@ -121,6 +121,27 @@ class TestMarginals(TestCase):
         with self.assertRaises(RuntimeError):
             random_pcfg(1).marginals()
 
+    def test_reuse_after_backward_and_update(self):
+        """marginals() after backward() or an optimiser step repeats the inside pass (with the current parameters)"""
+        sequence = "abab"
+        for prob_rep_name in ["after backward", "after optimiser step"]:
+            with self.subTest(prob_rep_name):
+                pcfg = random_pcfg(0)
+                opt = torch.optim.SGD(pcfg.parameters(), lr=0.1)
+                loss = -torch.log(pcfg.inside(sequence=sequence))
+                loss.backward()
+                if prob_rep_name == "after optimiser step":
+                    opt.step()
+                calls = []
+                init_inside = pcfg.init_inside
+                pcfg.init_inside = lambda *args, **kwargs: calls.append(1) or init_inside(*args, **kwargs)
+                _, marginals = pcfg.marginals()
+                self.assertEqual(len(calls), 1)
+                # same as a fresh pass with the current parameters
+                _, expected = pcfg.marginals(sequence=sequence)
+                for k in expected:
+                    np.testing.assert_allclose(marginals[k], expected[k], rtol=1e-6)
+
     def test_gaussian_exact_case(self):
         """
         Length 2 with a multi-terminal transition: the explicit marginals are exact here (see

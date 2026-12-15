@@ -572,9 +572,13 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         if method == "gradient":
             _, marginals = self.marginals()
             self.node_probs = self.marginal_chart(marginals)
+            # no outside chart with this method (do not leave one from an earlier call)
+            self.outside_chart = None
             with torch.no_grad():
-                self.node_log_probs = torch.full((self.n + 1, self.n + 1), -math.inf)
-                upper = torch.triu(torch.ones(self.n + 1, self.n + 1, dtype=torch.bool), diagonal=1)
+                self.node_log_probs = torch.full((self.n + 1, self.n + 1), -math.inf, dtype=self.node_probs.dtype,
+                                                 device=self.node_probs.device)
+                upper = torch.triu(torch.ones(self.n + 1, self.n + 1, dtype=torch.bool,
+                                              device=self.node_probs.device), diagonal=1)
                 self.node_log_probs[upper] = self.node_probs[upper].log()
             return self.node_log_probs
         elif method != "explicit":

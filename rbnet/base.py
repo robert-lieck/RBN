@@ -101,6 +101,7 @@ class RBN(ABC):
         # unchanged
         self._inside_args = (args, kwargs)
         self._marginal_log_scales = {} if torch.is_grad_enabled() else None
+        self._inside_param_versions = self._param_versions()
         # perform any initialisations
         self.init_inside(*args, **kwargs)
         # get the next batch of non-terminal locations (e.g. level in CYK)
@@ -161,8 +162,10 @@ class RBN(ABC):
 
         Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
         if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
-        still be backpropagated afterwards). If it was run without gradients (e.g. under ``torch.no_grad()``), it is
-        repeated once with gradients enabled and the same inputs. Called with arguments, a new inside pass is run on
+        still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was
+        run without gradients (e.g. under ``torch.no_grad()``) or if its graph cannot be reused (it was freed by
+        ``backward()`` or parameters were changed in place, e.g. by an optimiser step); in the latter case, the
+        marginals are those of the current parameters. Called with arguments, a new inside pass is run on
         these inputs.
 
         :param args: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)
@@ -175,22 +178,44 @@ class RBN(ABC):
         if not args and not kwargs:
             if getattr(self, "_inside_args", None) is None:
                 raise RuntimeError("No preceding inside pass: call 'inside' first or provide its arguments")
-            if self._marginal_log_scales is None:
-                # preceding pass was run without gradients: repeat it with the same inputs
+            if self._marginal_log_scales is None or self._param_versions() != self._inside_param_versions:
+                # preceding pass was run without gradients or parameters were changed in place since (e.g. by an
+                # optimiser step): repeat it with the same inputs
                 args, kwargs = self._inside_args
         if args or kwargs:
             with torch.enable_grad():
                 self.inside(*args, **kwargs)
+            log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+        else:
+            try:
+                log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+            except RuntimeError:
+                # the graph of the preceding pass cannot be reused, because it was freed by a backward pass (without
+                # retain_graph) or tensors in it were modified in place: repeat the pass
+                args, kwargs = self._inside_args
+                with torch.enable_grad():
+                    self.inside(*args, **kwargs)
+                log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+        marginals = {k: torch.zeros_like(s) if g is None else g for k, s, g in zip(keys, scales, grads)}
+        if not create_graph:
+            log_likelihood = log_likelihood.detach()
+        return log_likelihood, marginals
+
+    def _param_versions(self):
+        """in-place modification counters of all parameters (to detect parameter updates after an inside pass)"""
+        if isinstance(self, torch.nn.Module):
+            return [p._version for p in self.parameters()]
+        return []
+
+    def _marginal_grads(self, create_graph):
+        """gradients of the log-likelihood w.r.t. the log-scales of the preceding inside pass"""
         keys = list(self._marginal_log_scales.keys())
         scales = [self._marginal_log_scales[k] for k in keys]
         with torch.enable_grad():
             log_likelihood = self.log_likelihood()
             grads = torch.autograd.grad(log_likelihood, scales, allow_unused=True, retain_graph=True,
                                         create_graph=create_graph)
-        marginals = {k: torch.zeros_like(s) if g is None else g for k, s, g in zip(keys, scales, grads)}
-        if not create_graph:
-            log_likelihood = log_likelihood.detach()
-        return log_likelihood, marginals
+        return log_likelihood, grads, keys, scales
 
 
 class Transition(ABC, torch.nn.Module):

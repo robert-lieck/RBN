@@ -59,8 +59,9 @@ def evaluate_sequence(args):
     rows = [(idx, "HC/CPD", *tree_scores(tree, cpd_tree), noise)]
     # RBN with parameters trained in the paper
     rbn = GaussianRBN(dim=data.shape[1], **PRETRAINED_PARAMS[noise])
+    # inside pass with gradients, so that outside(method="gradient") below can reuse it instead of repeating it
+    rbn.inside(torch.as_tensor(data, dtype=torch.get_default_dtype()))
     with torch.no_grad():
-        rbn.inside(torch.as_tensor(data, dtype=torch.get_default_dtype()))
         node_probs = rbn.outside(method="explicit").exp().numpy()
     rbn_tree, _ = rbn.max_tree()
     rows.append((idx, "RBN max", *tree_scores(tree, rbn_tree), noise))
@@ -68,7 +69,7 @@ def evaluate_sequence(args):
     rows.append((idx, "RBN marginal", *tree_scores(tree, node_probs / node_probs.max(), n=n), noise))
     # marginal node probabilities as derivatives of the approximate log-likelihood (not in the paper); these are
     # already (almost) normalised: the root has probability one, and tiny negative values are clipped
-    grad_probs = rbn.outside(method="gradient").exp().nan_to_num(0.).numpy()
+    grad_probs = rbn.outside(method="gradient").exp().nan_to_num(0.).detach().numpy()
     rows.append((idx, "RBN marginal (gradient)", *tree_scores(tree, grad_probs, n=n), noise))
     return rows
 

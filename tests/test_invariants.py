@@ -70,8 +70,11 @@ class TestDtypeDevice(TestCase):
     def test_gaussian(self):
         def run(model, sequence):
             ll = model.inside(sequence)
-            node_log_probs = model.outside()
-            return dict(log_likelihood=ll, node_log_probs=node_log_probs)
+            explicit = model.outside(method="explicit")
+            gradient = model.outside(method="gradient")
+            log_likelihood, marginals = model.marginals()
+            return dict(log_likelihood=ll, explicit=explicit, gradient=gradient,
+                        marginal_chart=model.marginal_chart(marginals))
         self.check_dtype(make_gaussian, run, gaussian_sequence())
 
     def test_gaussian_float64_construction(self):
@@ -85,7 +88,9 @@ class TestDtypeDevice(TestCase):
         for prob_rep in [Prob, LogProb]:
             with self.subTest(prob_rep=prob_rep.__name__):
                 def run(model, sequence):
-                    return dict(likelihood=model.inside(sequence=sequence))
+                    likelihood = model.inside(sequence=sequence)
+                    _, marginals = model.marginals()
+                    return dict(likelihood=likelihood, marginal_chart=model.marginal_chart(marginals))
                 self.check_dtype(lambda: make_pcfg(prob_rep), run, "aaab")
 
     @skipUnless(torch.cuda.is_available(), "CUDA not available")
@@ -130,10 +135,22 @@ class TestCallCounts(TestCase):
         model = make_gaussian()
         model.inside(gaussian_sequence())
         with self.spy(model, "inside") as inside, self.spy(model, "init_inside") as init_inside:
-            model.outside()
+            model.outside(method="explicit")
             model.max_tree()
         self.assertEqual(inside.call_count, 0)
         self.assertEqual(init_inside.call_count, 0)
+
+
+    def test_marginals_reuse_inside(self):
+        """gradient marginals / outside(method="gradient") reuse a preceding inside pass run with gradients"""
+        for model, sequence in [(make_gaussian(), gaussian_sequence()), (make_pcfg(), "aaab")]:
+            with self.subTest(type(model).__name__):
+                model.inside(sequence)
+                with self.spy(model, "inside") as inside:
+                    model.marginals()
+                    if isinstance(model, GaussianRBN):
+                        model.outside(method="gradient")
+                self.assertEqual(inside.call_count, 0)
 
 
 class TestOptimisation(TestCase):
