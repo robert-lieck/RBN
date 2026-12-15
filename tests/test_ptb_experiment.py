@@ -36,3 +36,23 @@ class TestPTBExperiment(TestCase):
     def test_exact_dp_matches_masked_inside(self):
         from exact import check
         self.assertLess(check(n=5, B=2), 1e-8)
+
+    def test_training_subsample_reproducible(self):
+        """analysis scripts reproduce the --max-train subsample (and hence the PCA projection) of a training run"""
+        import pickle
+        import tempfile
+        import numpy as np
+        from common import training_sentences, training_sentences_of_run, TRAIN_SECTIONS
+        data = {sec: [dict(words=[f"w{i}"] * (2 + i % 5)) for i in range(30)] for sec in TRAIN_SECTIONS}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "ptb.pkl")
+            with open(path, "wb") as f:
+                pickle.dump(data, f)
+            # as in train.py: the subsample is the first use of the run's rng
+            rng = np.random.default_rng(7)
+            train = training_sentences(path, 2, 5, max_train=50, rng=rng)
+            again = training_sentences_of_run(path, dict(min_len=2, max_len=5, max_train=50, seed=7))
+            self.assertEqual(len(train), 50)
+            self.assertEqual(train, again)
+            self.assertNotEqual(train, training_sentences_of_run(path, dict(min_len=2, max_len=5, max_train=50,
+                                                                             seed=8)))

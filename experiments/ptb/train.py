@@ -204,8 +204,8 @@ def main():
             opt.zero_grad()
             try:
                 ll = exact_marginal(rbn, xb) if args.exact else batched_inside(rbn, xb)
-                # normalise by a full batch, so smaller (left-over) batches get proportionally smaller weight and the
-                # objective is the corpus log-likelihood per word (up to a constant)
+                # normalise by a full batch, so smaller (left-over) batches get proportionally smaller weight; the
+                # objective is the average over sentences of the per-word log-likelihood (sum_s ll_s / n_s)
                 loss = -ll.sum() / args.batch_size / xb.shape[1]
                 if not torch.isfinite(loss):
                     raise RuntimeError("non-finite loss")
