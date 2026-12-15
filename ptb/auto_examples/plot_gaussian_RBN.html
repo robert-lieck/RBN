@@ -1,0 +1,263 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gaussian RBN &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Discrete RBN" href="plot_discrete_RBN.html" />
+    <link rel="prev" title="Autoencoder" href="plot_autoencoder.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_autoencoder.html">Autoencoder</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Gaussian RBN</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#data">Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#defining-the-rbn">Defining the RBN</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#worked-example-from-the-paper">Worked example from the paper</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#learning">Learning</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_synthetic_data.html">Synthetic data: tree induction (paper Figure 8)</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="index.html">Gallery and Examples</a></li>
+      <li class="breadcrumb-item active">Gaussian RBN</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-plot-gaussian-rbn-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="gaussian-rbn">
+<span id="sphx-glr-auto-examples-plot-gaussian-rbn-py"></span><h1>Gaussian RBN<a class="headerlink" href="#gaussian-rbn" title="Link to this heading"></a></h1>
+<p>This example defines the Gaussian RBN from the paper (<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>), computes the marginal likelihood of a sequence, and fits the model parameters
+by gradient descent. See <a class="reference internal" href="../gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a> for how this implementation relates to the general RBN formulation and
+to the original paper code.</p>
+<section id="data">
+<h2>Data<a class="headerlink" href="#data" title="Link to this heading"></a></h2>
+<p>We generate a simple piecewise-constant sequence with some observation noise. Each segment would ideally be
+explained by one latent variable that generates multiple observations.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">math</span><span class="w">
+</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span><span class="w">
+</span><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">gaussian</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="w">
+</span><span class="w">
+</span><span class="n">torch</span><span class="o">.</span><span class="n">manual_seed</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w">
+</span><span class="n">data</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span><span class="p">)</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.</span><span class="p">)</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span><span class="p">)</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span><span class="p">)</span><span class="p">,</span> <span class="mf">2.</span><span class="p">)</span><span class="p">]</span><span class="p">)</span><span class="p">[</span><span class="p">:</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span><span class="w">
+</span><span class="n">data</span> <span class="o">=</span> <span class="n">data</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn_like</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s1">'</span><span class="s1">o</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">observation</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../_images/sphx_glr_plot_gaussian_RBN_001.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_001.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/></section>
+<section id="defining-the-rbn">
+<h2>Defining the RBN<a class="headerlink" href="#defining-the-rbn" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> assembles a Gaussian RBN from the generic building blocks in
+<a class="reference internal" href="../_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a>. Its parameters mirror those of the paper code: a Gaussian prior, binary non-terminal
+transitions with Gaussian noise (which may also be a mixture, e.g. over transpositions), and terminal transitions that may generate
+multiple observations at once (the number being Poisson distributed).</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">terminal_log_prob</span><span class="o">=</span><span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">0.5</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">prior_sqrt_cov</span><span class="o">=</span><span class="mf">2.</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">non_term_sqrt_cov</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">term_trans_sqrt_cov</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span><span class="w">
+</span>                  <span class="n">multi_terminal_lambda</span><span class="o">=</span><span class="mf">3.</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<p>The <a class="reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> method returns the marginal log-likelihood of the sequence</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(-21.5893, grad_fn=&lt;LogsumexpBackward0&gt;)
+</pre></div>
+</div>
+<p>The inside chart stores a scaled Gaussian (log-coefficient, mean, covariance) for every span of the sequence.
+The root node at the top of the chart summarises the whole sequence:</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">log_coef</span><span class="p">,</span> <span class="n">mean</span><span class="p">,</span> <span class="n">cov</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">root: log-coef=</span><span class="si">{</span><span class="n">log_coef</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, mean=</span><span class="si">{</span><span class="n">mean</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, var=</span><span class="si">{</span><span class="n">cov</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>root: log-coef=-19.89, mean=0.48, var=0.50
+</pre></div>
+</div>
+</section>
+<section id="worked-example-from-the-paper">
+<h2>Worked example from the paper<a class="headerlink" href="#worked-example-from-the-paper" title="Link to this heading"></a></h2>
+<p>Appendix B of the paper works through all inside computations by hand for a minimal Gaussian RBN (no
+transpositions or multi-terminal transitions) with</p>
+<div class="math">
+<p><img src="../_images/math/61a7ca10f521e7207ab0fc3cfa39fff31a9b5ae3.svg" alt="\mu_P = 0, \quad \Sigma_P = \Sigma_{N_L} = \Sigma_{N_R} = \Sigma_T = 1, \quad p_\mathrm{term} = 1/2"/></p>
+</div><p>and the sequence <img class="math" src="../_images/math/1706a7b299e4251b8b994c2b36bc5687fd6151da.svg" alt="Y = (0, 1, 2, 0)"/>. We set up the same model (<code class="docutils literal notranslate"><span class="pre">reg=0</span></code> switches off the small
+regularisation that is otherwise added to covariances) and print the inside chart next to the values reported in
+the paper (Eqs. 128-150). The same comparison is part of the unit tests (<code class="docutils literal notranslate"><span class="pre">test_paper_appendix_example</span></code>).</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">paper_rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">terminal_log_prob</span><span class="o">=</span><span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">0.5</span><span class="p">)</span><span class="p">,</span> <span class="n">reg</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span> <span class="n">prior_mean</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span><span class="w">
+</span>                        <span class="n">prior_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">term_trans_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">non_term_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">)</span><span class="w">
+</span><span class="n">Y</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="p">[</span><span class="p">[</span><span class="mf">0.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">2.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">0.</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="n">p_Y</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">paper_rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">Y</span><span class="p">)</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># (start, end): (c, mu, Sigma) as reported in Appendix B</span><span class="w">
+</span><span class="n">paper_values</span> <span class="o">=</span> <span class="p">{</span><span class="w">
+</span>    <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">2.20e-2</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">2.20e-2</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">1.</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.51e-2</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.</span><span class="p">)</span><span class="p">,</span>        <span class="c1"># Eqs. (131-133)</span><span class="w">
+</span>    <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.66e-3</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mi">17</span> <span class="o">/</span> <span class="mi">16</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.58e-3</span><span class="p">,</span> <span class="mf">0.869</span><span class="p">,</span> <span class="mf">1.016</span><span class="p">)</span><span class="p">,</span>                           <span class="c1"># Eqs. (140-141)</span><span class="w">
+</span>    <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.76e-4</span><span class="p">,</span> <span class="mf">0.515</span><span class="p">,</span> <span class="mf">1.021</span><span class="p">)</span><span class="p">,</span>                                                            <span class="c1"># Eq. (149)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="s1">'</span><span class="s1">span</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;6</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="s1">'</span><span class="s1">c (ours)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;9</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'</span><span class="s1">c (paper)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;9</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="s1">'</span><span class="s1">mu (ours)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;9</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'</span><span class="s1">mu (paper)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> | </span><span class="s2">&quot;</span><span class="w">
+</span>      <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="s1">'</span><span class="s1">Sigma (ours)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;12</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'</span><span class="s1">Sigma (paper)</span><span class="s1">'</span><span class="si">:</span><span class="s2">&gt;13</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="k">for</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">mu</span><span class="p">,</span> <span class="n">sigma</span><span class="p">)</span> <span class="ow">in</span> <span class="n">paper_values</span><span class="o">.</span><span class="n">items</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">log_c</span><span class="p">,</span> <span class="n">mean</span><span class="p">,</span> <span class="n">cov</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">paper_rbn</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="p">[</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">]</span><span class="w">
+</span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">start</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">end</span><span class="si">:</span><span class="s2">&lt;4</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="n">log_c</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">9.3g</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">c</span><span class="si">:</span><span class="s2">9.3g</span><span class="si">}</span><span class="s2"> | </span><span class="si">{</span><span class="n">mean</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">9.3f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">mu</span><span class="si">:</span><span class="s2">10.3f</span><span class="si">}</span><span class="s2"> | </span><span class="s2">&quot;</span><span class="w">
+</span>          <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">cov</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">12.3f</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">sigma</span><span class="si">:</span><span class="s2">13.3f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">p(Y) = </span><span class="si">{</span><span class="n">p_Y</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="si">:</span><span class="s2">.3g</span><span class="si">}</span><span class="s2"> (paper, Eq. 150: 4.63e-5)</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>  span |  c (ours) c (paper) | mu (ours) mu (paper) | Sigma (ours) Sigma (paper)
+0:2    |     0.022     0.022 |     0.500      0.500 |        1.000         1.000
+1:3    |     0.022     0.022 |     1.500      1.500 |        1.000         1.000
+2:4    |    0.0151    0.0151 |     1.000      1.000 |        1.000         1.000
+0:3    |   0.00166   0.00166 |     1.000      1.000 |        1.062         1.062
+1:4    |   0.00158   0.00158 |     0.869      0.869 |        1.016         1.016
+0:4    |  0.000176  0.000176 |     0.515      0.515 |        1.021         1.021
+p(Y) = 4.63e-05 (paper, Eq. 150: 4.63e-5)
+</pre></div>
+</div>
+</section>
+<section id="learning">
+<h2>Learning<a class="headerlink" href="#learning" title="Link to this heading"></a></h2>
+<p>All parameters are PyTorch parameters, so we can optimise the marginal likelihood with gradient descent.
+Constrained parameters (probabilities) are projected back after each step via <code class="docutils literal notranslate"><span class="pre">enforce_constraints</span></code>.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">optimizer</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">Adam</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">rbn</span></a><span class="o">.</span><span class="n">parameters</span><span class="p">(</span><span class="p">)</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span><span class="w">
+</span><span class="n">log_likelihoods</span> <span class="o">=</span> <span class="p">[</span><span class="p">]</span><span class="w">
+</span><span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">30</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">optimizer</span><span class="o">.</span><span class="n">zero_grad</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ll</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="w">
+</span>    <span class="p">(</span><span class="o">-</span><span class="n">ll</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">optimizer</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.util.ConstrainedModuleMixin.html#rbnet.util.ConstrainedModuleMixin.enforce_constraints" title="rbnet.util.ConstrainedModuleMixin.enforce_constraints"><span class="n">rbn</span><span class="o">.</span><span class="n">enforce_constraints</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">log_likelihoods</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ll</span><span class="o">.</span><span class="n">item</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">log_likelihoods</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">iteration</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">marginal log-likelihood</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../_images/sphx_glr_plot_gaussian_RBN_002.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_002.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/><p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 13.109 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-gaussian-rbn-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/82375617b4780d2624542604679242e0/plot_gaussian_RBN.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_gaussian_RBN.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/3ee6ba9204d5202389b279583dacfdcd/plot_gaussian_RBN.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">plot_gaussian_RBN.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/5a81283da2b918cb701451396fbb3bf5/plot_gaussian_RBN.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">plot_gaussian_RBN.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="plot_autoencoder.html" class="btn btn-neutral float-left" title="Autoencoder" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="plot_discrete_RBN.html" class="btn btn-neutral float-right" title="Discrete RBN" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

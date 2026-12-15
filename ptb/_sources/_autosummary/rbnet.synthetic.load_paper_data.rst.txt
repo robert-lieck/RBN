@@ -1,0 +1,6 @@
+rbnet.synthetic.load\_paper\_data
+=================================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autofunction:: load_paper_data
