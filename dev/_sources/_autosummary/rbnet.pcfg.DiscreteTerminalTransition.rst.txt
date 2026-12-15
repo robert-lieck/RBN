@@ -1,0 +1,11 @@
+rbnet.pcfg.DiscreteTerminalTransition
+=====================================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: DiscreteTerminalTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

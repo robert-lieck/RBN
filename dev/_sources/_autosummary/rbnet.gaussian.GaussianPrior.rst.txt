@@ -1,0 +1,11 @@
+rbnet.gaussian.GaussianPrior
+============================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: GaussianPrior
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
