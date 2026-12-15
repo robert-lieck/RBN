@@ -14,6 +14,9 @@ rbnet.neural
    .. autosummary::
       :toctree:
    
+      batched_inside
+      batched_resample
+      batched_sample_trees
       enumerate_trees
       exact_linear_gaussian_log_likelihood
       resample
@@ -29,6 +32,7 @@ rbnet.neural
       :toctree:
       :template: custom-class-template.rst
    
+      BatchedChart
       ConditionalDiagGaussian
       ConditionalMixtureDiagGaussian
       ParticleBinaryTransition
