@@ -144,27 +144,121 @@ std 0.23 instead of 0.11, split std 0.5 to 0.8 instead of 0.24) and the noise ex
 Training costs about 25 s per epoch for 1000 sequences of length 4 to 8 on one CPU thread. The run takes
 about 15 minutes per seed.
 
+Diagnostics
+-----------
+
+The following short experiments test specific hypotheses about the problems found above.
+
+Stuck runs are a bad optimum, not a weak estimator
+..................................................
+
+Evaluating the stuck model (seed 2) with more particles does not change its likelihood (-2.99, -2.93, -2.94
+nats/obs at :math:`K` = 32, 256, 2048). The good model (seed 4) gains 0.2 nats/obs
+(-2.16, -1.99, -1.96). During training with :math:`K=32`, the bound is therefore about 0.2 nats/obs looser for the
+good (sharp) model than for the stuck (blurry) one. That is a systematic pull of the IWAE objective towards
+high-noise solutions.
+
+Proposals must be able to represent multi-modality (delayed disambiguation)
+...........................................................................
+
+``examples/neural_rbn_disambiguation.py``: a linear-Gaussian RBN where each observation is generated from the
+sign-flipped latent (first dimension negated) with probability :math:`\rho`
+(:class:`~rbnet.neural.SignFlipGaussian`). Locally, the latent behind an observation is bimodal, with the flipped
+mode being the *minority* mode for small :math:`\rho`. Only the context (siblings, ancestors) can decide which mode
+is correct. The exact likelihood sums over trees and all :math:`2^n` flip patterns. The setup uses :math:`n=6` and
+20 sequences per :math:`\rho`, half of which contain flipped observations, with 10 repetitions each. The table shows
+the bias of :math:`\log\hat p` on sequences *with* flips (sequences without flips are fine in all settings).
+
+=========================  =============  =============  =============  =============
+proposal                   rho = 0.5      rho = 0.2      rho = 0.05     K
+=========================  =============  =============  =============  =============
+unimodal (ignores flips)   -34.3          -13.8          -12.1          64
+unimodal (ignores flips)   -33.6          -13.2          -11.7          256
+exact local (bimodal)      -0.05          -0.16          -0.29          64
+exact local (bimodal)      +0.00          -0.01          +0.00          256
+defensive 50/50 mixture    -0.11          -0.12          -0.35          64
+learned 2-comp. mixture    n/a            -1.90          -0.51          64
+learned 2-comp. mixture    n/a            -0.60          -0.21          256
+=========================  =============  =============  =============  =============
+
+- A unimodal proposal never proposes the flipped mode, so the affected sequences lose 12 to 34 nats (worst cases up
+  to 200). Neither tempering (:math:`\alpha=0.5`), nor quotas per split point (8), nor more particles change this
+  (all within 1 nat of the first row, see the script output).
+- With a proposal of the right *shape*, the particle algorithm keeps even a 5 % minority mode alive at
+  :math:`K=64`: resampling does **not** lose locally unlikely modes here. The tempering and quota knobs again make
+  little difference (quotas of 8 per split were slightly worse at :math:`\rho=0.05`, -0.63, because they take budget
+  away from the important splits).
+- A mixture density network encoder (:class:`~rbnet.neural.ConditionalMixtureDiagGaussian`, 2 components) trained
+  with the sleep-phase loss learns the right bimodal shape (weights 0.81/0.19 for :math:`\rho=0.2`) and recovers
+  most of the gap. Its remaining error comes from imperfect fit (5000 steps).
+
+So the coverage problem is primarily a **proposal** problem: encoders must be able to express multiple modes.
+Making them do that (mixture encoders) matters much more than the resampling scheme.
+
+Training encoders: sleep phase beats IWAE
+.........................................
+
+``examples/neural_rbn_proposals.py``: for a fixed linear-Gaussian RBN, MLP encoders are trained from scratch. The
+table shows the gap :math:`\mathbb{E}[\log\hat p] - \log p` on 15 test sequences of length 8 (:math:`K=32`; analytic
+proposals: +0.01).
+
+=================================================  =========  ==========  ==========  ===========
+objective                                          500 steps  1500 steps  3000 steps  time / step
+=================================================  =========  ==========  ==========  ===========
+IWAE (end-to-end)                                  -3.75      -1.06       -0.26       33 ms
+sleep phase                                        -2.10      -0.09       -0.07       10 ms
+sleep + IWAE                                       -3.10      -0.35       -0.14       40 ms
+=================================================  =========  ==========  ==========  ===========
+
+The sleep-phase loss is plain maximum likelihood of the true parent under the encoder, on samples from the
+generative model. It converges about 10 times faster in wall-clock time and gets closer to the analytic proposals.
+
+Stuck runs on the toy data: what does not help
+..............................................
+
+Short runs (10 epochs; stuck runs are visible after 2 to 3 epochs as a train log-likelihood around -3.0 instead of
+-2.5). A run counts as stuck if its test log-likelihood is about -3.0 nats/obs (tree F1 about 0.4) instead of about
+-2.0 (tree F1 about 0.98).
+
+==================================================  ==============  ========================================
+training variant                                    stuck / runs    stuck seeds
+==================================================  ==============  ========================================
+baseline (K=32)                                     3 / 13          2, 9, and the seed-0 run above
+length curriculum (first 5 epochs on n=2..4)        4 / 4           1, 2, 3, 4
+decoder noise fixed at 0.1 for 5 epochs             1 / 1           2
+encoders trained on sleep loss only                 2 / 3           1, 2
+encoders trained on sleep + IWAE                    1 / 1           2
+K=128 throughout                                    1 / 2           5 (seed 2 not stuck)
+K=128 for the first 3 epochs                        3 / 6           1, 4, 5 (seeds 2 and 9 not stuck)
+==================================================  ==============  ========================================
+
+- Getting stuck is **not a property of the seed**: larger K "fixes" the two seeds that get stuck at baseline but
+  makes three others stuck. The rate is roughly 20 to 50 % for everything except the curriculum, which makes it
+  worse (likely because on short sequences the structure explains little, so the high-noise solution is relatively
+  more attractive).
+- The bound-gap argument above (the IWAE bound is looser for sharp models) is consistent with the stuck solution
+  existing, but larger K alone does not avoid it.
+- What works in practice: detect it early and restart. After 3 epochs (about 1.5 minutes here), stuck runs have
+  a train log-likelihood below -3.0, healthy ones above -2.6. Running 2 or 3 short starts and continuing the best is
+  cheap.
+
 Next steps
 ----------
 
-- **Coverage under multi-modality.** The validation above is unimodal. A targeted test case would be one where a
-  locally unlikely mode is needed higher up. Candidate fixes: k-means reduction (as in the notes; biased but keeps
-  distant modes), a second, outside-informed pass (twisted proposals using outside estimates), or annealing
-  :math:`\alpha` over training.
-- **Local optima.** Two of five initialisations converge to a high-noise solution. Starting the decoders with a
-  small noise level (``--decoder-init-std 0.1`` instead of 0.5) does *not* fix it: seeds 1, 3 and 4 then reach
-  -1.88, -1.86 and -1.83 (tree F1 ≈ 1.0, slightly better than above), but seed 2 still gets stuck (-2.93, F1 0.40).
-  So the problem is the initialisation of the networks rather than of the noise. Next candidates are keeping the
-  noise *fixed* and small during a warm-up phase, more particles early in training, or restarts.
-- **Encoder training signal.** The IWAE gradient for the encoder gets weaker as :math:`K` grows (Rainforth et al.,
-  2018). Options are doubly-reparameterised gradients (DReG), or training the encoder on a separate local/wake-phase
-  objective with stop-gradients as described in the notes.
-- **Heteroscedastic decoders.** Particles represent :math:`\beta(x)\,dx` with Lebesgue base measure, which is fine for
-  Gaussian decoders with fixed variance (:math:`\int p(y\mid x)\,dx = 1`). If the decoder variance depends on
+- **Multi-modal encoders by default.** Use mixture encoders trained with the sleep loss (the diagnostics show that
+  proposal shape is what matters for coverage); then rerun the toy experiment with them.
+- **Understand the stuck solution.** Inspect what the high-noise optimum represents (e.g. a single latent that
+  generates all observations as noise around one point), and try the local-pretraining variant from the notes and
+  an explicit penalty or prior on the noise levels.
+- **Outside-informed second pass.** Lower priority now, because resampling kept minority modes in the
+  disambiguation test once proposals had the right shape. It becomes relevant when the context dependence is
+  stronger than a 2-mode ambiguity.
+- **Heteroscedastic decoders.** Particles represent :math:`\beta(x)\,dx` with Lebesgue base measure, which is fine
+  for Gaussian decoders with fixed variance (:math:`\int p(y\mid x)\,dx = 1`). If the decoder variance depends on
   :math:`x`, this integral can diverge, giving heavy-tailed weights; using a reference density as base measure would
   avoid that.
-- **Speed.** The implementation is sequence-at-a-time with one batched network call per cell and transition. Batching
-  across sequences and chart levels is the obvious next step.
+- **Further datasets**: a PCFG with noisy embedded terminals (exact reference from the discrete RBN), and the paper's
+  synthetic data (the Gaussian RBN is the truth there, so the neural RBN should match it, not beat it).
+- **Speed.** Batching across sequences and chart levels.
 - **Gaussian RBN observation.** Learning the terminal probability of :class:`~rbnet.gaussian.GaussianRBN` together
   with the covariances (Adam, lr 1e-2) made training diverge on this toy data, so the baseline keeps it fixed at 0.5.
-  This is worth checking separately.
