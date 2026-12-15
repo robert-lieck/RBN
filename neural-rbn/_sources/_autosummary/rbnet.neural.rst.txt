@@ -31,7 +31,6 @@ rbnet.neural
    
       ConditionalDiagGaussian
       ConditionalMixtureDiagGaussian
-      DeterministicEncoder
       ParticleBinaryTransition
       ParticleCell
       ParticleNonTermVar

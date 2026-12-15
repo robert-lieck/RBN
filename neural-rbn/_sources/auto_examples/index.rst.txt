@@ -35,23 +35,6 @@ Gallery and Examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="An autoencoder RBN is the special case of a neural RBN (rbnet.neural) with deterministic encoders and a single particle per chart cell (rbnet.neural.ParticleRBN.autoencoder). Each chart cell holds one encoded point and a weight given by the decoders (the forward model). Here we train one on a few short sequences from a hierarchical process and trace back a tree.">
-
-.. only:: html
-
-  .. image:: /auto_examples/images/thumb/sphx_glr_plot_autoencoder_thumb.png
-    :alt:
-
-  :doc:`/auto_examples/plot_autoencoder`
-
-.. raw:: html
-
-      <div class="sphx-glr-thumbnail-title">Autoencoder RBN</div>
-    </div>
-
-
-.. raw:: html
-
     <div class="sphx-glr-thumbcontainer" tooltip="This example defines the Gaussian RBN from the paper (Lieck &amp; Rohrmeier, 2021), computes the marginal likelihood of a sequence, and fits the model parameters by gradient descent. See /gaussian_rbn for how this implementation relates to the general RBN formulation and to the original paper code.">
 
 .. only:: html
@@ -197,7 +180,6 @@ Gallery and Examples
    :hidden:
 
    /auto_examples/plot_vec_grad
-   /auto_examples/plot_autoencoder
    /auto_examples/plot_gaussian_RBN
    /auto_examples/neural_rbn_proposals
    /auto_examples/plot_discrete_RBN
