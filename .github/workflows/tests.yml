@@ -1,10 +1,11 @@
 name: tests
 
+# run on every branch, so that branches are tested individually before being merged
 on:
   push:
-    branches: [ main ]
+    branches-ignore:
+      - gh-pages
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
