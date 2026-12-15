@@ -35,6 +35,7 @@ rbnet.util
       ConstrainedModuleMixin
       LogProb
       Prob
+      Probability
       SequenceDataModule
       TupleTMap
    

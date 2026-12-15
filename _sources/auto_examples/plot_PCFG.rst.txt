@@ -277,12 +277,12 @@ Let's test the grammar by computing the marginal likelihood of some grammatical 
 
  .. code-block:: none
 
-    I run --> 0.0416666679084301
-    You never run --> 0.0017361111240461469
-    We run very veeery slowly --> 1.3563368156610522e-05
-    They always run alone --> 0.00028935185400769114
-    I never sleep really very quickly --> 1.1302806797175435e-06
-    You do-not drink very quickly --> 9.042245437740348e-06
+    I run --> 0.041666666666666664
+    You never run --> 0.001736111111111111
+    We run very veeery slowly --> 1.3563368055555555e-05
+    They always run alone --> 0.00028935185185185184
+    I never sleep really very quickly --> 1.1302806712962962e-06
+    You do-not drink very quickly --> 9.04224537037037e-06
     I You --> 0.0
     run fast --> 0.0
 
@@ -309,6 +309,9 @@ We can also print a simple textual visualisation of the parse chart, which shows
 
  .. code-block:: none
 
+    /home/runner/.local/lib/python3.14/site-packages/numpy/_core/arrayprint.py:1215: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+    Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+      return dragon4_scientific(x, precision=precision, unique=unique,
                                        ╱╲                                   
                                       ╱  ╲                                  
                                      ╱    ╲                                 
@@ -355,13 +358,10 @@ Training Parameters
 -------------------
 For a given dataset of sentences, we can train the model parameters
 
-.. GENERATED FROM PYTHON SOURCE LINES 104-132
+.. GENERATED FROM PYTHON SOURCE LINES 104-129
 
 .. code-block:: Python
 
-    import pytorch_lightning as pl
-    import torch
-    import numpy as np
     from rbnet.util import SequenceDataModule
 
     print(pcfg)
@@ -423,7 +423,7 @@ For a given dataset of sentences, we can train the model parameters
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.035 seconds)
+   **Total running time of the script:** (0 minutes 0.091 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_PCFG.py:

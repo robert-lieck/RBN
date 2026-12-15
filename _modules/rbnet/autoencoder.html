@@ -6,9 +6,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>rbnet.autoencoder &mdash; rbnet  documentation</title>
-      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=80d5e7a1" />
-      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=e59714d7" />
-      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=d2d258e8" />
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
       <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
       <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
       <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -18,8 +19,9 @@
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
       <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
-      <script src="../../_static/doctools.js?v=9bcbadda"></script>
-      <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" /> 
@@ -47,6 +49,7 @@
               <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../gaussian_rbn.html">Gaussian RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../api_summary.html">API Summary</a></li>
 </ul>
@@ -76,16 +79,16 @@
            <div itemprop="articleBody">
              
   <h1>Source code for rbnet.autoencoder</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span> <span class="nn">torch</span>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 
-<span class="kn">from</span> <span class="nn">rbnet.base</span> <span class="kn">import</span> <span class="n">Prior</span><span class="p">,</span> <span class="n">NonTermVar</span><span class="p">,</span> <span class="n">Transition</span><span class="p">,</span> <span class="n">Cell</span>
-<span class="kn">from</span> <span class="nn">rbnet.util</span> <span class="kn">import</span> <span class="n">TupleTMap</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rbnet.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Prior</span><span class="p">,</span> <span class="n">NonTermVar</span><span class="p">,</span> <span class="n">Transition</span><span class="p">,</span> <span class="n">Cell</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rbnet.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">TupleTMap</span>
 
 
 <div class="viewcode-block" id="AutoencoderNonTermVar">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar">[docs]</a>
-<span class="k">class</span> <span class="nc">AutoencoderNonTermVar</span><span class="p">(</span><span class="n">NonTermVar</span><span class="p">):</span>
-    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">chart_type</span><span class="o">=</span><span class="s2">&quot;TMap&quot;</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutoencoderNonTermVar</span><span class="p">(</span><span class="n">NonTermVar</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">,</span> <span class="n">chart_type</span><span class="o">=</span><span class="s2">&quot;TMap&quot;</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        A point-wise continuous non-terminal variable of dimensionality ``dim``. Distributions over these variables</span>
 <span class="sd">        can be thought of as Dirac deltas (the limit of infinitely narrow Gaussians), represented by a location</span>
@@ -100,18 +103,21 @@
 
 <div class="viewcode-block" id="AutoencoderNonTermVar.get_chart">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.get_chart">[docs]</a>
-    <span class="k">def</span> <span class="nf">get_chart</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_chart</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Initialise a chart for sequence of length `n`.</span>
 <span class="sd">        :param n: length of the sequence</span>
+<span class="sd">        :param dtype: dtype of the chart (default: ``torch.get_default_dtype()``)</span>
+<span class="sd">        :param device: device of the chart (default: CPU)</span>
 <span class="sd">        :return: chart</span>
 <span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_factory_kwargs</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">dtype</span><span class="o">=</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">chart_type</span> <span class="o">==</span> <span class="s2">&quot;dict&quot;</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">{}</span>
         <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">chart_type</span> <span class="o">==</span> <span class="s2">&quot;TMap&quot;</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">TupleTMap</span><span class="p">([</span>
-                <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">TupleTMap</span><span class="o">.</span><span class="n">size_from_n</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">)),</span>  <span class="c1"># the variable values</span>
-                <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">TupleTMap</span><span class="o">.</span><span class="n">size_from_n</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>               <span class="c1"># the inside probabilities</span>
+                <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">TupleTMap</span><span class="o">.</span><span class="n">size_from_n</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">),</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_factory_kwargs</span><span class="p">),</span>  <span class="c1"># the variable values</span>
+                <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">TupleTMap</span><span class="o">.</span><span class="n">size_from_n</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">_factory_kwargs</span><span class="p">)</span>               <span class="c1"># the inside probabilities</span>
             <span class="p">])</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unknown chart type &#39;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">chart_type</span><span class="si">}</span><span class="s2">&#39;&quot;</span><span class="p">)</span></div>
@@ -119,7 +125,7 @@
 
 <div class="viewcode-block" id="AutoencoderNonTermVar.mixture">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.mixture">[docs]</a>
-    <span class="k">def</span> <span class="nf">mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Approximate a mixture by its weighted average. The new weight is the sum of mixture weights. Mixture weights</span>
 <span class="sd">        are provided as part of the ``components``; additional weights provided as ``weights`` are multiplied on the</span>
@@ -133,7 +139,8 @@
 <span class="sd">        :return: distribution corresponding to the mixture</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">kwargs</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_factory_kwargs&quot;</span><span class="p">,</span> <span class="p">{})</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="n">mix_weights</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">components</span><span class="p">])</span>
         <span class="n">components</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">components</span><span class="p">])</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
@@ -141,13 +148,29 @@
         <span class="k">if</span> <span class="n">weights</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">mix_weights</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="o">*</span> <span class="n">mix_weights</span>
         <span class="k">return</span> <span class="p">(</span><span class="n">mix_weights</span> <span class="o">*</span> <span class="n">components</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="n">dim</span><span class="p">),</span> <span class="n">mix_weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="n">dim</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="AutoencoderNonTermVar.zero_log_scale">
+<a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.zero_log_scale">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">zero_log_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;A scalar (node-existence marginal) matching the dtype and device of the inside weight.&quot;&quot;&quot;</span>
+        <span class="n">weight</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">weight</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">weight</span><span class="o">.</span><span class="n">device</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="AutoencoderNonTermVar.scale">
+<a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.scale">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">log_scale</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Scale the weight of a (value, weight) pair.&quot;&quot;&quot;</span>
+        <span class="n">var</span><span class="p">,</span> <span class="n">weight</span> <span class="o">=</span> <span class="n">value</span>
+        <span class="k">return</span> <span class="n">var</span><span class="p">,</span> <span class="n">weight</span> <span class="o">*</span> <span class="n">log_scale</span><span class="o">.</span><span class="n">exp</span><span class="p">()</span></div>
 </div>
 
 
 
 <div class="viewcode-block" id="AutoencoderTransition">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderTransition.html#rbnet.autoencoder.AutoencoderTransition">[docs]</a>
-<span class="k">class</span> <span class="nc">AutoencoderTransition</span><span class="p">(</span><span class="n">Transition</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutoencoderTransition</span><span class="p">(</span><span class="n">Transition</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">    An autoencoder transition combining a deterministic binary non-terminal and unary terminal transition. The</span>
 <span class="sd">    general :meth:`~rbnet.base.Transition.inside_marginals` simplify for autoencoders. First, we operate on point</span>
@@ -184,7 +207,7 @@
 <span class="sd">            p_{T}(y_{i+1} \mid x_{i:i+1}) &amp;:= \mbox{terminal decoder}(y_{i+1} \mid \widetilde{x}_{i:i+1})~.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
-    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
                  <span class="n">terminal_encoder</span><span class="p">,</span> <span class="n">terminal_decoder</span><span class="p">,</span>
                  <span class="n">non_terminal_encoder</span><span class="p">,</span> <span class="n">non_terminal_decoder</span><span class="p">,</span>
                  <span class="n">left_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">right_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
@@ -198,7 +221,7 @@
 
 <div class="viewcode-block" id="AutoencoderTransition.inside_marginals">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderTransition.html#rbnet.autoencoder.AutoencoderTransition.inside_marginals">[docs]</a>
-    <span class="k">def</span> <span class="nf">inside_marginals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="n">terminal_chart</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inside_marginals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="n">terminal_chart</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">&quot;Conditional inside probabilities currently not implemented&quot;</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
@@ -211,9 +234,11 @@
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">inside_marginals</span> <span class="o">=</span> <span class="p">[]</span>
                 <span class="k">for</span> <span class="n">split</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">end</span><span class="p">):</span>
-                    <span class="c1"># get inside probabilities (clone to avoid problems with inplace operations below – not sure why)</span>
-                    <span class="n">left_var</span><span class="p">,</span> <span class="n">left_inside</span> <span class="o">=</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">left_idx</span><span class="p">][</span><span class="n">start</span><span class="p">,</span> <span class="n">split</span><span class="p">]</span>
-                    <span class="n">right_var</span><span class="p">,</span> <span class="n">right_inside</span> <span class="o">=</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">right_idx</span><span class="p">][</span><span class="n">split</span><span class="p">,</span> <span class="n">end</span><span class="p">]</span>
+                    <span class="c1"># get inside probabilities</span>
+                    <span class="c1"># clone: chart entries are views into tensors that are later updated in place, which would</span>
+                    <span class="c1"># otherwise break backpropagation (e.g. for :meth:`~rbnet.base.RBN.marginals`)</span>
+                    <span class="n">left_var</span><span class="p">,</span> <span class="n">left_inside</span> <span class="o">=</span> <span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">left_idx</span><span class="p">][</span><span class="n">start</span><span class="p">,</span> <span class="n">split</span><span class="p">])</span>
+                    <span class="n">right_var</span><span class="p">,</span> <span class="n">right_inside</span> <span class="o">=</span> <span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">inside_chart</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">right_idx</span><span class="p">][</span><span class="n">split</span><span class="p">,</span> <span class="n">end</span><span class="p">])</span>
                     <span class="n">parent_var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">non_terminal_encoder</span><span class="p">(</span><span class="n">left_var</span><span class="p">,</span> <span class="n">right_var</span><span class="p">)</span>
                     <span class="n">transition_prob</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">non_terminal_decoder</span><span class="p">(</span><span class="n">parent_var</span><span class="p">,</span> <span class="n">left_var</span><span class="p">,</span> <span class="n">right_var</span><span class="p">)</span>
                     <span class="n">inside_marginals</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_var</span><span class="p">,</span> <span class="n">transition_prob</span> <span class="o">*</span> <span class="n">left_inside</span> <span class="o">*</span> <span class="n">right_inside</span><span class="p">))</span>
@@ -226,9 +251,9 @@
 
 <div class="viewcode-block" id="AutoencoderCell">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell">[docs]</a>
-<span class="k">class</span> <span class="nc">AutoencoderCell</span><span class="p">(</span><span class="n">Cell</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutoencoderCell</span><span class="p">(</span><span class="n">Cell</span><span class="p">):</span>
 
-    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable</span><span class="p">,</span> <span class="n">transition</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable</span><span class="p">,</span> <span class="n">transition</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        :param variable: the :class:`~AutoencoderVariable` for this cell</span>
 <span class="sd">        :param transition: the :class:`~AutoencoderTransition` for this cell</span>
@@ -240,13 +265,13 @@
 
 <div class="viewcode-block" id="AutoencoderCell.transitions">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell.transitions">[docs]</a>
-    <span class="k">def</span> <span class="nf">transitions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">transitions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">yield from</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_transition</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="AutoencoderCell.inside_mixture">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderCell.html#rbnet.autoencoder.AutoencoderCell.inside_mixture">[docs]</a>
-    <span class="k">def</span> <span class="nf">inside_mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inside_marginals</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">inside_mixture</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inside_marginals</span><span class="p">):</span>
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">inside_marginals</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;Expected only one element for a single transition, but got </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">inside_marginals</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">variable</span><span class="o">.</span><span class="n">mixture</span><span class="p">(</span><span class="n">components</span><span class="o">=</span><span class="n">inside_marginals</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span></div>
 </div>
@@ -255,15 +280,22 @@
 
 <div class="viewcode-block" id="AutoencoderPrior">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderPrior.html#rbnet.autoencoder.AutoencoderPrior">[docs]</a>
-<span class="k">class</span> <span class="nc">AutoencoderPrior</span><span class="p">(</span><span class="n">Prior</span><span class="p">):</span>
-    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutoencoderPrior</span><span class="p">(</span><span class="n">Prior</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 
 <div class="viewcode-block" id="AutoencoderPrior.marginal_likelihood">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderPrior.html#rbnet.autoencoder.AutoencoderPrior.marginal_likelihood">[docs]</a>
-    <span class="k">def</span> <span class="nf">marginal_likelihood</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root_location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">marginal_likelihood</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root_location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">inside_chart</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;Expected inside chart with one variable, but got </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">inside_chart</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span>
         <span class="k">return</span> <span class="n">inside_chart</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">root_location</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="AutoencoderPrior.log_marginal_likelihood">
+<a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderPrior.html#rbnet.autoencoder.AutoencoderPrior.log_marginal_likelihood">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">log_marginal_likelihood</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">root_location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Log of the weight at the root (:meth:`marginal_likelihood` returns a (value, weight) pair).&quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">marginal_likelihood</span><span class="p">(</span><span class="n">root_location</span><span class="o">=</span><span class="n">root_location</span><span class="p">,</span> <span class="n">inside_chart</span><span class="o">=</span><span class="n">inside_chart</span><span class="p">)[</span><span class="mi">1</span><span class="p">])</span></div>
 </div>
 
 </pre></div>

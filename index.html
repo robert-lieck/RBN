@@ -7,9 +7,10 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Recursive Bayesian Networks &mdash; rbnet  documentation</title>
-      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=80d5e7a1" />
-      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=e59714d7" />
-      <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=d2d258e8" />
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
       <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
       <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
       <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -19,8 +20,9 @@
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
       <script src="_static/documentation_options.js?v=5929fcd5"></script>
-      <script src="_static/doctools.js?v=9bcbadda"></script>
-      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
@@ -49,6 +51,7 @@
               <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a></li>
 </ul>
@@ -93,6 +96,13 @@
 <li class="toctree-l2"><a class="reference internal" href="recursive_bayesian_networks.html#parsing">Parsing</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#model">Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#mapping-to-the-generic-interface">Mapping to the generic interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#differences-and-generalisations">Differences and generalisations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#not-yet-ported">Not (yet) ported</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="_autosummary/rbnet.html">rbnet</a><ul>
@@ -110,6 +120,18 @@
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.base.Prior.html">rbnet.base.Prior</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.base.RBN.html">rbnet.base.RBN</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.base.Transition.html">rbnet.base.Transition</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.gaussian.html">rbnet.gaussian</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.roll_matrices.html">rbnet.gaussian.roll_matrices</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.Covariance.html">rbnet.gaussian.Covariance</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianBinaryNonTerminalTransition.html">rbnet.gaussian.GaussianBinaryNonTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianCell.html">rbnet.gaussian.GaussianCell</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianNonTermVar.html">rbnet.gaussian.GaussianNonTermVar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianPrior.html">rbnet.gaussian.GaussianPrior</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html">rbnet.gaussian.GaussianRBN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianTerminalTransition.html">rbnet.gaussian.GaussianTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.gaussian.ScaledGaussian.html">rbnet.gaussian.ScaledGaussian</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.multivariate_normal.html">rbnet.multivariate_normal</a><ul>
@@ -137,6 +159,18 @@
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.sequential.SequentialTerminalTransition.html">rbnet.sequential.SequentialTerminalTransition</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.synthetic.html">rbnet.synthetic</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.NOISE_LEVELS.html">rbnet.synthetic.NOISE_LEVELS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.DATA_PARAMS.html">rbnet.synthetic.DATA_PARAMS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.PRETRAINED_PARAMS.html">rbnet.synthetic.PRETRAINED_PARAMS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.CPD_PENALTIES.html">rbnet.synthetic.CPD_PENALTIES</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.cpd_hc_tree.html">rbnet.synthetic.cpd_hc_tree</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.hierarchical_clustering.html">rbnet.synthetic.hierarchical_clustering</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.load_paper_data.html">rbnet.synthetic.load_paper_data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.sample_sequence.html">rbnet.synthetic.sample_sequence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.tree_scores.html">rbnet.synthetic.tree_scores</a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.util.html">rbnet.util</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.as_detached_tensor.html">rbnet.util.as_detached_tensor</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.ensure_is_floating_point.html">rbnet.util.ensure_is_floating_point</a></li>
@@ -148,6 +182,7 @@
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.ConstrainedModuleMixin.html">rbnet.util.ConstrainedModuleMixin</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.LogProb.html">rbnet.util.LogProb</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.Prob.html">rbnet.util.Prob</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.Probability.html">rbnet.util.Probability</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.SequenceDataModule.html">rbnet.util.SequenceDataModule</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.util.TupleTMap.html">rbnet.util.TupleTMap</a></li>
 </ul>

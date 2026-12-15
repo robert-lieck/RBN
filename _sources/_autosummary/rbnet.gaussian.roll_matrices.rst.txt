@@ -1,0 +1,6 @@
+rbnet.gaussian.roll\_matrices
+=============================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autofunction:: roll_matrices

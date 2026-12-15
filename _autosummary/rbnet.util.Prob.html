@@ -7,9 +7,10 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>rbnet.util.Prob &mdash; rbnet  documentation</title>
-      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=80d5e7a1" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
-      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=d2d258e8" />
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -19,12 +20,13 @@
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
-      <script src="../_static/doctools.js?v=9bcbadda"></script>
-      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="rbnet.util.SequenceDataModule" href="rbnet.util.SequenceDataModule.html" />
+    <link rel="next" title="rbnet.util.Probability" href="rbnet.util.Probability.html" />
     <link rel="prev" title="rbnet.util.LogProb" href="rbnet.util.LogProb.html" /> 
 </head>
 
@@ -50,14 +52,17 @@
               <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
 <li class="toctree-l3 current"><a class="reference internal" href="rbnet.util.html">rbnet.util</a><ul class="current">
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.as_detached_tensor.html">rbnet.util.as_detached_tensor</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.ensure_is_floating_point.html">rbnet.util.ensure_is_floating_point</a></li>
@@ -69,6 +74,7 @@
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.ConstrainedModuleMixin.html">rbnet.util.ConstrainedModuleMixin</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.LogProb.html">rbnet.util.LogProb</a></li>
 <li class="toctree-l4 current"><a class="current reference internal" href="#">rbnet.util.Prob</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.util.Probability.html">rbnet.util.Probability</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.SequenceDataModule.html">rbnet.util.SequenceDataModule</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.TupleTMap.html">rbnet.util.TupleTMap</a></li>
 </ul>
@@ -109,29 +115,39 @@
 <h1>rbnet.util.Prob<a class="headerlink" href="#rbnet-util-prob" title="Link to this heading"></a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="rbnet.util.Prob">
-<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">rbnet.util.</span></span><span class="sig-name descname"><span class="pre">Prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raise_zero_norms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob" title="Link to this definition"></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code>, <a class="reference internal" href="rbnet.util.ConstrainedModuleMixin.html#rbnet.util.ConstrainedModuleMixin" title="rbnet.util.ConstrainedModuleMixin"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConstrainedModuleMixin</span></code></a></p>
-<p>A class for probability distributions that enforces positivity and normalisation constraints and projects the
-gradient in backward passes.</p>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">rbnet.util.</span></span><span class="sig-name descname"><span class="pre">Prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">raise_zero_norms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_p</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></p>
+<p>A <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a> parameterised by non-negative weights (linear space). Probabilities may become exactly
+zero through the clipping in <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enforce_constraints()</span></code></a>.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>p</strong> – probabilities</p></li>
-<li><p><strong>dim</strong> – dimensions along which normalisation is applied</p></li>
-</ul>
-</dd>
-<dt class="field-even">Parameters<span class="colon">:</span></dt>
-<dd class="field-even"><ul class="simple">
-<li><p><strong>p</strong> – initial probabilities</p></li>
-<li><p><strong>dim</strong> – dimensions along which normalisation is to be applied or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all dimensions</p></li>
-<li><p><strong>args</strong> – passed on to super()__init__</p></li>
-<li><p><strong>kwargs</strong> – passed on to super()__init__</p></li>
+<li><p><strong>p</strong> – initial probabilities (or unnormalised weights)</p></li>
+<li><p><strong>log_p</strong> – initial log-probabilities (or unnormalised log-weights); provide exactly one of <code class="docutils literal notranslate"><span class="pre">p</span></code> and
+<code class="docutils literal notranslate"><span class="pre">log_p</span></code></p></li>
+<li><p><strong>dim</strong> – dimension(s) along which normalisation is to be applied or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all dimensions</p></li>
+<li><p><strong>log_space</strong> – parameterise via logits (<code class="docutils literal notranslate"><span class="pre">True</span></code>) or non-negative weights (<code class="docutils literal notranslate"><span class="pre">False</span></code>)</p></li>
+<li><p><strong>raise_zero_norms</strong> – raise an error if some distributions have zero total weight (otherwise, their
+probabilities are all zero)</p></li>
 </ul>
 </dd>
 </dl>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Public Data Attributes:</p>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.parameter" title="rbnet.util.Probability.parameter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parameter</span></code></a></p></td>
+<td><p>The underlying unconstrained parameter (logits or weights).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.log_p" title="rbnet.util.Probability.log_p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_p</span></code></a></p></td>
+<td><p>Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.p" title="rbnet.util.Probability.p"><code class="xref py py-obj docutils literal notranslate"><span class="pre">p</span></code></a></p></td>
+<td><p>Normalised probabilities (differentiable).</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">dump_patches</span></code></p></td>
 <td><p></p></td>
@@ -142,9 +158,6 @@ gradient in backward passes.</p>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">T_destination</span></code></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">training</span></code></p></td>
-<td><p></p></td>
-</tr>
 </tbody>
 </table>
 </details></div>
@@ -152,18 +165,25 @@ gradient in backward passes.</p>
 <p class="rubric">Public Methods:</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(p[, dim, raise_zero_norms])</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>([p, dim, raise_zero_norms, log_p])</p></td>
 <td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.util.Prob.project_grad" title="rbnet.util.Prob.project_grad"><code class="xref py py-obj docutils literal notranslate"><span class="pre">project_grad</span></code></a>(grad)</p></td>
-<td><p>Projects the gradient to the tangent space <img class="math" src="../_images/math/1a89bdde50c189d4b9d872628b895112f806592d.svg" alt="\bar{g} = g - 1/|g| \sum g"/>, registered as a hook on the parameter.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.util.Prob.enforce_constraints" title="rbnet.util.Prob.enforce_constraints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">enforce_constraints</span></code></a>([recurse])</p></td>
-<td><p>Enforces positivity constraints (by clipping) and normalisation constraints.</p></td>
 </tr>
 </tbody>
 </table>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>([p, log_p, dim, log_space, ...])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.enforce_constraints" title="rbnet.util.Probability.enforce_constraints"><code class="xref py py-obj docutils literal notranslate"><span class="pre">enforce_constraints</span></code></a>([recurse])</p></td>
+<td><p>Keep the parameter in a canonical range.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability.remap" title="rbnet.util.Probability.remap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remap</span></code></a>(param[, _top_level, prefix])</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(*args, **kwargs)</p></td>
 <td><p>Initialize internal Module state, shared by both nn.Module and ScriptModule.</p></td>
@@ -309,7 +329,7 @@ gradient in backward passes.</p>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">named_children</span></code>()</p></td>
 <td><p>Return an iterator over immediate children modules, yielding both the name of the module as well as the module itself.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">modules</span></code>()</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">modules</span></code>([remove_duplicate])</p></td>
 <td><p>Return an iterator over all modules in the network.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">named_modules</span></code>([memo, prefix, remove_duplicate])</p></td>
@@ -357,7 +377,14 @@ gradient in backward passes.</p>
 </details></div>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Private Data Attributes:</p>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_legacy_names</span></code></p></td>
+<td><p>names of the parameter in state dicts saved before the in-graph normalisation was introduced</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_version</span></code></p></td>
 <td><p>This allows better BC support for <code class="xref py py-meth docutils literal notranslate"><span class="pre">load_state_dict()</span></code>.</p></td>
@@ -365,60 +392,22 @@ gradient in backward passes.</p>
 <tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_compiled_call_impl</span></code></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_parameters</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_buffers</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_non_persistent_buffers_set</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_backward_pre_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_backward_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_is_full_backward_hook</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_forward_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_forward_hooks_with_kwargs</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_forward_hooks_always_called</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_forward_pre_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_forward_pre_hooks_with_kwargs</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_state_dict_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_state_dict_pre_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_state_dict_pre_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_state_dict_post_hooks</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_modules</span></code></p></td>
-<td><p></p></td>
-</tr>
 </tbody>
 </table>
 </details></div>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Private Methods:</p>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_load_from_state_dict</span></code>(state_dict, prefix, ...)</p></td>
+<td><p>Copy parameters and buffers from <code class="xref py py-attr docutils literal notranslate"><span class="pre">state_dict</span></code> into only this module, but not its descendants.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_norms</span></code>()</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_apply</span></code>(fn[, recurse])</p></td>
 <td><p></p></td>
@@ -466,27 +455,6 @@ gradient in backward passes.</p>
 </table>
 </details></div>
 <hr class="docutils" />
-<dl class="py method">
-<dt class="sig sig-object py" id="rbnet.util.Prob.enforce_constraints">
-<span class="sig-name descname"><span class="pre">enforce_constraints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recurse</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob.enforce_constraints"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob.enforce_constraints" title="Link to this definition"></a></dt>
-<dd><p>Enforces positivity constraints (by clipping) and normalisation constraints.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="rbnet.util.Prob.project_grad">
-<span class="sig-name descname"><span class="pre">project_grad</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">grad</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/util.html#Prob.project_grad"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.util.Prob.project_grad" title="Link to this definition"></a></dt>
-<dd><p>Projects the gradient to the tangent space <img class="math" src="../_images/math/1a89bdde50c189d4b9d872628b895112f806592d.svg" alt="\bar{g} = g - 1/|g| \sum g"/>, registered as a hook on the
-parameter.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>grad</strong> – unconstrained gradient</p>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>projected gradient</p>
-</dd>
-</dl>
-</dd></dl>
-
 </dd></dl>
 
 </section>
@@ -496,7 +464,7 @@ parameter.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="rbnet.util.LogProb.html" class="btn btn-neutral float-left" title="rbnet.util.LogProb" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="rbnet.util.SequenceDataModule.html" class="btn btn-neutral float-right" title="rbnet.util.SequenceDataModule" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="rbnet.util.Probability.html" class="btn btn-neutral float-right" title="rbnet.util.Probability" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

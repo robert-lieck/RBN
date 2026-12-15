@@ -30,8 +30,10 @@
 
    autoencoder
    base
+   gaussian
    multivariate_normal
    pcfg
    sequential
+   synthetic
    util
 

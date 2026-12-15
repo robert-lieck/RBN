@@ -5,6 +5,10 @@ Gallery and Examples
 
 
 
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
 
 .. raw:: html
 
@@ -21,7 +25,7 @@ Gallery and Examples
   .. image:: /auto_examples/images/thumb/sphx_glr_plot_vec_grad_thumb.png
     :alt:
 
-  :ref:`sphx_glr_auto_examples_plot_vec_grad.py`
+  :doc:`/auto_examples/plot_vec_grad`
 
 .. raw:: html
 
@@ -38,11 +42,28 @@ Gallery and Examples
   .. image:: /auto_examples/images/thumb/sphx_glr_plot_autoencoder_thumb.png
     :alt:
 
-  :ref:`sphx_glr_auto_examples_plot_autoencoder.py`
+  :doc:`/auto_examples/plot_autoencoder`
 
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">Autoencoder</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This example defines the Gaussian RBN from the paper (Lieck &amp; Rohrmeier, 2021), computes the marginal likelihood of a sequence, and fits the model parameters by gradient descent. See /gaussian_rbn for how this implementation relates to the general RBN formulation and to the original paper code.">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_gaussian_RBN_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_gaussian_RBN`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Gaussian RBN</div>
     </div>
 
 
@@ -55,7 +76,7 @@ Gallery and Examples
   .. image:: /auto_examples/images/thumb/sphx_glr_plot_discrete_RBN_thumb.png
     :alt:
 
-  :ref:`sphx_glr_auto_examples_plot_discrete_RBN.py`
+  :doc:`/auto_examples/plot_discrete_RBN`
 
 .. raw:: html
 
@@ -65,18 +86,52 @@ Gallery and Examples
 
 .. raw:: html
 
-    <div class="sphx-glr-thumbcontainer" tooltip="This is an example of defining a simple discrete RBN equivalent to a PCFG using the rbnet.pcfg.AbstractedPCFG class.">
+    <div class="sphx-glr-thumbcontainer" tooltip="This is an example of defining a simple discrete RBN equivalent to a PCFG using the AbstractedPCFG class.">
 
 .. only:: html
 
   .. image:: /auto_examples/images/thumb/sphx_glr_plot_PCFG_thumb.png
     :alt:
 
-  :ref:`sphx_glr_auto_examples_plot_PCFG.py`
+  :doc:`/auto_examples/plot_PCFG`
 
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">Abstracted PCFGs</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This example reproduces the qualitative results on synthetic data from the paper (Lieck &amp; Rohrmeier, 2021, Figure 8 in Appendix C.1): we sample noisy time series from a hierarchical model, and infer the tree structure with a Gaussian RBN and with a baseline based on change point detection and hierarchical clustering (HC/CPD).">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_synthetic_data_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_synthetic_data`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Synthetic data: tree induction (paper Figure 8)</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This script reproduces the quantitative evaluation on synthetic data from Section 3.1 of the paper (Lieck &amp; Rohrmeier, 2021; details in Appendix C.1): precision, recall, and F1 score of the inferred trees w.r.t. the ground-truth trees for 500 test sequences per noise level, comparing">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_synthetic_evaluation_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/synthetic_evaluation`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Synthetic data: quantitative evaluation (paper Figure 6a)</div>
     </div>
 
 
@@ -92,8 +147,11 @@ Gallery and Examples
 
    /auto_examples/plot_vec_grad
    /auto_examples/plot_autoencoder
+   /auto_examples/plot_gaussian_RBN
    /auto_examples/plot_discrete_RBN
    /auto_examples/plot_PCFG
+   /auto_examples/plot_synthetic_data
+   /auto_examples/synthetic_evaluation
 
 
 .. only:: html

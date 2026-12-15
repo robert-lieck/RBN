@@ -7,9 +7,10 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>rbnet.util &mdash; rbnet  documentation</title>
-      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=80d5e7a1" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
-      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=d2d258e8" />
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
       <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
@@ -19,13 +20,14 @@
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
-      <script src="../_static/doctools.js?v=9bcbadda"></script>
-      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="rbnet.util.as_detached_tensor" href="rbnet.util.as_detached_tensor.html" />
-    <link rel="prev" title="rbnet.sequential.SequentialTerminalTransition" href="rbnet.sequential.SequentialTerminalTransition.html" /> 
+    <link rel="prev" title="rbnet.synthetic.tree_scores" href="rbnet.synthetic.tree_scores.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -50,14 +52,17 @@
               <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">rbnet.util</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.as_detached_tensor.html">rbnet.util.as_detached_tensor</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.ensure_is_floating_point.html">rbnet.util.ensure_is_floating_point</a></li>
@@ -69,6 +74,7 @@
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.ConstrainedModuleMixin.html">rbnet.util.ConstrainedModuleMixin</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.LogProb.html">rbnet.util.LogProb</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.Prob.html">rbnet.util.Prob</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.util.Probability.html">rbnet.util.Probability</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.SequenceDataModule.html">rbnet.util.SequenceDataModule</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.TupleTMap.html">rbnet.util.TupleTMap</a></li>
 </ul>
@@ -139,15 +145,18 @@
 <td><p>A mixin class for modules with constraints to work cooperatively.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LogProb</span></code></a>([p, log_p, dim, raise_zero_norms])</p></td>
-<td><p>Initialize internal Module state, shared by both nn.Module and ScriptModule.</p></td>
+<td><p>A <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a> parameterised by free logits (log space).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Prob.html#rbnet.util.Prob" title="rbnet.util.Prob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Prob</span></code></a>(p[, dim, raise_zero_norms])</p></td>
-<td><p>A class for probability distributions that enforces positivity and normalisation constraints and projects the gradient in backward passes.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.Prob.html#rbnet.util.Prob" title="rbnet.util.Prob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Prob</span></code></a>([p, dim, raise_zero_norms, log_p])</p></td>
+<td><p>A <a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-class docutils literal notranslate"><span class="pre">Probability</span></code></a> parameterised by non-negative weights (linear space).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SequenceDataModule</span></code></a>(sequences[, val_split, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.Probability.html#rbnet.util.Probability" title="rbnet.util.Probability"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Probability</span></code></a>([p, log_p, dim, log_space, ...])</p></td>
+<td><p>A learnable (conditional) probability distribution, available both as probabilities <code class="xref py py-attr docutils literal notranslate"><span class="pre">p</span></code> and as log-probabilities <code class="xref py py-attr docutils literal notranslate"><span class="pre">log_p</span></code>, whichever is more convenient for the computation at hand.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SequenceDataModule</span></code></a>(sequences[, val_split, ...])</p></td>
 <td><p>Attributes:</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.TupleTMap.html#rbnet.util.TupleTMap" title="rbnet.util.TupleTMap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TupleTMap</span></code></a>(arrs, *args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.TupleTMap.html#rbnet.util.TupleTMap" title="rbnet.util.TupleTMap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TupleTMap</span></code></a>(arrs, *args, **kwargs)</p></td>
 <td><p>A tuple of <code class="xref py py-class docutils literal notranslate"><span class="pre">TMap</span></code> objects.</p></td>
 </tr>
 </tbody>
@@ -158,7 +167,7 @@
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="rbnet.sequential.SequentialTerminalTransition.html" class="btn btn-neutral float-left" title="rbnet.sequential.SequentialTerminalTransition" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.synthetic.tree_scores.html" class="btn btn-neutral float-left" title="rbnet.synthetic.tree_scores" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="rbnet.util.as_detached_tensor.html" class="btn btn-neutral float-right" title="rbnet.util.as_detached_tensor" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
