@@ -31,7 +31,7 @@ same particle method, using the true decoders and encoders trained for them (amo
 
 Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery; takes ~30-60 min on 4 CPUs).
 
-.. GENERATED FROM PYTHON SOURCE LINES 15-259
+.. GENERATED FROM PYTHON SOURCE LINES 15-268
 
 .. code-block:: Python
 
@@ -44,7 +44,7 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
     import torch
     from torch.distributions import Normal, Independent
 
-    from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ParticlePrior, tree_spans
+    from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, ParticlePrior, tree_spans
     from rbnet.gaussian import GaussianRBN
 
 
@@ -216,6 +216,10 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
                             help="keep decoder noise fixed at 0.1 for the first epochs")
         parser.add_argument("--k-warmup", type=int, nargs=2, default=(0, 0), metavar=("EPOCHS", "K"),
                             help="use K particles for the first EPOCHS epochs")
+        parser.add_argument("--encoder-components", type=int, default=1,
+                            help="mixture components of the encoders (>1: mixture density networks; use with "
+                                 "--encoder-objective sleep, as mixture samples are not reparameterised)")
+        parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
         parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both"])
         parser.add_argument("--decoder-init-std", type=float, default=None,
                             help="initial decoder noise (default: same as encoders, 0.5)")
@@ -259,8 +263,13 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
         short_data = [gt.sample(2, 4)[0] for _ in range(args.n_train)] if args.curriculum_epochs else None
         if args.model_seed is not None:
             torch.manual_seed(args.model_seed)
-        neural = ParticleRBN.neural(dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
+        neural = ParticleRBN.neural(dim=args.latent_dim, obs_dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
                                     n_particles=args.k_train)
+        if args.encoder_components > 1:
+            cell = neural._cells[0]
+            d = args.latent_dim
+            cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)
+            cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components)
         results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, 1e-3, args.k_train,
                                         name="neural RBN",
                                         checkpoint=None if args.out is None else args.out.replace(".json", ".ckpt"),

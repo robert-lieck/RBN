@@ -66,6 +66,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#proposals-must-be-able-to-represent-multi-modality-delayed-disambiguation">Proposals must be able to represent multi-modality (delayed disambiguation)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#training-encoders-sleep-phase-beats-iwae">Training encoders: sleep phase beats IWAE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#stuck-runs-on-the-toy-data-what-does-not-help">Stuck runs on the toy data: what does not help</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-stuck-solution-is-a-reflection-trap">The stuck solution is a reflection trap</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#next-steps">Next steps</a></li>
@@ -493,7 +494,7 @@ generative model. It converges about 10 times faster in wall-clock time and gets
 </tbody>
 </table>
 <ul class="simple">
-<li><p>Getting stuck is <strong>not a property of the seed</strong>: larger K “fixes” the two seeds that get stuck at baseline but
+<li><p>Getting stuck is <strong>not a property of the seed</strong> (see the next section for the explanation): larger K “fixes” the two seeds that get stuck at baseline but
 makes three others stuck. The rate is roughly 20 to 50 % for everything except the curriculum, which makes it
 worse (likely because on short sequences the structure explains little, so the high-noise solution is relatively
 more attractive).</p></li>
@@ -504,15 +505,60 @@ a train log-likelihood below -3.0, healthy ones above -2.6. Running 2 or 3 short
 cheap.</p></li>
 </ul>
 </section>
+<section id="the-stuck-solution-is-a-reflection-trap">
+<h3>The stuck solution is a reflection trap<a class="headerlink" href="#the-stuck-solution-is-a-reflection-trap" title="Link to this heading"></a></h3>
+<p>Fitting a linear map to the learned split decoders shows that stuck models use <em>reflections</em>: their left and right
+maps have negative determinant (about -0.6). All healthy models use <em>rotations</em>, like the true maps: determinants
+about +1. The latent space is only identified up to an invertible transformation, which preserves the sign of the
+determinant. In 2D, a reflection cannot be continuously deformed into a rotation without passing through a singular
+map, which is very costly. So the orientation picked in the first epochs is locked in, which explains why getting
+stuck is random and why K, warm-ups or curricula do not help. A reflection-based model reproduces the low-order
+statistics of the data (marginal std, lag-1 correlation) but not the true splits, and it compensates with noise.</p>
+<p><strong>Fix: one extra latent dimension.</strong> In 3D, the reflection of a 2D subspace can be rotated into its mirror image
+through the third dimension, so the trap disappears. Toy data, 10 epochs, latent dimension 3 (observations stay 2D):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>neural RBN variant</p></th>
+<th class="head"><p>stuck/runs</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>2D latent, IWAE (baseline)</p></td>
+<td><p>3 / 13</p></td>
+<td><p>-1.9 to -2.1 (ok)</p></td>
+<td><p>0.97 to 1.0 (ok)</p></td>
+</tr>
+<tr class="row-odd"><td><p>3D latent, IWAE</p></td>
+<td><p>0 / 9</p></td>
+<td><p>-2.17 to -2.36</p></td>
+<td><p>0.96 to 0.99</p></td>
+</tr>
+<tr class="row-even"><td><p>3D latent, IWAE, 30 epochs (seeds 2, 4)</p></td>
+<td><p>0 / 2</p></td>
+<td><p>-2.01, -2.06</p></td>
+<td><p>0.98, 0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>3D latent, 2-comp. mixture encoders, sleep loss</p></td>
+<td><p>0 / 4</p></td>
+<td><p>-1.99 to -2.09</p></td>
+<td><p>0.99 to 1.0</p></td>
+</tr>
+</tbody>
+</table>
+<p>The seeds that get stuck in 2D (2 and 9) are healthy in 3D. The last row combines the two findings: decoders are
+trained on the IWAE objective, and encoders are mixture density networks trained only on the sleep-phase loss
+(<code class="docutils literal notranslate"><span class="pre">--latent-dim</span> <span class="pre">3</span> <span class="pre">--encoder-components</span> <span class="pre">2</span> <span class="pre">--encoder-objective</span> <span class="pre">sleep</span></code>). After 10 epochs it matches the 30-epoch 3D
+IWAE runs and comes close to the 2D runs that did not get stuck. This is the recommended default configuration for
+now.</p>
+</section>
 </section>
 <section id="next-steps">
 <h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>Multi-modal encoders by default.</strong> Use mixture encoders trained with the sleep loss (the diagnostics show that
-proposal shape is what matters for coverage); then rerun the toy experiment with them.</p></li>
-<li><p><strong>Understand the stuck solution.</strong> Inspect what the high-noise optimum represents (e.g. a single latent that
-generates all observations as noise around one point), and try the local-pretraining variant from the notes and
-an explicit penalty or prior on the noise levels.</p></li>
+<li><p><strong>Confirm the default configuration</strong> (3D latent, mixture encoders trained on the sleep loss) on the harder
+datasets below, and with latent dimension = observation dimension + 1 in general.</p></li>
 <li><p><strong>Outside-informed second pass.</strong> Lower priority now, because resampling kept minority modes in the
 disambiguation test once proposals had the right shape. It becomes relevant when the context dependence is
 stronger than a 2-mode ambiguity.</p></li>

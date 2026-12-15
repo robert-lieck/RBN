@@ -232,7 +232,7 @@ K=128 throughout                                    1 / 2           5 (seed 2 no
 K=128 for the first 3 epochs                        3 / 6           1, 4, 5 (seeds 2 and 9 not stuck)
 ==================================================  ==============  ========================================
 
-- Getting stuck is **not a property of the seed**: larger K "fixes" the two seeds that get stuck at baseline but
+- Getting stuck is **not a property of the seed** (see the next section for the explanation): larger K "fixes" the two seeds that get stuck at baseline but
   makes three others stuck. The rate is roughly 20 to 50 % for everything except the curriculum, which makes it
   worse (likely because on short sequences the structure explains little, so the high-noise solution is relatively
   more attractive).
@@ -242,14 +242,40 @@ K=128 for the first 3 epochs                        3 / 6           1, 4, 5 (see
   a train log-likelihood below -3.0, healthy ones above -2.6. Running 2 or 3 short starts and continuing the best is
   cheap.
 
+The stuck solution is a reflection trap
+.......................................
+
+Fitting a linear map to the learned split decoders shows that stuck models use *reflections*: their left and right
+maps have negative determinant (about -0.6). All healthy models use *rotations*, like the true maps: determinants
+about +1. The latent space is only identified up to an invertible transformation, which preserves the sign of the
+determinant. In 2D, a reflection cannot be continuously deformed into a rotation without passing through a singular
+map, which is very costly. So the orientation picked in the first epochs is locked in, which explains why getting
+stuck is random and why K, warm-ups or curricula do not help. A reflection-based model reproduces the low-order
+statistics of the data (marginal std, lag-1 correlation) but not the true splits, and it compensates with noise.
+
+**Fix: one extra latent dimension.** In 3D, the reflection of a 2D subspace can be rotated into its mirror image
+through the third dimension, so the trap disappears. Toy data, 10 epochs, latent dimension 3 (observations stay 2D):
+
+=================================================  ===========  ==================  ==================
+neural RBN variant                                 stuck/runs   test LL / obs       tree F1
+=================================================  ===========  ==================  ==================
+2D latent, IWAE (baseline)                         3 / 13       -1.9 to -2.1 (ok)   0.97 to 1.0 (ok)
+3D latent, IWAE                                    0 / 9        -2.17 to -2.36      0.96 to 0.99
+3D latent, IWAE, 30 epochs (seeds 2, 4)            0 / 2        -2.01, -2.06        0.98, 0.97
+3D latent, 2-comp. mixture encoders, sleep loss    0 / 4        -1.99 to -2.09      0.99 to 1.0
+=================================================  ===========  ==================  ==================
+
+The seeds that get stuck in 2D (2 and 9) are healthy in 3D. The last row combines the two findings: decoders are
+trained on the IWAE objective, and encoders are mixture density networks trained only on the sleep-phase loss
+(``--latent-dim 3 --encoder-components 2 --encoder-objective sleep``). After 10 epochs it matches the 30-epoch 3D
+IWAE runs and comes close to the 2D runs that did not get stuck. This is the recommended default configuration for
+now.
+
 Next steps
 ----------
 
-- **Multi-modal encoders by default.** Use mixture encoders trained with the sleep loss (the diagnostics show that
-  proposal shape is what matters for coverage); then rerun the toy experiment with them.
-- **Understand the stuck solution.** Inspect what the high-noise optimum represents (e.g. a single latent that
-  generates all observations as noise around one point), and try the local-pretraining variant from the notes and
-  an explicit penalty or prior on the noise levels.
+- **Confirm the default configuration** (3D latent, mixture encoders trained on the sleep loss) on the harder
+  datasets below, and with latent dimension = observation dimension + 1 in general.
 - **Outside-informed second pass.** Lower priority now, because resampling kept minority modes in the
   disambiguation test once proposals had the right shape. It becomes relevant when the context dependence is
   stronger than a 2-mode ambiguity.
