@@ -282,6 +282,40 @@ class ConditionalDiagGaussian(torch.nn.Module):
         return Independent(Normal(mean, std), 1)
 
 
+class ConditionalMixtureDiagGaussian(torch.nn.Module):
+    r"""
+    A conditional mixture of ``n_components`` diagonal Gaussians (mixture density network) for multi-modal
+    proposals. Sampling is *not* reparameterised (component choice is discrete), so this is meant for encoders trained
+    with :meth:`ParticleRBN.sleep_loss` (only ``log_prob`` needs gradients).
+    """
+
+    def __init__(self, in_dim, out_dim, n_components=2, hidden=(64, 64), activation=torch.nn.Tanh, min_std=1e-3):
+        super().__init__()
+        self.in_dim, self.out_dim, self.n_components, self.min_std = in_dim, out_dim, n_components, min_std
+        layers, d = [], in_dim
+        for h in hidden:
+            layers += [torch.nn.Linear(d, h), activation()]
+            d = h
+        layers.append(torch.nn.Linear(d, n_components * (1 + 2 * out_dim)))
+        self.net = torch.nn.Sequential(*layers)
+
+    def forward(self, c):
+        out = self.net(c)
+        M, D = self.n_components, self.out_dim
+        logits = out[..., :M]
+        means = out[..., M:M + M * D].unflatten(-1, (M, D))
+        std = self.min_std + torch.nn.functional.softplus(out[..., M + M * D:].unflatten(-1, (M, D)))
+        return _MixtureWithSample(torch.distributions.Categorical(logits=logits), Independent(Normal(means, std), 1))
+
+
+class _MixtureWithSample(torch.distributions.MixtureSameFamily):
+    """Mixture whose ``rsample`` falls back to ``sample`` (no reparameterisation; for inference-only use)."""
+    has_rsample = True
+
+    def rsample(self, sample_shape=torch.Size()):
+        return self.sample(sample_shape)
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # RBN components
 # ----------------------------------------------------------------------------------------------------------------------
@@ -585,6 +619,35 @@ class ParticleRBN(SequentialRBN):
                 return torch.stack(leaves), tree, latents
         raise RuntimeError("could not sample sequence with requested length")
 
+    def sleep_loss(self, n_samples=16, min_len=1, max_len=None):
+        r"""
+        Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and
+        latent values from the generative model (decoders and prior) and return the average negative log-likelihood of
+        the true parents under the encoders, :math:`-\log q_T(x \mid y)` for terminal transitions and
+        :math:`-\log q_N(x \mid x_L, x_R)` for non-terminal transitions. Only encoder parameters receive gradients
+        (samples are drawn without gradients).
+        """
+        cell = self._cells[0]
+        term_in, term_out, bin_in, bin_out = [], [], [], []
+        for _ in range(n_samples):
+            y, tree, latents = self.sample(min_len=min_len, max_len=max_len)
+
+            def walk(node):
+                if isinstance(node[0], int):
+                    term_in.append(y[node[0]])
+                    term_out.append(latents[node])
+                    return node
+                left, right = walk(node[1]), walk(node[2])
+                bin_in.append(torch.cat([latents[left], latents[right]]))
+                bin_out.append(latents[node[0]])
+                return node[0]
+
+            walk(tree)
+        loss = -cell.terminal_transition.encoder(torch.stack(term_in)).log_prob(torch.stack(term_out)).sum()
+        if bin_in:
+            loss = loss - cell.binary_transition.encoder(torch.stack(bin_in)).log_prob(torch.stack(bin_out)).sum()
+        return loss / (len(term_in) + len(bin_in))
+
     @torch.no_grad()
     def sample_tree(self, generator=None):
         """
@@ -628,6 +691,30 @@ def tree_spans(tree):
     return {tree[0]} | tree_spans(tree[1]) | tree_spans(tree[2])
 
 
+class SignFlipGaussian(torch.nn.Module):
+    r"""
+    Observation model (or proposal) with a discrete ambiguity: with probability ``1 - flip_prob`` the output is
+    :math:`\mathcal{N}(c, \sigma^2)`, otherwise :math:`\mathcal{N}(F c, \sigma^2)` where :math:`F` flips the sign of
+    ``flip_dims``. As an observation model this makes the latent value behind an observation bimodal; which mode is
+    correct can only be decided from context (e.g. a sibling). Used to test whether particle inference keeps
+    locally unlikely modes alive. Sampling is not reparameterised.
+    """
+
+    def __init__(self, dim, std, flip_prob, flip_dims=(0,)):
+        super().__init__()
+        self.std, self.flip_prob = std, flip_prob
+        sign = torch.ones(dim)
+        sign[list(flip_dims)] = -1.
+        self.register_buffer("sign", sign)
+
+    def forward(self, c):
+        means = torch.stack([c, c * self.sign], dim=-2)  # (..., 2, D)
+        mix = torch.distributions.Categorical(
+            probs=torch.tensor([1 - self.flip_prob, self.flip_prob]).expand(*c.shape[:-1], 2))
+        comp = Independent(Normal(means, torch.full_like(means, self.std)), 1)
+        return _MixtureWithSample(mix, comp)
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # Exact reference for linear-Gaussian models (brute-force enumeration of trees)
 # ----------------------------------------------------------------------------------------------------------------------
@@ -643,12 +730,16 @@ def enumerate_trees(start, end):
 
 
 def exact_linear_gaussian_log_likelihood(y, term_std, left_std, right_std, prior_std=1., terminal_prob=0.5,
-                                         return_tree_log_probs=False):
+                                         return_tree_log_probs=False, flip_prob=0., flip_dims=(0,)):
     r"""
     Exact marginal log-likelihood of a linear-Gaussian RBN with identity maps (see
     :meth:`ParticleRBN.linear_gaussian`) by enumerating all trees. For a given tree, observations are jointly
     Gaussian with zero mean and covariance :math:`\sigma_P^2 + \sum_{e \in \mbox{shared path}} \sigma_e^2`
     (plus :math:`\sigma_T^2` on the diagonal), independently for each dimension.
+
+    With ``flip_prob > 0``, each observation is independently generated from :math:`F x` instead of :math:`x` with
+    probability ``flip_prob``, where :math:`F` flips the sign of ``flip_dims`` (see :class:`SignFlipGaussian`); the
+    likelihood then also sums over all :math:`2^n` flip patterns.
 
     :param y: observations of shape ``(n, D)``
     :return: log-likelihood (and optionally a dict mapping trees to their joint log-probability with ``y``)
@@ -680,7 +771,20 @@ def exact_linear_gaussian_log_likelihood(y, term_std, left_std, right_std, prior
                     cov[a, b] += l if e[1] == 'l' else r
             cov[a, a] += t
         cov = cov.permute(2, 0, 1)  # (D, n, n)
-        ll = torch.distributions.MultivariateNormal(torch.zeros(D, n), covariance_matrix=cov).log_prob(y.T).sum()
+        if flip_prob > 0:
+            flip = torch.zeros(D, dtype=torch.bool)
+            flip[list(flip_dims)] = True
+            ll = torch.distributions.MultivariateNormal(torch.zeros(n), covariance_matrix=cov[~flip]).log_prob(
+                y.T[~flip]).sum()
+            # all sign patterns: (2^n, n)
+            signs = 1 - 2 * ((torch.arange(2 ** n)[:, None] >> torch.arange(n)[None]) & 1).to(y.dtype)
+            n_flips = (signs < 0).sum(-1)
+            log_flip = n_flips * math.log(flip_prob) + (n - n_flips) * math.log(1 - flip_prob)
+            ll_f = torch.distributions.MultivariateNormal(torch.zeros(n), covariance_matrix=cov[flip][:, None]).log_prob(
+                y.T[flip][:, None, :] * signs[None]).sum(0)  # (2^n,)
+            ll = ll + torch.logsumexp(ll_f + log_flip, 0)
+        else:
+            ll = torch.distributions.MultivariateNormal(torch.zeros(D, n), covariance_matrix=cov).log_prob(y.T).sum()
         results[tree] = ll + log_struct
     total = torch.logsumexp(torch.stack(list(results.values())), 0)
     if return_tree_log_probs:

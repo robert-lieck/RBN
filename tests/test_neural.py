@@ -4,7 +4,7 @@ import math
 import torch
 
 from rbnet.neural import (ParticleSet, resample, ParticleRBN, exact_linear_gaussian_log_likelihood, enumerate_trees,
-                          tree_spans)
+                          tree_spans, SignFlipGaussian, ConditionalMixtureDiagGaussian)
 from rbnet.gaussian import GaussianRBN
 
 
@@ -80,3 +80,37 @@ class TestNeural(TestCase):
         self.assertEqual(tree[0], (0, 5))
         self.assertEqual(len(tree_spans(tree)), 4)  # binary tree over 5 leaves has 4 internal nodes
         self.assertAlmostEqual(model.split_posterior().sum().item(), 1., places=5)
+
+
+class TestSignFlipAndSleep(TestCase):
+
+    def test_flip_exact(self):
+        torch.manual_seed(0)
+        y = torch.randn(4, 2)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        self.assertAlmostEqual(exact_linear_gaussian_log_likelihood(y, **stds).item(),
+                               exact_linear_gaussian_log_likelihood(y, flip_prob=1e-12, **stds).item(), places=4)
+        # particle estimate with the exact local proposal matches the exact likelihood
+        model = ParticleRBN.linear_gaussian(2, n_particles=128, **stds)
+        term = model._cells[0].terminal_transition
+        term.decoder = SignFlipGaussian(2, 0.3, 0.3)
+        term.encoder = SignFlipGaussian(2, 0.3, 0.3)
+        y = model.sample(4, 4)[0]
+        exact = exact_linear_gaussian_log_likelihood(y, flip_prob=0.3, **stds)
+        with torch.no_grad():
+            est = torch.stack([model.inside(y) for _ in range(20)])
+        self.assertAlmostEqual((torch.logsumexp(est, 0) - math.log(20)).item(), exact.item(), delta=0.15)
+
+    def test_sleep_loss(self):
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=2, hidden=(16,), n_particles=8)
+        model._cells[0].terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, 2, 3, hidden=(16,))
+        loss = model.sleep_loss(n_samples=3, max_len=6)
+        loss.backward()
+        cell = model._cells[0]
+        for enc in (cell.terminal_transition.encoder, cell.binary_transition.encoder):
+            self.assertTrue(all(p.grad is not None for p in enc.parameters()))
+        for dec in (cell.terminal_transition.decoder, cell.binary_transition.decoder):
+            self.assertTrue(all(p.grad is None for p in dec.parameters()))
+        # mixture encoder works as a proposal
+        self.assertTrue(torch.isfinite(model.inside(torch.randn(4, 2))))
