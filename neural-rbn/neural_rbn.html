@@ -144,7 +144,9 @@ notes.</p></li>
 <p><img class="math" src="_images/math/1a301cff3b01b03256ae07c280c404abdd72c05d.svg" alt="\hat p(Y)"/> is an unbiased estimate of the marginal likelihood. So <img class="math" src="_images/math/b9852ab70c6b5fd90fa62dc0ad04664d01437c20.svg" alt="\mathbb{E}[\log \hat p(Y)] \le \log
 p(Y)"/> is an IWAE-style lower bound, and the model is trained end-to-end by maximising <img class="math" src="_images/math/87455b7a93e08a6231f47438b76194a6afe31647.svg" alt="\log\hat p(Y)"/>. Proposals
 are reparameterised. Resampling indices are treated as constants, but gradients still flow through the weights of the
-selected particles.</p>
+selected particles. Dropping the score-function terms of these discrete choices makes the gradient a <em>biased</em> estimate
+of the gradient of the bound (as usual for differentiable particle methods). Mixture encoders are not reparameterised,
+so they get no gradient from this objective and have to be trained with the sleep loss.</p>
 <p>Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
 root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
 (<a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sample_tree()</span></code></a>).</p>
@@ -155,7 +157,9 @@ good one. With sampling, two things could be lost:</p>
 <ul class="simple">
 <li><p><strong>Structure: never lost.</strong> Every span still gets its own cell with <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> particles, however small its inside
 probability is. The reduction step also stratifies over split points: each split point keeps at least
-<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> particles, and the remaining budget is shared in proportion to (tempered) mass.</p></li>
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> particles, and the remaining budget is shared in proportion to (tempered) mass. This needs
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> to be at least the number of split points (times <code class="docutils literal notranslate"><span class="pre">min_per_group</span></code>); for longer spans with small
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/>, stratification is weakened or switched off and split points can be lost.</p></li>
 <li><p><strong>Regions of the continuous space: can be lost.</strong> Within a split point, particles are selected with probability
 <img class="math" src="_images/math/0c57b13bf3d4aacda9526a6a14e32545d5e5d494.svg" alt="\pi_m \propto w_m^\alpha"/> and reweighted by <img class="math" src="_images/math/58e6246e3c3e0c0a70476cddb157fee2c8184b44.svg" alt="w_m/(K_g\pi_m)"/>. <img class="math" src="_images/math/46cd38352da007b0cec87eff4010bff9d2b34d84.svg" alt="\alpha=1"/> is standard
 importance resampling, <img class="math" src="_images/math/56287969ceb4c20803c10625b497c9183cff7992.svg" alt="\alpha&lt;1"/> keeps more low-weight particles alive, and <img class="math" src="_images/math/8448af3bc24e5f454f7dbebb98ee0af1af25e7f3.svg" alt="\alpha=0"/> is uniform
@@ -342,7 +346,9 @@ sign-flipped latent (first dimension negated) with probability <img class="math"
 mode being the <em>minority</em> mode for small <img class="math" src="_images/math/27dc86f9f1b1c3435b2403a869b5870c582facea.svg" alt="\rho"/>. Only the context (siblings, ancestors) can decide which mode
 is correct. The exact likelihood sums over trees and all <img class="math" src="_images/math/d76f16a00dc1dd4eb18ca913e933b14079c81f2b.svg" alt="2^n"/> flip patterns. The setup uses <img class="math" src="_images/math/163992afacedb7ed0f48342df47492cd1b3d57bf.svg" alt="n=6"/> and
 20 sequences per <img class="math" src="_images/math/27dc86f9f1b1c3435b2403a869b5870c582facea.svg" alt="\rho"/>, half of which contain flipped observations, with 10 repetitions each. The table shows
-the bias of <img class="math" src="_images/math/8f835ed7749ac771be36a5ac79156ca76405a6bb.svg" alt="\log\hat p"/> on sequences <em>with</em> flips (sequences without flips are fine in all settings).</p>
+the bias of <img class="math" src="_images/math/8f835ed7749ac771be36a5ac79156ca76405a6bb.svg" alt="\log\hat p"/> on sequences <em>with</em> flips (sequences without flips are fine in all settings).
+These numbers were produced before a fix to the script (training a learned proposal used to reset the global random
+seed mid-run); re-running it now gives different data and noise for later settings, so expect small differences.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>proposal</p></th>

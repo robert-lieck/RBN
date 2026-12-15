@@ -125,10 +125,10 @@ matching.</p>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(dim, *args, **kwargs)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="rbnet.gaussian.GaussianNonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(n, *args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="rbnet.gaussian.GaussianNonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(n, *args[, dtype, device])</p></td>
 <td><p>Chart for a sequence of length <code class="docutils literal notranslate"><span class="pre">n</span></code>, storing (log_coef, mean, cov) for each location.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="rbnet.gaussian.GaussianNonTermVar.empty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">empty</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="rbnet.gaussian.GaussianNonTermVar.empty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">empty</span></code></a>([like])</p></td>
 <td><p>A scaled Gaussian with zero weight (representing zero probability).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.mixture" title="rbnet.gaussian.GaussianNonTermVar.mixture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mixture</span></code></a>(components[, log_weights])</p></td>
@@ -177,14 +177,27 @@ matching.</p>
 <hr class="docutils" />
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.empty">
-<span class="sig-name descname"><span class="pre">empty</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.empty"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">empty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">like</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.empty"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="Link to this definition"></a></dt>
 <dd><p>A scaled Gaussian with zero weight (representing zero probability).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>like</strong> (<span class="sphinx_autodoc_typehints-type"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tensor</span></code></span>) – [optional] tensor whose dtype and device to use (default: those of the last <a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="rbnet.gaussian.GaussianNonTermVar.get_chart"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_chart()</span></code></a>)</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.get_chart">
-<span class="sig-name descname"><span class="pre">get_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.get_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">get_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.get_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.get_chart" title="Link to this definition"></a></dt>
 <dd><p>Chart for a sequence of length <code class="docutils literal notranslate"><span class="pre">n</span></code>, storing (log_coef, mean, cov) for each location.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>dtype</strong> – dtype of the chart (default: <code class="docutils literal notranslate"><span class="pre">torch.get_default_dtype()</span></code>)</p></li>
+<li><p><strong>device</strong> – device of the chart (default: CPU); <a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.empty" title="rbnet.gaussian.GaussianNonTermVar.empty"><code class="xref py py-meth docutils literal notranslate"><span class="pre">empty()</span></code></a> uses the same dtype and device afterwards</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">

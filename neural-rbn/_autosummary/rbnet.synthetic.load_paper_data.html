@@ -118,6 +118,11 @@
 <code class="docutils literal notranslate"><span class="pre">data_l50_n500_m5.pkl</span></code> is a list of 500 test sequences per noise level, each entry of the form
 <code class="docutils literal notranslate"><span class="pre">((observations,</span> <span class="pre">tree,</span> <span class="pre">values,</span> <span class="pre">change_points),</span> <span class="pre">data_kwargs)</span></code>; <code class="docutils literal notranslate"><span class="pre">RBN_scores_l50_n500_m5.pkl</span></code> and
 <code class="docutils literal notranslate"><span class="pre">CPD_scores_l50_n500_m5.pkl</span></code> contain the per-sequence results reported in the paper (as pandas data frames).</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The files are Python pickles, and unpickling runs arbitrary code. Only use this with the official repository
+URL in <code class="xref py py-data docutils literal notranslate"><span class="pre">PAPER_DATA_URL</span></code>.</p>
+</div>
 </dd></dl>
 
 </section>

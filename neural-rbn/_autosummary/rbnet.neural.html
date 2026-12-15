@@ -135,7 +135,9 @@ up as measures, which corresponds to stratified multiple importance sampling ove
 <p>The structure (tree) is still marginalised exactly via the CYK-style inside recursion; only the continuous variables
 are sampled. <img class="math" src="../_images/math/172081af3e28a7b62c94ef2b3d7a97d231cb24a5.svg" alt="\hat{p}(Y)"/> is an unbiased estimate of the marginal likelihood, so
 <img class="math" src="../_images/math/e159eeb7d5efd1c9107f6cd8d2ceacf97f451cdb.svg" alt="\mathbb{E}[\log\hat{p}(Y)] \le \log p(Y)"/> is an IWAE-style lower bound that can be maximised end-to-end
-(proposals are reparameterised; resampling indices are treated as constants).</p>
+(proposals are reparameterised; resampling indices are treated as constants, so the gradient is a <em>biased</em> estimate of
+the gradient of this bound, as usual for differentiable particle methods: the score-function terms of the discrete
+resampling and pairing choices are dropped).</p>
 </section>
 <section id="keeping-coverage-when-reducing-particles">
 <h2>Keeping coverage when reducing particles<a class="headerlink" href="#keeping-coverage-when-reducing-particles" title="Link to this heading"></a></h2>

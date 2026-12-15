@@ -131,6 +131,8 @@ from detached weights, so gradients flow through the weights of the selected par
 <dd class="field-odd"><p>reduced <a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a></p>
 </dd>
 </dl>
+<p>Stratification is only guaranteed if there are at most <code class="docutils literal notranslate"><span class="pre">n</span></code> groups (otherwise it is switched off) and
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> times the number of groups fits into <code class="docutils literal notranslate"><span class="pre">n</span></code> (otherwise each group gets at least one slot).</p>
 </dd></dl>
 
 </section>

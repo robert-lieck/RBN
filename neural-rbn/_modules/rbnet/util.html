@@ -259,7 +259,7 @@
 
 <div class="viewcode-block" id="Prob.enforce_constraints">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.Prob.html#rbnet.util.Prob.enforce_constraints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (interface; no sub-modules)</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Enforces positivity constraints (by clipping) and normalisation constraints.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
@@ -294,7 +294,7 @@
 
 <div class="viewcode-block" id="LogProb.remap">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.LogProb.html#rbnet.util.LogProb.remap">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">remap</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">param</span><span class="p">,</span> <span class="n">_top_level</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remap</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">param</span><span class="p">,</span> <span class="n">_top_level</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (interface)</span>
         <span class="k">if</span> <span class="n">param</span> <span class="ow">is</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_p</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span>
         <span class="k">else</span><span class="p">:</span>
@@ -303,7 +303,7 @@
 
 <div class="viewcode-block" id="LogProb.enforce_constraints">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.LogProb.html#rbnet.util.LogProb.enforce_constraints">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">enforce_constraints</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">recurse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (interface; no sub-modules)</span>
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
             <span class="n">s</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">log_p</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">raise_zero_norms</span> <span class="ow">and</span> <span class="n">torch</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">s</span><span class="p">)):</span>
@@ -339,7 +339,7 @@
 
 <div class="viewcode-block" id="SequenceDataModule.setup">
 <a class="viewcode-back" href="../../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule.setup">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">setup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>  <span class="c1"># noqa: ARG002 (LightningDataModule interface)</span>
         <span class="n">total_samples</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sequences</span><span class="p">)</span>
         <span class="n">val_size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">total_samples</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">val_split</span><span class="p">)</span>
         <span class="n">test_size</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">total_samples</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_split</span><span class="p">)</span>
@@ -392,7 +392,7 @@
         <span class="n">lib</span> <span class="o">=</span> <span class="s2">&quot;pytorch&quot;</span>
         <span class="nb">any</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">any</span>
         <span class="nb">all</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">all</span>
-        <span class="n">logical_not</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_not</span>
+        <span class="n">logical_not</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logical_not</span>  <span class="c1"># noqa: F841 (kept identical to pyulib, see tests/test_util.py)</span>
         <span class="n">ones_like</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones_like</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Not implemented for arrays of type </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
