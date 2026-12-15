@@ -170,3 +170,31 @@ class TestReviewFixes(TestCase):
             torch.set_default_dtype(old)
         self.assertEqual(ll.dtype, torch.float64)
         self.assertEqual(model.split_posterior().dtype, torch.float64)
+
+
+class TestAutoencoder(TestCase):
+
+    def test_autoencoder_special_case(self):
+        torch.manual_seed(0)
+        model = ParticleRBN.autoencoder(dim=2, hidden=(8,))
+        y = torch.randn(5, 2)
+        ll = model.inside(y)
+        self.assertTrue(torch.isfinite(ll))
+        # one particle per cell
+        chart = model.inside_chart[0]
+        for start in range(5):
+            for end in range(start + 1, 6):
+                self.assertEqual(chart[start, end].size, 1)
+        # terminal cells: deterministic encoding of the observation, weight = p(term) p(y | x)
+        cell = model._cells[0]
+        x = cell.terminal_transition.encoder(y[:1]).mean[0]
+        self.assertTrue(torch.allclose(chart[0, 1].x[0], x))
+        log_w = (cell.terminal_transition.decoder(x[None]).log_prob(y[:1])[0]
+                 + torch.nn.functional.logsigmoid(cell.terminal_logit))
+        self.assertAlmostEqual(chart[0, 1].log_w[0].item(), log_w.item(), places=5)
+        # end-to-end gradients for encoders and decoders
+        ll.backward()
+        for name, p in model.named_parameters():
+            if p.requires_grad:
+                self.assertIsNotNone(p.grad, name)
+        self.assertEqual(model.sample_tree()[0], (0, 5))
