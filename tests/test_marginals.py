@@ -142,6 +142,21 @@ class TestMarginals(TestCase):
                 for k in expected:
                     np.testing.assert_allclose(marginals[k], expected[k], rtol=1e-6)
 
+    def test_reuse_after_in_place_update(self):
+        """parameters changed in place after inside() (graph still alive): marginals use the current parameters"""
+        torch.manual_seed(0)
+        sequence = paper_observations(2)
+        model = GaussianRBN(dim=2, left_transpositions=[0, 1], right_transpositions=[0, 0],
+                            log_mixture_weights=[0., 0.], multi_terminal_lambda=1.)
+        model.inside(sequence)
+        with torch.no_grad():
+            for p in model.parameters():
+                p.add_(0.3 * torch.randn_like(p).clamp(-1, 1).abs())
+        _, marginals = model.marginals()
+        _, expected = model.marginals(sequence)
+        for k in expected:
+            np.testing.assert_allclose(marginals[k].detach(), expected[k].detach(), rtol=1e-5, atol=1e-6)
+
     def test_gaussian_exact_case(self):
         """
         Length 2 with a multi-terminal transition: the explicit marginals are exact here (see

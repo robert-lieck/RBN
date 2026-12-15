@@ -189,9 +189,12 @@ class RBN(ABC):
         else:
             try:
                 log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
-            except RuntimeError:
+            except RuntimeError as error:
                 # the graph of the preceding pass cannot be reused, because it was freed by a backward pass (without
-                # retain_graph) or tensors in it were modified in place: repeat the pass
+                # retain_graph) or tensors in it were modified in place: repeat the pass (other errors are raised)
+                if not any(msg in str(error) for msg in ("backward through the graph a second time",
+                                                         "modified by an inplace operation")):
+                    raise
                 args, kwargs = self._inside_args
                 with torch.enable_grad():
                     self.inside(*args, **kwargs)
