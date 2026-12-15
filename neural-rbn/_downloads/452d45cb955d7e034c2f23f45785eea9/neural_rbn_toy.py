@@ -230,6 +230,7 @@ def main():
                              "--encoder-objective sleep, as mixture samples are not reparameterised)")
     parser.add_argument("--batch-size", type=int, default=1,
                         help="> 1: batched inside pass on batches of equal-length sequences")
+    parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
     parser.add_argument("--lr", type=float, default=1e-3, help="learning rate of the neural RBN")
     parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
     parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both"])
@@ -252,9 +253,11 @@ def main():
     # ground truth: train encoders only (decoders are fixed functions)
     if not args.skip_ground_truth:
         print("== ground truth: amortised encoders ==", flush=True)
-        results["gt_train"] = train(gt, [y for y, _ in train_data], max(1, args.epochs // 3), 1e-3, args.k_train,
-                                    name="GT encoders")
-        results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval)
+        gt_epochs = args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3)
+        results["gt_train"] = train(gt, [y for y, _ in train_data], gt_epochs, 1e-3 if args.batch_size <= 1 else args.lr,
+                                    args.k_train, name="GT encoders", batch_size=args.batch_size,
+                                    checkpoint=None if args.out is None else args.out.replace(".json", "_gt.ckpt"))
+        results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval, batched=args.batch_size > 1)
         print("GT test LL/obs, tree F1:", results["gt_test"], flush=True)
 
     # Gaussian RBN baseline (paper model, moment matching), parameters learned
