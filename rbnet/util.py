@@ -206,7 +206,7 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
             if torch.any(zero):
                 raise RuntimeError("Some normalisation constants are zero")
 
-    def enforce_constraints(self, recurse=True):
+    def enforce_constraints(self, recurse=True):  # noqa: ARG002 (interface; no sub-modules)
         """
         Keep the parameter in a canonical range. This does not change the represented distribution, except for
         clipping negative weights to zero in linear space (``log_space=False``) after an optimisation step.
@@ -224,7 +224,7 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
                     raise RuntimeError("Some normalisation constants are zero")
                 self.weights.div_(s)
 
-    def remap(self, param, _top_level=True, prefix=None):
+    def remap(self, param, _top_level=True, prefix=None):  # noqa: ARG002 (interface)
         if param is self.parameter:
             return self.p
         else:
@@ -260,7 +260,7 @@ class SequenceDataModule(pl.LightningDataModule):
         self.val_split = val_split
         self.test_split = test_split
 
-    def setup(self, stage=None):
+    def setup(self, stage=None):  # noqa: ARG002 (LightningDataModule interface)
         total_samples = len(self.sequences)
         val_size = int(total_samples * self.val_split)
         test_size = int(total_samples * self.test_split)
@@ -294,13 +294,13 @@ def normalize_non_zero(a, axis=_no_value, make_zeros_uniform=False, skip_type_ch
         lib = "numpy"
         any = np.any
         all = np.all
-        logical_not = np.logical_not
+        logical_not = np.logical_not  # noqa: F841 (kept identical to pyulib, see tests/test_util.py)
         ones_like = np.ones_like
     elif isinstance(a, torch.Tensor):
         lib = "pytorch"
         any = torch.any
         all = torch.all
-        logical_not = torch.logical_not
+        logical_not = torch.logical_not  # noqa: F841 (kept identical to pyulib, see tests/test_util.py)
         ones_like = torch.ones_like
     else:
         raise TypeError(f"Not implemented for arrays of type {type(a)}")
