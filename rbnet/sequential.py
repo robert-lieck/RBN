@@ -55,6 +55,25 @@ class SequentialRBN(RBN, torch.nn.Module):
     def prior(self):
         return self._prior
 
+    def marginal_chart(self, marginals, var_idx=0):
+        """
+        Arrange marginals from :meth:`~rbnet.base.RBN.marginals` for one variable in a dense chart.
+
+        :param marginals: dict returned by :meth:`~rbnet.base.RBN.marginals`
+        :param var_idx: index of the variable
+        :return: tensor of shape ``(n + 1, n + 1, ...)`` with the marginal for span ``(start, end)`` at
+         ``[start, end]`` (zero elsewhere); trailing dimensions are those of the marginals (e.g. one per value for
+         discrete variables)
+        """
+        entries = {loc: m for (idx, loc), m in marginals.items() if idx == var_idx}
+        if not entries:
+            raise ValueError(f"No marginals for variable {var_idx}")
+        first = next(iter(entries.values()))
+        chart = torch.zeros((self.n + 1, self.n + 1) + tuple(first.shape), dtype=first.dtype, device=first.device)
+        for (start, end), m in entries.items():
+            chart[start, end] = m
+        return chart
+
 
 class SequentialBinaryTransition(Transition):
 

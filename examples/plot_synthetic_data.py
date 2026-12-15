@@ -56,7 +56,7 @@ for noise, (data, tree) in sequences.items():
     rbn = GaussianRBN(dim=3, **PRETRAINED_PARAMS[noise])
     with torch.no_grad():
         rbn.inside(torch.as_tensor(data, dtype=torch.get_default_dtype()))
-        node_probs = rbn.outside().exp().numpy()
+        node_probs = rbn.outside(method="explicit").exp().numpy()
     rbn_tree, _ = rbn.max_tree()
     hc_tree, change_points = cpd_hc_tree(data, noise)
     results[noise] = dict(rbn_tree=rbn_tree, node_probs=node_probs / node_probs.max(),

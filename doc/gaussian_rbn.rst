@@ -78,7 +78,9 @@ each part ended up.
        after the inside pass)
    * - Outside probabilities and marginal node probabilities
      - ``compute_outside(_grad)``, ``_outside_product``, ``_update_nodes`` (``node_log_coef``)
-     - :meth:`GaussianRBN.outside() <rbnet.gaussian.GaussianRBN.outside>` (``node_log_probs``, ``outside_chart``)
+     - :meth:`GaussianRBN.outside(method="explicit") <rbnet.gaussian.GaussianRBN.outside>` (``node_log_probs``,
+       ``outside_chart``); the default ``method="gradient"`` instead computes marginals as derivatives of the
+       approximate log-likelihood (:meth:`RBN.marginals() <rbnet.base.RBN.marginals>`)
 
 Two mixture approximations in the paper code are done in stages (first over transpositions, then over splits, then
 together with the multi-terminal component). Since moment matching of a mixture of moment-matched sub-mixtures gives

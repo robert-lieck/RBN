@@ -243,6 +243,13 @@ class DiscreteNonTermVar(NonTermVar):
             components = torch.as_tensor(weights) * components
         return components.sum(dim=dim)
 
+    def zero_log_scale(self, value):
+        """One scale per value, so that :meth:`~rbnet.base.RBN.marginals` returns marginals for each value."""
+        return torch.zeros_like(value)
+
+    def scale(self, value, log_scale):
+        return value * log_scale.exp()
+
 
 class DiscretePrior(Prior, ConstrainedModuleMixin):
 

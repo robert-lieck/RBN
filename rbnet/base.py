@@ -96,6 +96,12 @@ class RBN(ABC):
 
         :return: marginal likelihood
         """
+        # remember the inputs (so that :meth:`marginals` can repeat the pass if needed) and, if gradients are enabled,
+        # record the log-scales for computing marginals (see :meth:`marginals`); scaling by exp(0) leaves all values
+        # unchanged
+        self._inside_args = (args, kwargs)
+        self._marginal_log_scales = {} if torch.is_grad_enabled() else None
+        self._inside_param_versions = self._param_versions()
         # perform any initialisations
         self.init_inside(*args, **kwargs)
         # get the next batch of non-terminal locations (e.g. level in CYK)
@@ -112,6 +118,11 @@ class RBN(ABC):
                     )
                 # compute the mixture over inside marginals
                 inside_mixture = cell.inside_mixture(inside_marginals)
+                # scale by exp(s) with s=0 to later get marginals as d log Z / d s (see :meth:`marginals`)
+                if self._marginal_log_scales is not None:
+                    log_scale = cell.variable.zero_log_scale(inside_mixture).requires_grad_(True)
+                    self._marginal_log_scales[(non_term_idx, non_term_loc)] = log_scale
+                    inside_mixture = cell.variable.scale(inside_mixture, log_scale)
                 # update chart for variable(s)
                 self.update_inside_chart(var_idx=non_term_idx,
                                          locations=non_term_loc,
@@ -119,6 +130,95 @@ class RBN(ABC):
         # add the prior likelihood for the root location
         return self.prior.marginal_likelihood(root_location=self.root_location,
                                               inside_chart=self.inside_chart)
+
+    def log_likelihood(self):
+        """
+        The marginal log-likelihood of the data from the current inside chart (requires a preceding call to
+        :meth:`inside`); see :meth:`Prior.log_marginal_likelihood`.
+        """
+        return self.prior.log_marginal_likelihood(root_location=self.root_location, inside_chart=self.inside_chart)
+
+    def marginals(self, *args, create_graph=False, **kwargs):
+        r"""
+        Compute the posterior marginals of all non-terminal variables as gradients of the log partition function
+        (i.e. the marginal log-likelihood), following Eisner (2016) "Inside-Outside and Forward-Backward Algorithms Are
+        Just Backprop" and Rush (2020) "Torch-Struct". During the inside pass, the inside value
+        :math:`\beta(x_{i:k})` of each variable at each location is multiplied by :math:`\exp(s_{i:k})` with
+        :math:`s_{i:k}=0`. Since every derivation that uses the variable at that location contains the factor exactly
+        once, the derivative
+
+        .. math::
+            \frac{\partial \log p(Y)}{\partial s_{i:k}}
+            = \frac{1}{p(Y)} \int \alpha(x_{i:k}) \, \beta(x_{i:k}) \, dx_{i:k}
+
+        is the marginal probability that the variable exists at that location, without any explicit outside pass.
+        Variables can define the shape of :math:`s_{i:k}` (see :meth:`NonTermVar.zero_log_scale`), e.g. a discrete
+        variable uses one scale per value and thereby obtains the marginal probability of each value.
+
+        For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
+        of the *approximate* log-likelihood, which is generally not identical to the result of an approximate outside
+        pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in :math:`[0, 1]`; with
+        approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.
+
+        Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
+        if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
+        still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was
+        run without gradients (e.g. under ``torch.no_grad()``) or if its graph cannot be reused (it was freed by
+        ``backward()`` or parameters were changed in place, e.g. by an optimiser step); in the latter case, the
+        marginals are those of the current parameters. Called with arguments, a new inside pass is run on
+        these inputs.
+
+        :param args: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)
+        :param create_graph: keep the graph of the gradient computation (to differentiate the marginals)
+        :param kwargs: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)
+        :return: tuple ``(log_likelihood, marginals)`` where ``marginals`` is a dict mapping
+         ``(variable_index, location)`` to the marginal (a tensor with the shape returned by
+         :meth:`NonTermVar.zero_log_scale`)
+        """
+        if not args and not kwargs:
+            if getattr(self, "_inside_args", None) is None:
+                raise RuntimeError("No preceding inside pass: call 'inside' first or provide its arguments")
+            if self._marginal_log_scales is None or self._param_versions() != self._inside_param_versions:
+                # preceding pass was run without gradients or parameters were changed in place since (e.g. by an
+                # optimiser step): repeat it with the same inputs
+                args, kwargs = self._inside_args
+        if args or kwargs:
+            with torch.enable_grad():
+                self.inside(*args, **kwargs)
+            log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+        else:
+            try:
+                log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+            except RuntimeError as error:
+                # the graph of the preceding pass cannot be reused, because it was freed by a backward pass (without
+                # retain_graph) or tensors in it were modified in place: repeat the pass (other errors are raised)
+                if not any(msg in str(error) for msg in ("backward through the graph a second time",
+                                                         "modified by an inplace operation")):
+                    raise
+                args, kwargs = self._inside_args
+                with torch.enable_grad():
+                    self.inside(*args, **kwargs)
+                log_likelihood, grads, keys, scales = self._marginal_grads(create_graph=create_graph)
+        marginals = {k: torch.zeros_like(s) if g is None else g for k, s, g in zip(keys, scales, grads)}
+        if not create_graph:
+            log_likelihood = log_likelihood.detach()
+        return log_likelihood, marginals
+
+    def _param_versions(self):
+        """in-place modification counters of all parameters (to detect parameter updates after an inside pass)"""
+        if isinstance(self, torch.nn.Module):
+            return [p._version for p in self.parameters()]
+        return []
+
+    def _marginal_grads(self, create_graph):
+        """gradients of the log-likelihood w.r.t. the log-scales of the preceding inside pass"""
+        keys = list(self._marginal_log_scales.keys())
+        scales = [self._marginal_log_scales[k] for k in keys]
+        with torch.enable_grad():
+            log_likelihood = self.log_likelihood()
+            grads = torch.autograd.grad(log_likelihood, scales, allow_unused=True, retain_graph=True,
+                                        create_graph=create_graph)
+        return log_likelihood, grads, keys, scales
 
 
 class Transition(ABC, torch.nn.Module):
@@ -190,6 +290,14 @@ class Prior(ABC, torch.nn.Module):
         """
         raise NotImplementedError
 
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        """
+        The marginal *log*-likelihood. The default takes the log of :meth:`marginal_likelihood`; priors whose
+        :meth:`marginal_likelihood` already returns a log-likelihood (or something other than a probability) have to
+        override this method.
+        """
+        return torch.log(self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs))
+
 
 class NonTermVar(ABC):
     """
@@ -217,6 +325,27 @@ class NonTermVar(ABC):
         include iterables over the mixture components and possibly their weights.
         """
         raise NotImplementedError
+
+    def zero_log_scale(self, value):
+        r"""
+        Return a zero tensor :math:`s` for scaling an inside probability ``value`` of this variable by
+        :math:`\exp(s)` (see :meth:`scale` and :meth:`RBN.marginals`). The shape of :math:`s` determines the shape of
+        the marginals: a scalar gives the marginal probability that the variable exists at a location; for discrete
+        variables, one entry per value gives the marginal probabilities of the values. The default is a scalar with
+        the dtype and device of ``value`` (if ``value`` is a tensor; otherwise derived classes should override this
+        method to match the dtype and device of their inside values).
+        """
+        if isinstance(value, torch.Tensor):
+            return torch.zeros((), dtype=value.dtype, device=value.device)
+        return torch.zeros(())
+
+    def scale(self, value, log_scale):
+        r"""
+        Multiply the inside probability ``value`` of this variable by :math:`\exp(\mbox{log\_scale})` (see
+        :meth:`RBN.marginals`). Has to be implemented by derived classes to support computing marginals.
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not implement 'scale', which is required for computing "
+                                  f"marginals via gradients")
 
 
 class Cell(ABC, torch.nn.Module):
