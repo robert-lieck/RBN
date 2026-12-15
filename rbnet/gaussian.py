@@ -28,6 +28,7 @@ All quantities are kept in log-space. Consequently, :meth:`GaussianRBN.inside` r
 *log*-likelihood.
 """
 import math
+import numbers
 from typing import NamedTuple, Iterable, Union, Sequence
 
 import torch
@@ -94,7 +95,8 @@ def _as_maps(maps, dim, n_components=None):
         return torch.eye(dim).expand(n, dim, dim).clone()
     if not torch.is_tensor(maps):
         maps = list(maps)
-        if all(isinstance(m, int) for m in maps):
+        if all(isinstance(m, numbers.Integral) or (torch.is_tensor(m) and m.dim() == 0 and not m.is_floating_point())
+               for m in maps):
             return roll_matrices(dim, maps)
         maps = torch.as_tensor(maps, dtype=torch.get_default_dtype())
     if maps.dim() == 2:
@@ -119,21 +121,33 @@ class GaussianNonTermVar(NonTermVar):
     def __init__(self, dim, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.dim = dim
+        # dtype and device of the current chart (set by get_chart, used by empty)
+        self._factory_kwargs = {}
 
-    def get_chart(self, n, *args, **kwargs):
+    def get_chart(self, n, *args, dtype=None, device=None, **kwargs):
         """
         Chart for a sequence of length ``n``, storing (log_coef, mean, cov) for each location.
+
+        :param dtype: dtype of the chart (default: ``torch.get_default_dtype()``)
+        :param device: device of the chart (default: CPU); :meth:`empty` uses the same dtype and device afterwards
         """
+        self._factory_kwargs = dict(dtype=dtype, device=device)
         size = TupleTMap.size_from_n(n)
         return TupleTMap([
-            torch.full((size,), -math.inf),
-            torch.zeros((size, self.dim)),
-            torch.eye(self.dim).expand(size, self.dim, self.dim).clone(),
+            torch.full((size,), -math.inf, **self._factory_kwargs),
+            torch.zeros((size, self.dim), **self._factory_kwargs),
+            torch.eye(self.dim, **self._factory_kwargs).expand(size, self.dim, self.dim).clone(),
         ])
 
-    def empty(self):
-        """A scaled Gaussian with zero weight (representing zero probability)."""
-        return ScaledGaussian(torch.tensor(-math.inf), torch.zeros(self.dim), torch.eye(self.dim))
+    def empty(self, like: torch.Tensor = None):
+        """
+        A scaled Gaussian with zero weight (representing zero probability).
+
+        :param like: [optional] tensor whose dtype and device to use (default: those of the last :meth:`get_chart`)
+        """
+        kwargs = self._factory_kwargs if like is None else dict(dtype=like.dtype, device=like.device)
+        return ScaledGaussian(torch.tensor(-math.inf, **kwargs), torch.zeros(self.dim, **kwargs),
+                              torch.eye(self.dim, **kwargs))
 
     def mixture(self, components: Union[ScaledGaussian, Iterable[ScaledGaussian]], log_weights=None):
         """
@@ -154,7 +168,7 @@ class GaussianNonTermVar(NonTermVar):
         if log_weights is not None:
             log_coef = log_coef + log_weights
         if log_coef.numel() == 0 or torch.all(torch.isneginf(log_coef)):
-            return self.empty()
+            return self.empty(like=components.mean)
         approx = ApproximateMixture(means=components.mean, log_weights=log_coef, covariances=components.cov)
         return ScaledGaussian(approx.log_norm, approx.mean, approx.covariance)
 
@@ -234,7 +248,7 @@ class GaussianBinaryNonTerminalTransition(SequentialBinaryTransition, Constraine
         new_cov = inv_maps @ (cov + trans_cov)[None] @ inv_maps.transpose(-2, -1)
         return new_mean, new_cov
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         splits = list(self.iterate_inside_splits(location))
         if not splits:
             return None
@@ -290,7 +304,7 @@ class GaussianTerminalTransition(Transition):
             obs = obs[self.term_idx]
         return obs
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         start, end = location
         n = end - start
         if n > 1 and not self.multi_terminal:
@@ -298,8 +312,8 @@ class GaussianTerminalTransition(Transition):
         obs = [self._observation(terminal_chart, i) for i in range(start, end)]
         if any(o is None for o in obs):
             return None
-        obs = torch.stack([torch.as_tensor(o, dtype=torch.get_default_dtype()) for o in obs])  # (n, D)
         cov = self.cov()
+        obs = torch.stack([torch.as_tensor(o, dtype=cov.dtype, device=cov.device) for o in obs])  # (n, D)
         # product of n Gaussians with equal covariance:
         # prod_l N(y_l; x, S) = N(x; y_mean, S/n) * prod_l N(y_l; y_mean, S) / N(y_mean; y_mean, S/n)
         mean = obs.mean(dim=0)
@@ -307,7 +321,7 @@ class GaussianTerminalTransition(Transition):
                     - TorchMultivariateNormal(loc=mean, covariance_matrix=cov / n).log_prob(mean))
         if self.multi_terminal:
             log_coef = log_coef + Poisson(self.log_multi_terminal_lambda.exp()).log_prob(
-                torch.tensor(n - 1, dtype=torch.get_default_dtype()))
+                torch.tensor(n - 1, dtype=cov.dtype, device=cov.device))
         return ScaledGaussian(log_coef[None], mean[None], (cov / n)[None])
 
 
@@ -450,14 +464,24 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
                             transitions=[term_transition, non_term_transition])
         super().__init__(cells=[cell], prior=prior, *args, **kwargs)
         self.dim = dim
+        self.outside_chart = None
+        self.node_log_probs = None
 
     def init_inside(self, sequence):
-        sequence = torch.as_tensor(sequence, dtype=torch.get_default_dtype())
+        kwargs = self._factory_kwargs()
+        sequence = torch.as_tensor(sequence).to(**kwargs)
         if sequence.dim() == 1:
             sequence = sequence[:, None]
         if sequence.dim() != 2 or sequence.shape[1] != self.dim:
             raise ValueError(f"Expected sequence of shape (n, {self.dim}) but got {tuple(sequence.shape)}")
+        # results of outside() refer to the previous sequence
+        self.outside_chart = None
+        self.node_log_probs = None
         super().init_inside(sequence=sequence)
+
+    def _check_inside(self, method):
+        if self._inside_chart is None:
+            raise RuntimeError(f"{method}() requires a preceding call to inside()")
 
     # ------------------------------------------------------------------------------------------------------------------
     # Tree estimate, outside probabilities, and marginal node probabilities
@@ -484,6 +508,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
          its children (empty for nodes that generate the observations via the terminal transition) and
          ``label_dict`` maps non-terminal nodes to the index of the selected mixture component (e.g. transposition)
         """
+        self._check_inside("max_tree")
         node_dict = {}
         label_dict = {}
         stack = [self.root_location]
@@ -543,6 +568,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
             \mathcal{N}(\mu^{(\beta)}_{i:k}; \mu^{(\alpha)}_{i:k}, \Sigma^{(\beta)}_{i:k} + \Sigma^{(\alpha)}_{i:k})~.
 
         """
+        self._check_inside("outside")
         if method == "gradient":
             _, marginals = self.marginals()
             self.node_probs = self.marginal_chart(marginals)
@@ -560,9 +586,10 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         binary = [(log_w, t) for log_w, t in zip(log_ws, transitions)
                   if isinstance(t, GaussianBinaryNonTerminalTransition)]
         inside = self.inside_chart[0]
-        outside = variable.get_chart(n)
+        kwargs = self._factory_kwargs()
+        outside = variable.get_chart(n, **kwargs)
         prior_mean, prior_cov = self.prior.means[0].expand(self.dim), self.prior.covs[0]()
-        outside[0, n] = (torch.zeros(()), prior_mean, prior_cov)
+        outside[0, n] = (torch.zeros((), **kwargs), prior_mean, prior_cov)
         for span in range(n - 1, 0, -1):
             for start in range(n - span + 1):
                 end = start + span
@@ -590,7 +617,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         # marginal node probabilities
         log_likelihood = self.prior.marginal_likelihood(root_location=self.root_location,
                                                         inside_chart=self.inside_chart)
-        self.node_log_probs = torch.full((n + 1, n + 1), -math.inf)
+        self.node_log_probs = torch.full((n + 1, n + 1), -math.inf, **kwargs)
         for start in range(n):
             for end in range(start + 1, n + 1):
                 in_coef, in_mean, in_cov = inside[start, end]
