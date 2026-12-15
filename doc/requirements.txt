@@ -5,3 +5,5 @@ sphinx-autodoc-typehints
 autoclasstoc
 sphinx-gallery
 matplotlib
+ruptures
+pandas

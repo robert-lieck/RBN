@@ -1,0 +1,13 @@
+# Linting with ruff (run in CI: `ruff check .`)
+line-length = 120
+# same as python_requires in setup.py
+target-version = "py312"
+
+[lint]
+# E9: syntax errors, F: pyflakes (undefined names, unused imports/variables, ...), ARG: unused arguments
+# RUF100: flag noqa comments that suppress nothing
+select = ["E9", "F", "ARG", "RUF100"]
+
+[lint.flake8-unused-arguments]
+# *args/**kwargs are routinely passed through or accepted for interface compatibility
+ignore-variadic-names = true
