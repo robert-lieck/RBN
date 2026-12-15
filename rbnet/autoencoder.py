@@ -18,18 +18,21 @@ class AutoencoderNonTermVar(NonTermVar):
         self.dim = dim
         self.chart_type = chart_type
 
-    def get_chart(self, n, *args, **kwargs):
+    def get_chart(self, n, *args, dtype=None, device=None, **kwargs):  # noqa: ARG002 (interface)
         """
         Initialise a chart for sequence of length `n`.
         :param n: length of the sequence
+        :param dtype: dtype of the chart (default: ``torch.get_default_dtype()``)
+        :param device: device of the chart (default: CPU)
         :return: chart
         """
+        self._factory_kwargs = dict(dtype=dtype, device=device)
         if self.chart_type == "dict":
             return {}
         elif self.chart_type == "TMap":
             return TupleTMap([
-                torch.zeros((TupleTMap.size_from_n(n), self.dim)),  # the variable values
-                torch.zeros(TupleTMap.size_from_n(n))               # the inside probabilities
+                torch.zeros((TupleTMap.size_from_n(n), self.dim), **self._factory_kwargs),  # the variable values
+                torch.zeros(TupleTMap.size_from_n(n), **self._factory_kwargs)               # the inside probabilities
             ])
         else:
             raise ValueError(f"Unknown chart type '{self.chart_type}'")
@@ -48,7 +51,8 @@ class AutoencoderNonTermVar(NonTermVar):
         :return: distribution corresponding to the mixture
         """
         if len(components) == 0:
-            return torch.zeros(self.dim), torch.zeros(1)
+            kwargs = getattr(self, "_factory_kwargs", {})
+            return torch.zeros(self.dim, **kwargs), torch.zeros(1, **kwargs)
         mix_weights = torch.stack([c[1] for c in components])
         components = torch.stack([c[0] for c in components])
         if not isinstance(dim, tuple):

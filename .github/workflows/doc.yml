@@ -41,18 +41,48 @@ jobs:
           pip install -r doc/requirements.txt
           cd doc/
           make html
+          # run doctests before deploying, so broken examples are not published
+          make doctest
 
+      # Runs for different branches deploy to gh-pages concurrently (one concurrency group per branch), so a push can
+      # be rejected as non-fast-forward if another branch deployed in the meantime. Each deploy is therefore retried
+      # once (the action re-clones gh-pages, so the retry builds on the latest state).
       - name: Deploy doc (main)
+        id: deploy_main
         if: github.event_name != 'pull_request' && env.DEPLOY_ROOT == 'true'
+        continue-on-error: true
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./doc/_build/html
           # keep documentation of other branches (in sub-directories)
           keep_files: true
+      - name: Deploy doc (main, wait before retry)
+        if: steps.deploy_main.outcome == 'failure'
+        run: sleep $((RANDOM % 30 + 10))
+      - name: Deploy doc (main, retry)
+        if: steps.deploy_main.outcome == 'failure'
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./doc/_build/html
+          keep_files: true
 
       - name: Deploy doc (branch sub-directory)
+        id: deploy_branch
         if: github.event_name != 'pull_request' && env.DEPLOY_ROOT != 'true'
+        continue-on-error: true
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./doc/_build/html
+          destination_dir: ${{ github.ref_name }}
+          keep_files: false
+      - name: Deploy doc (branch sub-directory, wait before retry)
+        if: steps.deploy_branch.outcome == 'failure'
+        run: sleep $((RANDOM % 30 + 10))
+      - name: Deploy doc (branch sub-directory, retry deploy)
+        if: steps.deploy_branch.outcome == 'failure'
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -60,8 +90,7 @@ jobs:
           destination_dir: ${{ github.ref_name }}
           keep_files: false
 
-      - name: check doc
+      - name: check links
         run: |
           cd doc/
           make linkcheck
-          make doctest

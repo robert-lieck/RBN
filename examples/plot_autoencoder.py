@@ -15,10 +15,10 @@ from rbnet.autoencoder import AutoencoderCell, AutoencoderTransition, Autoencode
 
 cell = AutoencoderCell(
     transition=AutoencoderTransition(terminal_encoder=lambda x: x,
-                                     terminal_decoder=lambda z, x: torch.ones(1),
+                                     terminal_decoder=lambda _z, _x: torch.ones(1),
                                      # non_terminal_encoder=lambda x1, x2: (x1 + x2) / 2,
                                      non_terminal_encoder=lambda x1, x2: max(x1, x2),
-                                     non_terminal_decoder=lambda z, x1, x2: torch.ones(1)),
+                                     non_terminal_decoder=lambda _z, _x1, _x2: torch.ones(1)),
     variable=AutoencoderNonTermVar(dim=1)
 )
 rbn = SequentialRBN(cells=[cell], prior=AutoencoderPrior())

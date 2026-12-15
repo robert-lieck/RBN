@@ -15,10 +15,18 @@ class SequentialRBN(RBN, torch.nn.Module):
         self._inside_chart = None
         self._outside_chart = None
 
+    def _factory_kwargs(self):
+        """
+        dtype and device of the model's parameters, used for charts (empty if the model has no parameters, in which
+        case torch's defaults are used)
+        """
+        param = next(self.parameters(), None)
+        return {} if param is None else dict(dtype=param.dtype, device=param.device)
+
     def init_inside(self, sequence):
         self.n = len(sequence)
         self._terminal_chart = sequence
-        self._inside_chart = [c.variable.get_chart(self.n) for c in self._cells]
+        self._inside_chart = [c.variable.get_chart(self.n, **self._factory_kwargs()) for c in self._cells]
 
     def inside_schedule(self, *args, **kwargs):
         for span in range(1, self.n + 1):

@@ -2,7 +2,6 @@ from unittest import TestCase
 
 import numpy as np
 from numpy.testing import assert_array_equal
-from triangularmap import TMap
 
 from rbnet.util import normalize_non_zero as rbn_normalize_non_zero, TupleTMap
 from pyulib import normalize_non_zero as pyulib_normalize_non_zero

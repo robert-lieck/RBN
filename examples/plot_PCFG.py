@@ -101,9 +101,6 @@ print(pcfg.map_inside_chart(precision=2).pretty())
 # Training Parameters
 # -------------------
 # For a given dataset of sentences, we can train the model parameters
-import pytorch_lightning as pl
-import torch
-import numpy as np
 from rbnet.util import SequenceDataModule
 
 print(pcfg)
