@@ -1,0 +1,6 @@
+rbnet.synthetic.NOISE\_LEVELS
+=============================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autodata:: NOISE_LEVELS

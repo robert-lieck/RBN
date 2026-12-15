@@ -1,0 +1,11 @@
+rbnet.pcfg.AbstractedPCFG
+=========================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: AbstractedPCFG
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

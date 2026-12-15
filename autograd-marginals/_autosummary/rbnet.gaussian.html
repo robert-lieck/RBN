@@ -1,0 +1,205 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.gaussian &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.gaussian.roll_matrices" href="rbnet.gaussian.roll_matrices.html" />
+    <link rel="prev" title="rbnet.base.Transition" href="rbnet.base.Transition.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">rbnet.gaussian</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.roll_matrices.html">rbnet.gaussian.roll_matrices</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.Covariance.html">rbnet.gaussian.Covariance</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianBinaryNonTerminalTransition.html">rbnet.gaussian.GaussianBinaryNonTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianCell.html">rbnet.gaussian.GaussianCell</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianNonTermVar.html">rbnet.gaussian.GaussianNonTermVar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianPrior.html">rbnet.gaussian.GaussianPrior</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianRBN.html">rbnet.gaussian.GaussianRBN</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.GaussianTerminalTransition.html">rbnet.gaussian.GaussianTerminalTransition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html">rbnet.gaussian.ScaledGaussian</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+      <li class="breadcrumb-item active">rbnet.gaussian</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-rbnet.gaussian">
+<span id="rbnet-gaussian"></span><h1>rbnet.gaussian<a class="headerlink" href="#module-rbnet.gaussian" title="Link to this heading"></a></h1>
+<p>Implementation of the Gaussian RBN from <a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier (2021)</a> on top of the
+generic <a class="reference internal" href="rbnet.base.html#module-rbnet.base" title="rbnet.base"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.base</span></code></a> interface. All non-terminal variables are continuous and real-valued, all transitions are
+linear-Gaussian, and inside probabilities are represented as <em>scaled Gaussians</em></p>
+<div class="math">
+<p><img src="../_images/math/539165915c2aa42924ef5798814f621a6ebcd83b.svg" alt="\beta(x_{i:k}) \approx c_{i:k} \, \mathcal{N}(x_{i:k}; \mu_{i:k}, \Sigma_{i:k})~."/></p>
+</div><p>Because mixtures of Gaussians are not closed under the inside recursion, every mixture (over splitting points,
+mixture components of transitions, and different transitions of a cell) is approximated by a single Gaussian via
+moment matching (<a class="reference internal" href="rbnet.multivariate_normal.ApproximateMixture.html#rbnet.multivariate_normal.ApproximateMixture" title="rbnet.multivariate_normal.ApproximateMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">ApproximateMixture</span></code></a>). This is exactly the approximation used in
+the paper.</p>
+<p>The building blocks map onto the generic interface as follows (see <a class="reference internal" href="../gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a> for a detailed mapping to the
+original paper code):</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar" title="rbnet.gaussian.GaussianNonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianNonTermVar</span></code></a> (<a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar" title="rbnet.base.NonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">NonTermVar</span></code></a>): chart of scaled Gaussians, moment-matched mixtures</p></li>
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianBinaryNonTerminalTransition.html#rbnet.gaussian.GaussianBinaryNonTerminalTransition" title="rbnet.gaussian.GaussianBinaryNonTerminalTransition"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianBinaryNonTerminalTransition</span></code></a> (<a class="reference internal" href="rbnet.base.Transition.html#rbnet.base.Transition" title="rbnet.base.Transition"><code class="xref py py-class docutils literal notranslate"><span class="pre">Transition</span></code></a>): linear-Gaussian binary split
+(with mixture components, e.g. transpositions)</p></li>
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianTerminalTransition.html#rbnet.gaussian.GaussianTerminalTransition" title="rbnet.gaussian.GaussianTerminalTransition"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianTerminalTransition</span></code></a> (<a class="reference internal" href="rbnet.base.Transition.html#rbnet.base.Transition" title="rbnet.base.Transition"><code class="xref py py-class docutils literal notranslate"><span class="pre">Transition</span></code></a>): Gaussian observation model, optionally
+generating multiple terminals with a Poisson-distributed count</p></li>
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianCell</span></code></a> (<a class="reference internal" href="rbnet.base.Cell.html#rbnet.base.Cell" title="rbnet.base.Cell"><code class="xref py py-class docutils literal notranslate"><span class="pre">Cell</span></code></a>): static structural distribution over transitions</p></li>
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianPrior.html#rbnet.gaussian.GaussianPrior" title="rbnet.gaussian.GaussianPrior"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianPrior</span></code></a> (<a class="reference internal" href="rbnet.base.Prior.html#rbnet.base.Prior" title="rbnet.base.Prior"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prior</span></code></a>): Gaussian prior over the root variable</p></li>
+<li><p><a class="reference internal" href="rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> (<a class="reference internal" href="rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></a>): convenience class assembling all of the above with
+the same parameters as the paper code</p></li>
+</ul>
+<p>All quantities are kept in log-space. Consequently, <code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.inside()</span></code> returns the marginal
+<em>log</em>-likelihood.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.gaussian.roll_matrices.html#rbnet.gaussian.roll_matrices" title="rbnet.gaussian.roll_matrices"><code class="xref py py-obj docutils literal notranslate"><span class="pre">roll_matrices</span></code></a>(dim, shifts)</p></td>
+<td><p>Permutation matrices that cyclically shift a vector, as used for transpositions in the paper (e.g. for pitch-class distributions).</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.gaussian.Covariance.html#rbnet.gaussian.Covariance" title="rbnet.gaussian.Covariance"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Covariance</span></code></a>(dim[, sqrt_cov, reg])</p></td>
+<td><p>A learnable covariance matrix <img class="math" src="../_images/math/b6286af17da45d9648d91b080d75252165460fb1.svg" alt="\Sigma = S S^\top + \mbox{diag}(r)^2"/> parameterised via its square root <img class="math" src="../_images/math/b988975be41fd13b4d091c10202ba19374643586.svg" alt="S"/> (as in the paper code).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianBinaryNonTerminalTransition.html#rbnet.gaussian.GaussianBinaryNonTerminalTransition" title="rbnet.gaussian.GaussianBinaryNonTerminalTransition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianBinaryNonTerminalTransition</span></code></a>(dim, ...)</p></td>
+<td><p>A binary linear-Gaussian transition, which is a mixture over <img class="math" src="../_images/math/4abba779877abb276b98ccb2b4ba9bf2e41947ab.svg" alt="M"/> components</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianCell</span></code></a>(variable, weights, transitions)</p></td>
+<td><p>A cell for a <a class="reference internal" href="rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar" title="rbnet.gaussian.GaussianNonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianNonTermVar</span></code></a> with a static structural distribution (i.e. the probability of taking a transition does not depend on the variable's value).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar" title="rbnet.gaussian.GaussianNonTermVar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianNonTermVar</span></code></a>(dim, *args, **kwargs)</p></td>
+<td><p>A real-valued non-terminal variable of dimensionality <code class="docutils literal notranslate"><span class="pre">dim</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianPrior.html#rbnet.gaussian.GaussianPrior" title="rbnet.gaussian.GaussianPrior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianPrior</span></code></a>(means, covs[, weights, prob_rep])</p></td>
+<td><p>A Gaussian prior over the root variable(s).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a>(dim[, terminal_log_prob, ...])</p></td>
+<td><p>The Gaussian RBN from the paper: a single real-valued non-terminal variable with a Gaussian prior, a binary linear-Gaussian transition (optionally a mixture, e.g. over transpositions), and a Gaussian terminal transition (optionally generating multiple observations at once).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.gaussian.GaussianTerminalTransition.html#rbnet.gaussian.GaussianTerminalTransition" title="rbnet.gaussian.GaussianTerminalTransition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GaussianTerminalTransition</span></code></a>(cov[, ...])</p></td>
+<td><p>A Gaussian observation model <img class="math" src="../_images/math/08f8bb985c060a44e0d456ac9de1fc510ab90a98.svg" alt="p(y \mid x) = \mathcal{N}(y; x, \Sigma_T)"/>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a>(log_coef, mean, cov)</p></td>
+<td><p>A (batch of) scaled Gaussian(s) <img class="math" src="../_images/math/2143bae33673782473394c61d5a84013e0c21147.svg" alt="\exp(\mbox{log\_coef}) \, \mathcal{N}(x; \mbox{mean}, \mbox{cov})"/>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.base.Transition.html" class="btn btn-neutral float-left" title="rbnet.base.Transition" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.gaussian.roll_matrices.html" class="btn btn-neutral float-right" title="rbnet.gaussian.roll_matrices" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

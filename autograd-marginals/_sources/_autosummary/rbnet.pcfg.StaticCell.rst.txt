@@ -1,0 +1,11 @@
+rbnet.pcfg.StaticCell
+=====================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: StaticCell
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
