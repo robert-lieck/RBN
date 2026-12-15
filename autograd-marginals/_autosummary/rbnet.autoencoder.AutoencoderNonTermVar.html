@@ -126,7 +126,7 @@ can be thought of as Dirac deltas (the limit of infinitely narrow Gaussians), re
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(dim[, chart_type])</p></td>
 <td><p>A point-wise continuous non-terminal variable of dimensionality <code class="docutils literal notranslate"><span class="pre">dim</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.autoencoder.AutoencoderNonTermVar.get_chart" title="rbnet.autoencoder.AutoencoderNonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(n, *args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.autoencoder.AutoencoderNonTermVar.get_chart" title="rbnet.autoencoder.AutoencoderNonTermVar.get_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_chart</span></code></a>(n, *args[, dtype, device])</p></td>
 <td><p>Initialise a chart for sequence of length <cite>n</cite>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.autoencoder.AutoencoderNonTermVar.mixture" title="rbnet.autoencoder.AutoencoderNonTermVar.mixture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mixture</span></code></a>(components[, weights, dim])</p></td>
@@ -187,10 +187,14 @@ can be thought of as Dirac deltas (the limit of infinitely narrow Gaussians), re
 <hr class="docutils" />
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.autoencoder.AutoencoderNonTermVar.get_chart">
-<span class="sig-name descname"><span class="pre">get_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/autoencoder.html#AutoencoderNonTermVar.get_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.autoencoder.AutoencoderNonTermVar.get_chart" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">get_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/autoencoder.html#AutoencoderNonTermVar.get_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.autoencoder.AutoencoderNonTermVar.get_chart" title="Link to this definition"></a></dt>
 <dd><p>Initialise a chart for sequence of length <cite>n</cite>.
 :type n: 
 :param n: length of the sequence
+:type dtype: 
+:param dtype: dtype of the chart (default: <code class="docutils literal notranslate"><span class="pre">torch.get_default_dtype()</span></code>)
+:type device: 
+:param device: device of the chart (default: CPU)
 :return: chart</p>
 </dd></dl>
 

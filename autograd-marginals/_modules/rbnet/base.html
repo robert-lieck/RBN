@@ -198,6 +198,7 @@
         <span class="c1"># unchanged</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_inside_args</span> <span class="o">=</span> <span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">is_grad_enabled</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_inside_param_versions</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_param_versions</span><span class="p">()</span>
         <span class="c1"># perform any initialisations</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">init_inside</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="c1"># get the next batch of non-terminal locations (e.g. level in CYK)</span>
@@ -264,8 +265,10 @@
 
 <span class="sd">        Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated</span>
 <span class="sd">        if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can</span>
-<span class="sd">        still be backpropagated afterwards). If it was run without gradients (e.g. under ``torch.no_grad()``), it is</span>
-<span class="sd">        repeated once with gradients enabled and the same inputs. Called with arguments, a new inside pass is run on</span>
+<span class="sd">        still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was</span>
+<span class="sd">        run without gradients (e.g. under ``torch.no_grad()``) or if its graph cannot be reused (it was freed by</span>
+<span class="sd">        ``backward()`` or parameters were changed in place, e.g. by an optimiser step); in the latter case, the</span>
+<span class="sd">        marginals are those of the current parameters. Called with arguments, a new inside pass is run on</span>
 <span class="sd">        these inputs.</span>
 
 <span class="sd">        :param args: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)</span>
@@ -278,23 +281,48 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">args</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">kwargs</span><span class="p">:</span>
             <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_inside_args&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;No preceding inside pass: call &#39;inside&#39; first or provide its arguments&quot;</span><span class="p">)</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="c1"># preceding pass was run without gradients: repeat it with the same inputs</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_param_versions</span><span class="p">()</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inside_param_versions</span><span class="p">:</span>
+                <span class="c1"># preceding pass was run without gradients or parameters were changed in place since (e.g. by an</span>
+                <span class="c1"># optimiser step): repeat it with the same inputs</span>
                 <span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inside_args</span>
         <span class="k">if</span> <span class="n">args</span> <span class="ow">or</span> <span class="n">kwargs</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">inside</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+            <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">grads</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">scales</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_grads</span><span class="p">(</span><span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">grads</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">scales</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_grads</span><span class="p">(</span><span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">RuntimeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="c1"># the graph of the preceding pass cannot be reused, because it was freed by a backward pass (without</span>
+                <span class="c1"># retain_graph) or tensors in it were modified in place: repeat the pass (other errors are raised)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">msg</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span> <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;backward through the graph a second time&quot;</span><span class="p">,</span>
+                                                         <span class="s2">&quot;modified by an inplace operation&quot;</span><span class="p">)):</span>
+                    <span class="k">raise</span>
+                <span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inside_args</span>
+                <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">inside</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+                <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">grads</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">scales</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_grads</span><span class="p">(</span><span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
+        <span class="n">marginals</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">if</span> <span class="n">g</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">g</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">grads</span><span class="p">)}</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">create_graph</span><span class="p">:</span>
+            <span class="n">log_likelihood</span> <span class="o">=</span> <span class="n">log_likelihood</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">marginals</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_param_versions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;in-place modification counters of all parameters (to detect parameter updates after an inside pass)&quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">_version</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">parameters</span><span class="p">()]</span>
+        <span class="k">return</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_marginal_grads</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">create_graph</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;gradients of the log-likelihood w.r.t. the log-scales of the preceding inside pass&quot;&quot;&quot;</span>
         <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
         <span class="n">scales</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
             <span class="n">log_likelihood</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_likelihood</span><span class="p">()</span>
             <span class="n">grads</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">autograd</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="n">log_likelihood</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">allow_unused</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">retain_graph</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
                                         <span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
-        <span class="n">marginals</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">if</span> <span class="n">g</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">g</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">grads</span><span class="p">)}</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">create_graph</span><span class="p">:</span>
-            <span class="n">log_likelihood</span> <span class="o">=</span> <span class="n">log_likelihood</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">marginals</span></div>
-</div>
+        <span class="k">return</span> <span class="n">log_likelihood</span><span class="p">,</span> <span class="n">grads</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">scales</span></div>
 
 
 

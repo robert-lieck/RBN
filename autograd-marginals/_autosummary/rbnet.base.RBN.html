@@ -178,6 +178,19 @@
 </tbody>
 </table>
 </details></div>
+<div class="autoclasstoc docutils container">
+<p class="rubric">Private Methods:</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_param_versions</span></code>()</p></td>
+<td><p>in-place modification counters of all parameters (to detect parameter updates after an inside pass)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_marginal_grads</span></code>(create_graph)</p></td>
+<td><p>gradients of the log-likelihood w.r.t.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <hr class="docutils" />
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.base.RBN.cells">
@@ -256,8 +269,10 @@ pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals l
 approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.</p>
 <p>Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
 if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
-still be backpropagated afterwards). If it was run without gradients (e.g. under <code class="docutils literal notranslate"><span class="pre">torch.no_grad()</span></code>), it is
-repeated once with gradients enabled and the same inputs. Called with arguments, a new inside pass is run on
+still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was
+run without gradients (e.g. under <code class="docutils literal notranslate"><span class="pre">torch.no_grad()</span></code>) or if its graph cannot be reused (it was freed by
+<code class="docutils literal notranslate"><span class="pre">backward()</span></code> or parameters were changed in place, e.g. by an optimiser step); in the latter case, the
+marginals are those of the current parameters. Called with arguments, a new inside pass is run on
 these inputs.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>

@@ -497,15 +497,35 @@ and non-terminal transitions (see <a class="reference internal" href="rbnet.gaus
 <p class="rubric">Private Methods:</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_log_mode</span></code>(log_coef, cov)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_check_inside</span></code>(method)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_log_mode</span></code>(log_coef, cov)</p></td>
 <td><p>Log-value of a scaled Gaussian at its mode: <img class="math" src="../_images/math/1a4f0013c1162d0d45446bf8917d4d14d9c79b57.svg" alt="\log c - \frac{1}{2}\log|2\pi\Sigma|"/>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_outside_components</span></code>(parents, siblings, ...)</p></td>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_outside_components</span></code>(parents, siblings, ...)</p></td>
 <td><p>Outside components for a variable from all its possible parents (and corresponding siblings) with mixture components (e.g. transpositions) of the transition; returns a <a class="reference internal" href="rbnet.gaussian.ScaledGaussian.html#rbnet.gaussian.ScaledGaussian" title="rbnet.gaussian.ScaledGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ScaledGaussian</span></code></a> with shape (M * J, ...).</p></td>
 </tr>
 </tbody>
 </table>
-<details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
+<details><summary>Inherited from <a class="reference internal" href="rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_factory_kwargs</span></code>()</p></td>
+<td><p>dtype and device of the model's parameters, used for charts (empty if the model has no parameters, in which case torch's defaults are used)</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN" title="rbnet.base.RBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBN</span></code></a></summary><table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_param_versions</span></code>()</p></td>
+<td><p>in-place modification counters of all parameters (to detect parameter updates after an inside pass)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_marginal_grads</span></code>(create_graph)</p></td>
+<td><p>gradients of the log-likelihood w.r.t.</p></td>
+</tr>
+</tbody>
+</table>
+</details><details><summary>Inherited from <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></summary><table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">_apply</span></code>(fn[, recurse])</p></td>
 <td><p></p></td>
