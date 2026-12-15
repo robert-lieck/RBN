@@ -262,6 +262,13 @@
         <span class="k">return</span> <span class="n">ScaledGaussian</span><span class="p">(</span><span class="n">approx</span><span class="o">.</span><span class="n">log_norm</span><span class="p">,</span> <span class="n">approx</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="n">approx</span><span class="o">.</span><span class="n">covariance</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="GaussianNonTermVar.zero_log_scale">
+<a class="viewcode-back" href="../../_autosummary/rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar.zero_log_scale">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">zero_log_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;A scalar (node-existence marginal) matching the dtype and device of the inside coefficient.&quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">value</span><span class="o">.</span><span class="n">log_coef</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">value</span><span class="o">.</span><span class="n">log_coef</span><span class="o">.</span><span class="n">device</span><span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="GaussianNonTermVar.scale">
 <a class="viewcode-back" href="../../_autosummary/rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar.scale">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">log_scale</span><span class="p">):</span>
@@ -688,7 +695,7 @@
 
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">&quot;gradient&quot;</span><span class="p">:</span>
-            <span class="n">_</span><span class="p">,</span> <span class="n">marginals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">marginals</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">terminal_chart</span><span class="p">)</span>
+            <span class="n">_</span><span class="p">,</span> <span class="n">marginals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">marginals</span><span class="p">()</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">node_probs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">marginal_chart</span><span class="p">(</span><span class="n">marginals</span><span class="p">)</span>
             <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">node_log_probs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>

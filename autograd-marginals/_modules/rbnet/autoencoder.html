@@ -146,6 +146,14 @@
         <span class="k">return</span> <span class="p">(</span><span class="n">mix_weights</span> <span class="o">*</span> <span class="n">components</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="n">dim</span><span class="p">),</span> <span class="n">mix_weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="n">dim</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="AutoencoderNonTermVar.zero_log_scale">
+<a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.zero_log_scale">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">zero_log_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;A scalar (node-existence marginal) matching the dtype and device of the inside weight.&quot;&quot;&quot;</span>
+        <span class="n">weight</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">weight</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">weight</span><span class="o">.</span><span class="n">device</span><span class="p">)</span></div>
+
+
 <div class="viewcode-block" id="AutoencoderNonTermVar.scale">
 <a class="viewcode-back" href="../../_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html#rbnet.autoencoder.AutoencoderNonTermVar.scale">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">log_scale</span><span class="p">):</span>

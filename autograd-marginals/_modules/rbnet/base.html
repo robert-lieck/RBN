@@ -193,6 +193,11 @@
 
 <span class="sd">        :return: marginal likelihood</span>
 <span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c1"># remember the inputs (so that :meth:`marginals` can repeat the pass if needed) and, if gradients are enabled,</span>
+        <span class="c1"># record the log-scales for computing marginals (see :meth:`marginals`); scaling by exp(0) leaves all values</span>
+        <span class="c1"># unchanged</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_inside_args</span> <span class="o">=</span> <span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="o">=</span> <span class="p">{}</span> <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">is_grad_enabled</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="c1"># perform any initialisations</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">init_inside</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="c1"># get the next batch of non-terminal locations (e.g. level in CYK)</span>
@@ -209,8 +214,8 @@
                     <span class="p">)</span>
                 <span class="c1"># compute the mixture over inside marginals</span>
                 <span class="n">inside_mixture</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">inside_mixture</span><span class="p">(</span><span class="n">inside_marginals</span><span class="p">)</span>
-                <span class="c1"># if marginals are requested (see :meth:`marginals`), scale by exp(s) with s=0 to get d log Z / d s</span>
-                <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_marginal_log_scales&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># scale by exp(s) with s=0 to later get marginals as d log Z / d s (see :meth:`marginals`)</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">log_scale</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">variable</span><span class="o">.</span><span class="n">zero_log_scale</span><span class="p">(</span><span class="n">inside_mixture</span><span class="p">)</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="p">[(</span><span class="n">non_term_idx</span><span class="p">,</span> <span class="n">non_term_loc</span><span class="p">)]</span> <span class="o">=</span> <span class="n">log_scale</span>
                     <span class="n">inside_mixture</span> <span class="o">=</span> <span class="n">cell</span><span class="o">.</span><span class="n">variable</span><span class="o">.</span><span class="n">scale</span><span class="p">(</span><span class="n">inside_mixture</span><span class="p">,</span> <span class="n">log_scale</span><span class="p">)</span>
@@ -257,23 +262,34 @@
 <span class="sd">        pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in :math:`[0, 1]`; with</span>
 <span class="sd">        approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.</span>
 
-<span class="sd">        :param args: passed on to :meth:`inside`</span>
+<span class="sd">        Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated</span>
+<span class="sd">        if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can</span>
+<span class="sd">        still be backpropagated afterwards). If it was run without gradients (e.g. under ``torch.no_grad()``), it is</span>
+<span class="sd">        repeated once with gradients enabled and the same inputs. Called with arguments, a new inside pass is run on</span>
+<span class="sd">        these inputs.</span>
+
+<span class="sd">        :param args: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)</span>
 <span class="sd">        :param create_graph: keep the graph of the gradient computation (to differentiate the marginals)</span>
-<span class="sd">        :param kwargs: passed on to :meth:`inside`</span>
+<span class="sd">        :param kwargs: passed on to :meth:`inside` (if not provided, the preceding inside pass is used)</span>
 <span class="sd">        :return: tuple ``(log_likelihood, marginals)`` where ``marginals`` is a dict mapping</span>
 <span class="sd">         ``(variable_index, location)`` to the marginal (a tensor with the shape returned by</span>
 <span class="sd">         :meth:`NonTermVar.zero_log_scale`)</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">args</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">kwargs</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;_inside_args&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;No preceding inside pass: call &#39;inside&#39; first or provide its arguments&quot;</span><span class="p">)</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># preceding pass was run without gradients: repeat it with the same inputs</span>
+                <span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_inside_args</span>
+        <span class="k">if</span> <span class="n">args</span> <span class="ow">or</span> <span class="n">kwargs</span><span class="p">:</span>
             <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">inside</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-                <span class="n">log_likelihood</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_likelihood</span><span class="p">()</span>
-                <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-                <span class="n">scales</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
-                <span class="n">grads</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">autograd</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="n">log_likelihood</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">allow_unused</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
-        <span class="k">finally</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="n">scales</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_marginal_log_scales</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
+            <span class="n">log_likelihood</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_likelihood</span><span class="p">()</span>
+            <span class="n">grads</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">autograd</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="n">log_likelihood</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">allow_unused</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">retain_graph</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                                        <span class="n">create_graph</span><span class="o">=</span><span class="n">create_graph</span><span class="p">)</span>
         <span class="n">marginals</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">if</span> <span class="n">g</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">g</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">scales</span><span class="p">,</span> <span class="n">grads</span><span class="p">)}</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">create_graph</span><span class="p">:</span>
             <span class="n">log_likelihood</span> <span class="o">=</span> <span class="n">log_likelihood</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
@@ -417,8 +433,12 @@
 <span class="sd">        Return a zero tensor :math:`s` for scaling an inside probability ``value`` of this variable by</span>
 <span class="sd">        :math:`\exp(s)` (see :meth:`scale` and :meth:`RBN.marginals`). The shape of :math:`s` determines the shape of</span>
 <span class="sd">        the marginals: a scalar gives the marginal probability that the variable exists at a location; for discrete</span>
-<span class="sd">        variables, one entry per value gives the marginal probabilities of the values. The default is a scalar.</span>
+<span class="sd">        variables, one entry per value gives the marginal probabilities of the values. The default is a scalar with</span>
+<span class="sd">        the dtype and device of ``value`` (if ``value`` is a tensor; otherwise derived classes should override this</span>
+<span class="sd">        method to match the dtype and device of their inside values).</span>
 <span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">value</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">value</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(())</span></div>
 
 

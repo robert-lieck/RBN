@@ -132,7 +132,10 @@ matching.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.mixture" title="rbnet.gaussian.GaussianNonTermVar.mixture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mixture</span></code></a>(components[, log_weights])</p></td>
 <td><p>Approximate a mixture of scaled Gaussians by a single scaled Gaussian (moment matching).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.scale" title="rbnet.gaussian.GaussianNonTermVar.scale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scale</span></code></a>(value, log_scale)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.zero_log_scale" title="rbnet.gaussian.GaussianNonTermVar.zero_log_scale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">zero_log_scale</span></code></a>(value)</p></td>
+<td><p>A scalar (node-existence marginal) matching the dtype and device of the inside coefficient.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.gaussian.GaussianNonTermVar.scale" title="rbnet.gaussian.GaussianNonTermVar.scale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scale</span></code></a>(value, log_scale)</p></td>
 <td><p>Multiply the inside probability <code class="docutils literal notranslate"><span class="pre">value</span></code> of this variable by <img class="math" src="../_images/math/b4d4da1e3705351a30d032e814c7f198d051c737.svg" alt="\exp(\mbox{log\_scale})"/> (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">RBN.marginals()</span></code>).</p></td>
 </tr>
 </tbody>
@@ -218,6 +221,12 @@ such objects (which are concatenated)</p></li>
 <span class="sig-name descname"><span class="pre">scale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_scale</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.scale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.scale" title="Link to this definition"></a></dt>
 <dd><p>Multiply the inside probability <code class="docutils literal notranslate"><span class="pre">value</span></code> of this variable by <img class="math" src="../_images/math/b4d4da1e3705351a30d032e814c7f198d051c737.svg" alt="\exp(\mbox{log\_scale})"/> (see
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">RBN.marginals()</span></code>). Has to be implemented by derived classes to support computing marginals.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.gaussian.GaussianNonTermVar.zero_log_scale">
+<span class="sig-name descname"><span class="pre">zero_log_scale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#GaussianNonTermVar.zero_log_scale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.GaussianNonTermVar.zero_log_scale" title="Link to this definition"></a></dt>
+<dd><p>A scalar (node-existence marginal) matching the dtype and device of the inside coefficient.</p>
 </dd></dl>
 
 </dd></dl>

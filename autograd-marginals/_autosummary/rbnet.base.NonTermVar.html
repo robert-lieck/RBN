@@ -181,7 +181,9 @@ include iterables over the mixture components and possibly their weights.</p>
 <dd><p>Return a zero tensor <img class="math" src="../_images/math/106b04b320e75010b1d8029e59244f234f75e6f9.svg" alt="s"/> for scaling an inside probability <code class="docutils literal notranslate"><span class="pre">value</span></code> of this variable by
 <img class="math" src="../_images/math/a0b787e7b8b44a6f8ad29c608d353cae39e4a81a.svg" alt="\exp(s)"/> (see <a class="reference internal" href="#rbnet.base.NonTermVar.scale" title="rbnet.base.NonTermVar.scale"><code class="xref py py-meth docutils literal notranslate"><span class="pre">scale()</span></code></a> and <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RBN.marginals()</span></code></a>). The shape of <img class="math" src="../_images/math/106b04b320e75010b1d8029e59244f234f75e6f9.svg" alt="s"/> determines the shape of
 the marginals: a scalar gives the marginal probability that the variable exists at a location; for discrete
-variables, one entry per value gives the marginal probabilities of the values. The default is a scalar.</p>
+variables, one entry per value gives the marginal probabilities of the values. The default is a scalar with
+the dtype and device of <code class="docutils literal notranslate"><span class="pre">value</span></code> (if <code class="docutils literal notranslate"><span class="pre">value</span></code> is a tensor; otherwise derived classes should override this
+method to match the dtype and device of their inside values).</p>
 </dd></dl>
 
 </dd></dl>

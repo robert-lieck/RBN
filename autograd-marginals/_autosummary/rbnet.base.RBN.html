@@ -254,12 +254,17 @@ variable uses one scale per value and thereby obtains the marginal probability o
 of the <em>approximate</em> log-likelihood, which is generally not identical to the result of an approximate outside
 pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>; with
 approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.</p>
+<p>Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
+if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
+still be backpropagated afterwards). If it was run without gradients (e.g. under <code class="docutils literal notranslate"><span class="pre">torch.no_grad()</span></code>), it is
+repeated once with gradients enabled and the same inputs. Called with arguments, a new inside pass is run on
+these inputs.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>args</strong> – passed on to <a class="reference internal" href="#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a></p></li>
+<li><p><strong>args</strong> – passed on to <a class="reference internal" href="#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> (if not provided, the preceding inside pass is used)</p></li>
 <li><p><strong>create_graph</strong> – keep the graph of the gradient computation (to differentiate the marginals)</p></li>
-<li><p><strong>kwargs</strong> – passed on to <a class="reference internal" href="#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a></p></li>
+<li><p><strong>kwargs</strong> – passed on to <a class="reference internal" href="#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> (if not provided, the preceding inside pass is used)</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
