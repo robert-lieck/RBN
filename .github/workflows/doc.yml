@@ -15,9 +15,10 @@ on:
 permissions:
   contents: write
 
-# avoid concurrent deployments to gh-pages
+# one run per branch at a time (a newer push supersedes a waiting one); a single shared group would cancel
+# the waiting runs of other branches, because GitHub keeps only one pending run per concurrency group
 concurrency:
-  group: gh-pages-deploy
+  group: doc-${{ github.ref }}
   cancel-in-progress: false
 
 env:
