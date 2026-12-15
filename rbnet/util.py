@@ -191,10 +191,12 @@ class Probability(torch.nn.Module, ConstrainedModuleMixin):
     def log_p(self):
         """Normalised log-probabilities (differentiable; zero probabilities give -inf with zero gradient)."""
         if self.log_space:
-            log_norm = torch.logsumexp(self.logits, dim=self.dim, keepdim=True)
-            # all-zero distributions (only possible with raise_zero_norms=False) stay -inf instead of becoming NaN
-            log_norm = torch.where(torch.isneginf(log_norm), torch.zeros_like(log_norm), log_norm)
-            return self.logits - log_norm
+            # all-zero distributions (only possible with raise_zero_norms=False) stay -inf instead of becoming NaN;
+            # their logits are replaced by zeros *before* logsumexp, whose gradient would otherwise be NaN
+            all_zero = torch.isneginf(self.logits).all(dim=self.dim, keepdim=True)
+            safe_logits = torch.where(all_zero, torch.zeros_like(self.logits), self.logits)
+            log_norm = torch.logsumexp(safe_logits, dim=self.dim, keepdim=True)
+            return self.logits - torch.where(all_zero, torch.zeros_like(log_norm), log_norm)
         else:
             p = self.p
             positive = p > 0

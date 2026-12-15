@@ -147,6 +147,14 @@ class TestProbability(TestCase):
             self.assertFalse(torch.any(torch.isnan(prob.log_p)), msg=cls.__name__)
             torch.testing.assert_close(prob.p[0], torch.zeros(2))
             torch.testing.assert_close(prob.p[1], torch.full((2,), 0.5))
+            # gradients stay finite, and an optimiser step keeps the zero row zero
+            opt = torch.optim.Adam(prob.parameters(), lr=0.1)
+            opt.zero_grad()
+            (-prob.log_p[1, 0]).backward()
+            self.assertTrue(torch.all(torch.isfinite(prob.parameter.grad)), msg=cls.__name__)
+            opt.step()
+            prob.enforce_constraints()
+            torch.testing.assert_close(prob.p[0].detach(), torch.zeros(2))
 
     def test_linear_space_needs_clipping(self):
         """Prob: normalisation is in-graph, non-negativity is enforced by enforce_constraints"""
