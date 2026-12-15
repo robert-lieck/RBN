@@ -125,9 +125,11 @@ class AutoencoderTransition(Transition):
             else:
                 inside_marginals = []
                 for split in range(start + 1, end):
-                    # get inside probabilities (clone to avoid problems with inplace operations below – not sure why)
-                    left_var, left_inside = inside_chart[self.left_idx][start, split]
-                    right_var, right_inside = inside_chart[self.right_idx][split, end]
+                    # get inside probabilities
+                    # clone: chart entries are views into tensors that are later updated in place, which would
+                    # otherwise break backpropagation (e.g. for :meth:`~rbnet.base.RBN.marginals`)
+                    left_var, left_inside = (t.clone() for t in inside_chart[self.left_idx][start, split])
+                    right_var, right_inside = (t.clone() for t in inside_chart[self.right_idx][split, end])
                     parent_var = self.non_terminal_encoder(left_var, right_var)
                     transition_prob = self.non_terminal_decoder(parent_var, left_var, right_var)
                     inside_marginals.append((parent_var, transition_prob * left_inside * right_inside))

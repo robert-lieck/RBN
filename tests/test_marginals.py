@@ -4,7 +4,10 @@ import itertools
 import numpy as np
 import torch
 
-from rbnet.pcfg import AbstractedPCFG
+from rbnet.pcfg import (AbstractedPCFG, DiscreteNonTermVar, DiscretePrior, DiscreteBinaryNonTerminalTransition,
+                        DiscreteTerminalTransition, StaticCell)
+from rbnet.sequential import SequentialRBN
+from rbnet.autoencoder import AutoencoderCell, AutoencoderTransition, AutoencoderNonTermVar, AutoencoderPrior
 from rbnet.gaussian import GaussianRBN
 from rbnet.util import Prob
 
@@ -135,3 +138,104 @@ class TestMarginals(TestCase):
         np.testing.assert_allclose(rbn.node_probs, gradient)
         with self.assertRaises(ValueError):
             rbn.outside(method="unknown")
+
+
+def random_expanded_rbn(seed=0):
+    """A discrete RBN with two non-terminal variables of different cardinality and random weights."""
+    rng = np.random.default_rng(seed)
+
+    def u(*shape):
+        return rng.uniform(0.1, 1, shape)
+
+    var_a, var_b = DiscreteNonTermVar(cardinality=2), DiscreteNonTermVar(cardinality=3)
+    prior = DiscretePrior(struc_weights=u(2), prior_weights=[u(2), u(3)])
+    cell_a = StaticCell(variable=var_a, weights=u(3), transitions=[
+        DiscreteBinaryNonTerminalTransition(weights=u(2, 3, 2), left_idx=0, right_idx=1),
+        DiscreteBinaryNonTerminalTransition(weights=u(3, 3, 2), left_idx=1, right_idx=1),
+        DiscreteTerminalTransition(weights=u(2, 2), term_idx=0)])
+    cell_b = StaticCell(variable=var_b, weights=u(2), transitions=[
+        DiscreteBinaryNonTerminalTransition(weights=u(2, 2, 3), left_idx=0, right_idx=0),
+        DiscreteTerminalTransition(weights=u(2, 3), term_idx=0)])
+    return SequentialRBN(cells=[cell_a, cell_b], prior=prior)
+
+
+class TestMarginalBounds(TestCase):
+    """
+    Wherever the inside pass computes the likelihood exactly, the gradient marginals are posterior expectations of
+    0/1 indicators and therefore lie in [0, 1]. Moreover, a span is covered by at most one node, so the marginals of
+    all variables and values at one span sum to at most one, the root span and all leaves have probability one, and
+    the marginals sum to 2n-1 (the number of nodes in a binary tree with n leaves).
+
+    This holds for discrete RBNs (PCFGs) of any length and for Gaussian RBNs as long as no mixture is collapsed by
+    moment matching (single transition component, no multi-terminal transition, n <= 2). It does *not* hold in
+    general for approximate inside passes: moment-matched Gaussian RBNs and autoencoder RBNs (whose mixtures are
+    collapsed to point estimates) can give marginals outside [0, 1].
+    """
+
+    tol = 1e-6
+
+    def check_chart(self, chart, n):
+        """``chart`` has shape (n + 1, n + 1, values) with the marginals of all variables and values."""
+        tol = self.tol
+        iu = np.triu_indices(n + 1, 1)
+        self.assertTrue(np.all(chart >= -tol), chart.min())
+        self.assertTrue(np.all(chart <= 1 + tol), chart.max())
+        per_span = chart.sum(axis=-1)
+        self.assertTrue(np.all(per_span[iu] <= 1 + tol), per_span.max())
+        np.testing.assert_allclose(per_span[0, n], 1, rtol=tol)
+        np.testing.assert_allclose(np.diagonal(per_span, offset=1), 1, rtol=tol)
+        np.testing.assert_allclose(per_span.sum(), 2 * n - 1, rtol=tol)
+
+    def test_pcfg(self):
+        rng = np.random.default_rng(0)
+        for seed in range(5):
+            pcfg = random_pcfg(seed)
+            for n in range(1, 8):
+                sequence = "".join(rng.choice(list("ab"), n))
+                _, marginals = pcfg.marginals(sequence=sequence)
+                self.check_chart(pcfg.marginal_chart(marginals).detach().numpy(), n)
+
+    def test_multiple_variables(self):
+        rng = np.random.default_rng(1)
+        for seed in range(5):
+            rbn = random_expanded_rbn(seed)
+            for n in range(1, 8):
+                sequence = [[int(t)] for t in rng.integers(0, 2, n)]
+                _, marginals = rbn.marginals(sequence=sequence)
+                chart = np.concatenate([rbn.marginal_chart(marginals, var_idx=i).detach().numpy()
+                                        for i in range(2)], axis=-1)
+                self.check_chart(chart, n)
+
+    def test_gaussian_exact(self):
+        """Single transition component, no multi-terminal transition, n <= 2: no moment matching is involved."""
+        for seed in range(5):
+            torch.manual_seed(seed)
+            rbn = GaussianRBN(dim=2)
+            for n in (1, 2):
+                obs = torch.randn(n, 2) * 2
+                _, marginals = rbn.marginals(obs)
+                self.check_chart(rbn.marginal_chart(marginals).detach().numpy()[..., None], n)
+
+    def test_autoencoder_runs(self):
+        """
+        Autoencoder marginals are well defined (root has probability one) but, being derivatives of an approximate
+        likelihood, not bounded (this is not a bug; the values are only checked to be finite).
+        """
+        torch.manual_seed(0)
+        w = torch.randn(2, 1)
+
+        def similarity(z, *xs):
+            return torch.exp(-sum((z - x).pow(2).sum(-1, keepdim=True) for x in xs))
+
+        cell = AutoencoderCell(
+            transition=AutoencoderTransition(terminal_encoder=lambda x: x,
+                                             terminal_decoder=similarity,
+                                             non_terminal_encoder=lambda a, b: torch.tanh(torch.cat([a, b]) @ w),
+                                             non_terminal_decoder=similarity),
+            variable=AutoencoderNonTermVar(dim=1))
+        rbn = SequentialRBN(cells=[cell], prior=AutoencoderPrior())
+        n = 6
+        _, marginals = rbn.marginals(torch.randn(n, 1) * 2)
+        chart = rbn.marginal_chart(marginals)
+        self.assertTrue(torch.all(torch.isfinite(chart)))
+        np.testing.assert_allclose(chart[0, n].detach(), 1, rtol=1e-5)
