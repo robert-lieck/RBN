@@ -167,7 +167,8 @@ class ExpandedPCFG(PCFG):
 
         non_terminal_transition = DiscreteBinaryNonTerminalTransition(weights=non_terminal_weights)
         terminal_transition = DiscreteTerminalTransition(weights=terminal_weights)
-        cell = StaticCell(variable=DiscreteNonTermVar(non_term_size),
+        # TODO: ExpandedPCFG is unfinished (the code below is a placeholder and does not use 'cell')
+        cell = StaticCell(variable=DiscreteNonTermVar(non_term_size),  # noqa: F841
                           weights=[terminal_weights.sum(), non_terminal_weights.sum()],
                           transitions=[terminal_transition, non_terminal_transition])
 
@@ -202,17 +203,22 @@ class DiscreteNonTermVar(NonTermVar):
         super().__init__(*args, **kwargs)
         self.cardinality = cardinality
         self.chart_type = chart_type
+        # dtype and device of the current chart (set by get_chart)
+        self._factory_kwargs = {}
 
-    def get_chart(self, n, *args, **kwargs):
+    def get_chart(self, n, *args, dtype=None, device=None, **kwargs):  # noqa: ARG002 (interface)
         """
         Initialise a chart for sequence of length `n`.
         :param n: length of the sequence
+        :param dtype: dtype of the chart (default: ``torch.get_default_dtype()``)
+        :param device: device of the chart (default: CPU)
         :return: chart
         """
+        self._factory_kwargs = dict(dtype=dtype, device=device)
         if self.chart_type == "dict":
             return {}
         elif self.chart_type == "TMap":
-            return TMap(torch.zeros((TMap.size_from_n(n), self.cardinality)))
+            return TMap(torch.zeros((TMap.size_from_n(n), self.cardinality), **self._factory_kwargs))
         else:
             raise ValueError(f"Unknown chart type '{self.chart_type}'")
 
@@ -228,7 +234,7 @@ class DiscreteNonTermVar(NonTermVar):
         :return: distribution corresponding to the mixture
         """
         if len(components) == 0:
-            return torch.zeros(self.cardinality)
+            return torch.zeros(self.cardinality, **self._factory_kwargs)
         if not torch.is_tensor(components):
             components = torch.stack(components)
         if not isinstance(dim, tuple):
@@ -302,7 +308,7 @@ class DiscreteBinaryNonTerminalTransition(SequentialBinaryTransition, Constraine
         self.left_idx = left_idx
         self.right_idx = right_idx
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         inside_marginals = []
         for start, split, end in self.iterate_inside_splits(location):
             # get inside probabilities (clone to avoid problems with inplace operations below – not sure why)
@@ -341,7 +347,7 @@ class DiscreteTerminalTransition(SequentialTerminalTransition, ConstrainedModule
             raise ValueError("'weights' has to be two-dimensional")
         self.term_idx = term_idx
 
-    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):
+    def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         for start in self.iterate_inside_splits(location):
             var_val = terminal_chart[start][self.term_idx]
             if var_val is None:

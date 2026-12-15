@@ -1,0 +1,10 @@
+# Linting with ruff (run in CI: `ruff check .`)
+line-length = 120
+
+[lint]
+# E9: syntax errors, F: pyflakes (undefined names, unused imports/variables, ...), ARG: unused arguments
+select = ["E9", "F", "ARG"]
+
+[lint.flake8-unused-arguments]
+# *args/**kwargs are routinely passed through or accepted for interface compatibility
+ignore-variadic-names = true
