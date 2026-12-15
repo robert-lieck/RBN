@@ -104,6 +104,11 @@ def _as_maps(maps, dim, n_components=None):
     return maps
 
 
+def _symmetrise(cov):
+    """Symmetric part of a (batch of) matrices."""
+    return (cov + cov.transpose(-2, -1)) / 2
+
+
 class GaussianNonTermVar(NonTermVar):
     r"""
     A real-valued non-terminal variable of dimensionality ``dim``. Inside probabilities over this variable are
@@ -152,6 +157,9 @@ class GaussianNonTermVar(NonTermVar):
             return self.empty()
         approx = ApproximateMixture(means=components.mean, log_weights=log_coef, covariances=components.cov)
         return ScaledGaussian(approx.log_norm, approx.mean, approx.covariance)
+
+    def scale(self, value, log_scale):
+        return ScaledGaussian(value.log_coef + log_scale, value.mean, value.cov)
 
 
 class GaussianBinaryNonTerminalTransition(SequentialBinaryTransition, ConstrainedModuleMixin):
@@ -367,6 +375,10 @@ class GaussianPrior(Prior, ConstrainedModuleMixin):
                                                                     covariance_matrix=i_cov + cov()).log_prob(mean))
         return torch.logsumexp(torch.stack(terms), dim=0)
 
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        """:meth:`marginal_likelihood` already returns the log-likelihood."""
+        return self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs)
+
 
 class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
     """
@@ -498,9 +510,22 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
             stack += best_children[::-1]
         return node_dict, label_dict
 
-    def outside(self):
+    def outside(self, method="gradient"):
         r"""
-        Compute outside probabilities and marginal node probabilities (requires a preceding call to :meth:`inside`).
+        Compute marginal node probabilities (requires a preceding call to :meth:`inside`).
+
+        :param method: ``"gradient"`` computes them as derivatives of the (approximate) marginal log-likelihood via
+         :meth:`~rbnet.base.RBN.marginals` (no outside chart is computed); ``"explicit"`` runs the approximate outside
+         pass described below, as in the paper.
+        :return: tensor of shape ``(n + 1, n + 1)`` with marginal node log-probabilities at ``[start, end]`` (entries
+         with ``start >= end`` are ``-inf``); also stored as :attr:`node_log_probs`. With ``method="explicit"``, the
+         outside chart is stored as :attr:`outside_chart`.
+
+        The two methods agree whenever no approximation is involved, but generally differ otherwise: the gradient is
+        the exact derivative of the approximate log-likelihood (which accounts for how moment matching shifts means
+        and covariances), while the explicit pass approximates the outside probabilities themselves. With the
+        gradient method, marginals are not guaranteed to lie in :math:`[0, 1]` (negative values give ``nan``
+        log-probabilities); the linear-space values are stored as :attr:`node_probs` for both methods.
 
         As for the inside probabilities, outside probabilities are approximated by scaled Gaussians
         :math:`\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},
@@ -513,10 +538,17 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
             p(x_{i:k} \text{ exists} \mid Y) \approx \frac{1}{p(Y)} \, c^{(\beta)}_{i:k} \, c^{(\alpha)}_{i:k} \,
             \mathcal{N}(\mu^{(\beta)}_{i:k}; \mu^{(\alpha)}_{i:k}, \Sigma^{(\beta)}_{i:k} + \Sigma^{(\alpha)}_{i:k})~.
 
-        :return: tensor of shape ``(n + 1, n + 1)`` with marginal node log-probabilities at ``[start, end]`` (entries
-         with ``start >= end`` are ``-inf``); also stored as :attr:`node_log_probs`. The outside chart is stored as
-         :attr:`outside_chart`.
         """
+        if method == "gradient":
+            _, marginals = self.marginals(self.terminal_chart)
+            self.node_probs = self.marginal_chart(marginals)
+            with torch.no_grad():
+                self.node_log_probs = torch.full((self.n + 1, self.n + 1), -math.inf)
+                upper = torch.triu(torch.ones(self.n + 1, self.n + 1, dtype=torch.bool), diagonal=1)
+                self.node_log_probs[upper] = self.node_probs[upper].log()
+            return self.node_log_probs
+        elif method != "explicit":
+            raise ValueError(f"Unknown method '{method}' (use 'gradient' or 'explicit')")
         cell, n = self._cell, self.n
         variable = cell.variable
         transitions = list(cell.transitions())
@@ -548,7 +580,8 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
                             sibling_inv_maps=trans.right_inv_maps, sibling_cov=trans.right_cov(),
                             this_inv_maps=trans.left_inv_maps, this_cov=trans.left_cov(),
                             log_weights=trans.mixture_weights.log_p + log_w))
-                outside[start, end] = variable.mixture(components)
+                mix = variable.mixture(components)
+                outside[start, end] = (mix.log_coef, mix.mean, _symmetrise(mix.cov))
         self.outside_chart = [outside]
         # marginal node probabilities
         log_likelihood = self.prior.marginal_likelihood(root_location=self.root_location,
@@ -558,9 +591,13 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
             for end in range(start + 1, n + 1):
                 in_coef, in_mean, in_cov = inside[start, end]
                 out_coef, out_mean, out_cov = outside[start, end]
+                # symmetrise and skip validation: rounding errors accumulated over long sequences can make the
+                # covariance slightly asymmetric, which fails the (strict) symmetry check in torch.distributions
                 self.node_log_probs[start, end] = (
                         in_coef + out_coef - log_likelihood +
-                        TorchMultivariateNormal(loc=out_mean, covariance_matrix=in_cov + out_cov).log_prob(in_mean))
+                        TorchMultivariateNormal(loc=out_mean, covariance_matrix=_symmetrise(in_cov + out_cov),
+                                                validate_args=False).log_prob(in_mean))
+        self.node_probs = self.node_log_probs.exp()
         return self.node_log_probs
 
     @staticmethod
@@ -576,11 +613,12 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
                                                                                    sibling_cov)
         sibling_log_det = -torch.linalg.slogdet(sibling_inv_maps)[1]
         # product with the parent's outside probability
-        prod = PairwiseProduct(mean1=p_mean[None], cov1=p_cov[None], mean2=msg_mean, cov2=msg_cov)
+        prod = PairwiseProduct(mean1=p_mean[None], cov1=_symmetrise(p_cov[None]), mean2=msg_mean,
+                               cov2=_symmetrise(msg_cov))
         log_coef = (p_coef[None] + s_coef[None] + prod.log_norm
                     + log_weights[:, None] - sibling_log_det[:, None])
         # propagate through the transition to this child: x = A x_parent + noise
         maps = torch.linalg.inv(this_inv_maps)[:, None]  # (M, 1, D, D)
         mean = torch.einsum('...ij,...j->...i', maps, prod.mean)
-        cov = maps @ prod.cov @ maps.transpose(-2, -1) + this_cov
+        cov = _symmetrise(maps @ prod.cov @ maps.transpose(-2, -1)) + this_cov
         return ScaledGaussian(log_coef.flatten(), mean.flatten(0, 1), cov.flatten(0, 1))

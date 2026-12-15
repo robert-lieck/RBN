@@ -57,6 +57,11 @@ class AutoencoderNonTermVar(NonTermVar):
             mix_weights = torch.as_tensor(weights) * mix_weights
         return (mix_weights * components).sum(dim=dim), mix_weights.sum(dim=dim)
 
+    def scale(self, value, log_scale):
+        """Scale the weight of a (value, weight) pair."""
+        var, weight = value
+        return var, weight * log_scale.exp()
+
 
 class AutoencoderTransition(Transition):
     r"""
@@ -158,3 +163,7 @@ class AutoencoderPrior(Prior):
     def marginal_likelihood(self, root_location, inside_chart, **kwargs):
         assert len(inside_chart) == 1, f"Expected inside chart with one variable, but got {len(inside_chart)}"
         return inside_chart[0][root_location]
+
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        """Log of the weight at the root (:meth:`marginal_likelihood` returns a (value, weight) pair)."""
+        return torch.log(self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart)[1])

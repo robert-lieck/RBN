@@ -163,7 +163,7 @@ class TestGaussianRBN(TestCase):
         with torch.no_grad():
             obs = torch.tensor([[0.3, -0.2], [1.1, 0.4]])
             ll = rbn.inside(obs)
-            probs = rbn.outside().exp()
+            probs = rbn.outside(method="explicit").exp()
         np.testing.assert_allclose(probs[0, 2], 1, rtol=1e-5)
         # leaves exist iff the root splits: compute exact probability of splitting (mixture over components)
         log_p_term, log_p_split = rbn._cell.structural_distribution.log_p
@@ -180,7 +180,7 @@ class TestGaussianRBN(TestCase):
         # longer sequence: root has probability one, all probabilities in [0, 1] (up to approximations)
         with torch.no_grad():
             rbn.inside(paper_observations(2))
-            probs = rbn.outside().exp()
+            probs = rbn.outside(method="explicit").exp()
         np.testing.assert_allclose(probs[0, 7], 1, rtol=1e-5)
         self.assertTrue(torch.all(probs <= 1 + 1e-3))
         self.assertTrue(torch.all(probs[np.triu_indices(8, 1)] > 0))

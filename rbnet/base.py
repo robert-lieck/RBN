@@ -112,6 +112,11 @@ class RBN(ABC):
                     )
                 # compute the mixture over inside marginals
                 inside_mixture = cell.inside_mixture(inside_marginals)
+                # if marginals are requested (see :meth:`marginals`), scale by exp(s) with s=0 to get d log Z / d s
+                if getattr(self, "_marginal_log_scales", None) is not None:
+                    log_scale = cell.variable.zero_log_scale(inside_mixture).requires_grad_(True)
+                    self._marginal_log_scales[(non_term_idx, non_term_loc)] = log_scale
+                    inside_mixture = cell.variable.scale(inside_mixture, log_scale)
                 # update chart for variable(s)
                 self.update_inside_chart(var_idx=non_term_idx,
                                          locations=non_term_loc,
@@ -119,6 +124,56 @@ class RBN(ABC):
         # add the prior likelihood for the root location
         return self.prior.marginal_likelihood(root_location=self.root_location,
                                               inside_chart=self.inside_chart)
+
+    def log_likelihood(self):
+        """
+        The marginal log-likelihood of the data from the current inside chart (requires a preceding call to
+        :meth:`inside`); see :meth:`Prior.log_marginal_likelihood`.
+        """
+        return self.prior.log_marginal_likelihood(root_location=self.root_location, inside_chart=self.inside_chart)
+
+    def marginals(self, *args, create_graph=False, **kwargs):
+        r"""
+        Compute the posterior marginals of all non-terminal variables as gradients of the log partition function
+        (i.e. the marginal log-likelihood), following Eisner (2016) "Inside-Outside and Forward-Backward Algorithms Are
+        Just Backprop" and Rush (2020) "Torch-Struct". During the inside pass, the inside value
+        :math:`\beta(x_{i:k})` of each variable at each location is multiplied by :math:`\exp(s_{i:k})` with
+        :math:`s_{i:k}=0`. Since every derivation that uses the variable at that location contains the factor exactly
+        once, the derivative
+
+        .. math::
+            \frac{\partial \log p(Y)}{\partial s_{i:k}}
+            = \frac{1}{p(Y)} \int \alpha(x_{i:k}) \, \beta(x_{i:k}) \, dx_{i:k}
+
+        is the marginal probability that the variable exists at that location, without any explicit outside pass.
+        Variables can define the shape of :math:`s_{i:k}` (see :meth:`NonTermVar.zero_log_scale`), e.g. a discrete
+        variable uses one scale per value and thereby obtains the marginal probability of each value.
+
+        For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
+        of the *approximate* log-likelihood, which is generally not identical to the result of an approximate outside
+        pass.
+
+        :param args: passed on to :meth:`inside`
+        :param create_graph: keep the graph of the gradient computation (to differentiate the marginals)
+        :param kwargs: passed on to :meth:`inside`
+        :return: tuple ``(log_likelihood, marginals)`` where ``marginals`` is a dict mapping
+         ``(variable_index, location)`` to the marginal (a tensor with the shape returned by
+         :meth:`NonTermVar.zero_log_scale`)
+        """
+        self._marginal_log_scales = {}
+        try:
+            with torch.enable_grad():
+                self.inside(*args, **kwargs)
+                log_likelihood = self.log_likelihood()
+                keys = list(self._marginal_log_scales.keys())
+                scales = [self._marginal_log_scales[k] for k in keys]
+                grads = torch.autograd.grad(log_likelihood, scales, allow_unused=True, create_graph=create_graph)
+        finally:
+            self._marginal_log_scales = None
+        marginals = {k: torch.zeros_like(s) if g is None else g for k, s, g in zip(keys, scales, grads)}
+        if not create_graph:
+            log_likelihood = log_likelihood.detach()
+        return log_likelihood, marginals
 
 
 class Transition(ABC, torch.nn.Module):
@@ -190,6 +245,14 @@ class Prior(ABC, torch.nn.Module):
         """
         raise NotImplementedError
 
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        """
+        The marginal *log*-likelihood. The default takes the log of :meth:`marginal_likelihood`; priors whose
+        :meth:`marginal_likelihood` already returns a log-likelihood (or something other than a probability) have to
+        override this method.
+        """
+        return torch.log(self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs))
+
 
 class NonTermVar(ABC):
     """
@@ -217,6 +280,23 @@ class NonTermVar(ABC):
         include iterables over the mixture components and possibly their weights.
         """
         raise NotImplementedError
+
+    def zero_log_scale(self, value):
+        r"""
+        Return a zero tensor :math:`s` for scaling an inside probability ``value`` of this variable by
+        :math:`\exp(s)` (see :meth:`scale` and :meth:`RBN.marginals`). The shape of :math:`s` determines the shape of
+        the marginals: a scalar gives the marginal probability that the variable exists at a location; for discrete
+        variables, one entry per value gives the marginal probabilities of the values. The default is a scalar.
+        """
+        return torch.zeros(())
+
+    def scale(self, value, log_scale):
+        r"""
+        Multiply the inside probability ``value`` of this variable by :math:`\exp(\mbox{log\_scale})` (see
+        :meth:`RBN.marginals`). Has to be implemented by derived classes to support computing marginals.
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not implement 'scale', which is required for computing "
+                                  f"marginals via gradients")
 
 
 class Cell(ABC, torch.nn.Module):

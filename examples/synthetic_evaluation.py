@@ -8,7 +8,10 @@ the inferred trees w.r.t. the ground-truth trees for 500 test sequences per nois
 
 - **HC/CPD**: change point detection followed by hierarchical clustering (baseline),
 - **RBN max**: the tree estimate of the Gaussian RBN (:meth:`~rbnet.gaussian.GaussianRBN.max_tree`),
-- **RBN marginal**: the marginal node probabilities (:meth:`~rbnet.gaussian.GaussianRBN.outside`).
+- **RBN marginal**: the marginal node probabilities from the explicit outside pass
+  (:meth:`GaussianRBN.outside(method="explicit") <rbnet.gaussian.GaussianRBN.outside>`), as in the paper,
+- **RBN marginal (gradient)**: marginal node probabilities computed as derivatives of the (approximate) marginal
+  log-likelihood (:meth:`~rbnet.base.RBN.marginals`; not in the paper).
 
 It uses the *original* test data and the RBN parameters trained in the paper (:data:`rbnet.synthetic.PRETRAINED_PARAMS`)
 and also compares every single result to the per-sequence results stored with the paper code. With the new
@@ -58,11 +61,15 @@ def evaluate_sequence(args):
     rbn = GaussianRBN(dim=data.shape[1], **PRETRAINED_PARAMS[noise])
     with torch.no_grad():
         rbn.inside(torch.as_tensor(data, dtype=torch.get_default_dtype()))
-        node_probs = rbn.outside().exp().numpy()
+        node_probs = rbn.outside(method="explicit").exp().numpy()
     rbn_tree, _ = rbn.max_tree()
     rows.append((idx, "RBN max", *tree_scores(tree, rbn_tree), noise))
     # as in the paper, node probabilities are normalised to a maximum of 1 (because of approximation errors)
     rows.append((idx, "RBN marginal", *tree_scores(tree, node_probs / node_probs.max(), n=n), noise))
+    # marginal node probabilities as derivatives of the approximate log-likelihood (not in the paper); these are
+    # already (almost) normalised: the root has probability one, and tiny negative values are clipped
+    grad_probs = rbn.outside(method="gradient").exp().nan_to_num(0.).numpy()
+    rows.append((idx, "RBN marginal (gradient)", *tree_scores(tree, grad_probs, n=n), noise))
     return rows
 
 
