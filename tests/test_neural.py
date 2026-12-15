@@ -170,3 +170,41 @@ class TestReviewFixes(TestCase):
             torch.set_default_dtype(old)
         self.assertEqual(ll.dtype, torch.float64)
         self.assertEqual(model.split_posterior().dtype, torch.float64)
+
+
+class TestBatched(TestCase):
+
+    def test_batched_resample_unbiased(self):
+        from rbnet.neural import BatchedChart, batched_resample
+        torch.manual_seed(0)
+        B, C, G, P, K = 2, 3, 3, 8, 6
+        x = torch.randn(B, C, G * P, 1)
+        log_w = 2 * torch.randn(B, C, G * P)
+        z = torch.zeros(B, C, G * P, dtype=torch.long)
+        pool = BatchedChart(x, log_w, z, z, z)
+        target = (log_w.exp() * x[..., 0] ** 2).sum(-1)
+        for alpha, mpg in [(1., 1), (0.5, 2), (1., 3)]:
+            est = torch.stack([(lambda p: (p.log_w.exp() * p.x[..., 0] ** 2).sum(-1))(
+                batched_resample(pool, K, alpha, mpg, n_groups=G)) for _ in range(4000)]).mean(0)
+            self.assertTrue(torch.allclose(est / target, torch.ones_like(target), atol=0.06), (alpha, mpg, est / target))
+            self.assertEqual(batched_resample(pool, K, alpha, mpg, n_groups=G).log_w.shape, (B, C, K))
+
+    def test_batched_inside(self):
+        from rbnet.neural import batched_inside, batched_sample_trees
+        torch.manual_seed(1)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        model = ParticleRBN.linear_gaussian(2, n_particles=64, **stds)
+        Y = torch.stack([model.sample(5, 5)[0] for _ in range(4)])
+        exact = torch.stack([exact_linear_gaussian_log_likelihood(y, **stds) for y in Y])
+        with torch.no_grad():
+            est = torch.stack([batched_inside(model, Y) for _ in range(20)])
+        self.assertTrue(torch.allclose(torch.logsumexp(est, 0) - math.log(20), exact, atol=0.15))
+        ll, charts = batched_inside(model, Y, return_charts=True)
+        trees = batched_sample_trees(model, charts)
+        self.assertTrue(all(t[0] == (0, 5) and len(tree_spans(t)) == 4 for t in trees))
+        # gradients for a neural model
+        neural = ParticleRBN.neural(dim=2, hidden=(8,), n_particles=8, learn_structure=True)
+        batched_inside(neural, torch.randn(3, 4, 2)).sum().backward()
+        for name, p in neural.named_parameters():
+            if p.requires_grad:
+                self.assertIsNotNone(p.grad, name)

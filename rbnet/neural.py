@@ -820,3 +820,163 @@ def exact_linear_gaussian_log_likelihood(y, term_std, left_std, right_std, prior
     if return_tree_log_probs:
         return total, results
     return total
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Batched inside pass
+# ----------------------------------------------------------------------------------------------------------------------
+
+class BatchedChart(NamedTuple):
+    """
+    Particles of all cells of one span length (level) for a batch of sequences: ``x`` has shape ``(B, C, K, D)`` and
+    the other fields ``(B, C, K)``, where ``C = n - length + 1`` is the number of cells (start positions) of the level.
+    ``split`` is the absolute split point (``-1`` for terminals), ``left``/``right`` index the child particles.
+    """
+    x: torch.Tensor
+    log_w: torch.Tensor
+    split: torch.Tensor
+    left: torch.Tensor
+    right: torch.Tensor
+
+
+def _batched_allocation(log_mass, K, min_per_group):
+    """
+    Vectorised version of :func:`_allocate` for groups of equal size ``>= K``: ``log_mass`` has shape ``(..., G)``,
+    returns integer allocations ``(..., G)`` summing to ``K`` (at least ``min_per_group`` per group, rest proportional
+    to mass, largest remainder). Requires ``G * min_per_group <= K``.
+    """
+    G = log_mass.shape[-1]
+    base = min_per_group
+    remaining = K - G * base
+    ideal = log_mass.softmax(-1) * remaining
+    alloc = ideal.floor().long()
+    left_over = remaining - alloc.sum(-1, keepdim=True)                    # (..., 1)
+    rank = (ideal - alloc).argsort(-1, descending=True).argsort(-1)        # rank of remainder
+    alloc = alloc + (rank < left_over).long()
+    return alloc + base
+
+
+def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=1):
+    r"""
+    Batched, unbiased reduction of particle pools to ``K`` particles (same scheme as :func:`resample`): pools have
+    shape ``(B, C, N)`` with ``N = n_groups * P`` particles, ordered by group (``P`` particles per group, ``P >= K``).
+    Each group gets at least ``min_per_group`` slots (if ``n_groups * min_per_group <= K``, otherwise no
+    stratification), the rest proportional to the tempered group mass; within a group, particles are selected by
+    systematic resampling with probabilities :math:`\pi \propto w^\alpha` and reweighted by :math:`w / (K_g \pi)`.
+    """
+    B, C, N = pool.log_w.shape
+    if N <= K:
+        return pool
+    log_w = pool.log_w.detach()
+    if n_groups * min_per_group > K:
+        # not enough slots for the minimum per group: at least one each if possible, otherwise no stratification
+        min_per_group = 1 if n_groups <= K else 0
+    if min_per_group == 0:
+        n_groups, min_per_group = 1, 1
+    G, P = n_groups, N // n_groups
+    lw = log_w.view(B, C, G, P)
+    log_pi = (alpha * lw).log_softmax(-1)                                    # within-group selection probabilities
+    group_log_mass = torch.logsumexp(lw, -1)                                 # (B, C, G)
+    alloc = _batched_allocation(alpha * group_log_mass, K, min_per_group)   # (B, C, G)
+    # slots: group of each slot and its rank within the group
+    # vectorised: cumulative allocation -> group of slot k is the number of groups whose start <= k
+    ends = alloc.cumsum(-1)                                                  # (B, C, G)
+    k = torch.arange(K, device=log_w.device)
+    slot_group = (k[None, None, :, None] >= ends[..., None, :]).sum(-1)      # (B, C, K)
+    starts = ends - alloc
+    slot_rank = k[None, None, :] - starts.gather(-1, slot_group)             # (B, C, K)
+    k_g = alloc.gather(-1, slot_group).to(log_w.dtype)                       # (B, C, K)
+    u = (torch.rand(B, C, G, device=log_w.device, dtype=log_w.dtype).gather(-1, slot_group) + slot_rank) / k_g
+    cdf = log_pi.exp().cumsum(-1)                                            # (B, C, G, P)
+    cdf[..., -1] = 1.
+    cdf_slot = cdf.gather(2, slot_group[..., None].expand(B, C, K, P))       # (B, C, K, P)
+    idx_in_group = torch.searchsorted(cdf_slot, u[..., None].clamp(max=1 - 1e-12)).squeeze(-1).clamp(max=P - 1)
+    idx = slot_group * P + idx_in_group                                      # (B, C, K) index into pool
+    sel_log_pi = log_pi.view(B, C, N).gather(-1, idx)
+    out = BatchedChart(*(t.gather(2, idx) if t.dim() == 3 else
+                         t.gather(2, idx[..., None].expand(B, C, K, t.shape[-1])) for t in pool))
+    return out._replace(log_w=out.log_w - sel_log_pi - k_g.log())
+
+
+def batched_inside(model: "ParticleRBN", Y, return_charts=False):
+    r"""
+    Batched particle inside pass for a :class:`ParticleRBN`: same estimator as :meth:`ParticleRBN.inside` (terminal
+    proposals, random matchings of child particles, pooling over split points, :func:`batched_resample`), but
+    vectorised over a batch of sequences *of equal length* and over all cells (and split points) of a span length.
+    The cost is one encoder and one decoder call per span length.
+
+    :param model: :class:`ParticleRBN` (only uses its modules and settings)
+    :param Y: observations of shape ``(B, n, obs_dim)``
+    :param return_charts: also return the list of :class:`BatchedChart` per span length (index ``l - 1``)
+    :return: estimated log-likelihoods of shape ``(B,)``
+    """
+    cell = model._cells[0]
+    var, term, binary = cell.variable, cell.terminal_transition, cell.binary_transition
+    if binary.all_pairs:
+        raise NotImplementedError("all_pairs is not supported in the batched inside pass")
+    Y = torch.as_tensor(Y)
+    B, n, _ = Y.shape
+    K, D = var.n_particles, model.dim
+    dev = Y.device
+    log_p_term = torch.nn.functional.logsigmoid(cell.terminal_logit)
+    log_p_non_term = torch.nn.functional.logsigmoid(-cell.terminal_logit)
+    # level 1: terminal proposals
+    q = term.encoder(Y)                                                      # batch (B, n)
+    x = q.rsample((term.n_particles,))                                       # (Kt, B, n, D)
+    log_w = (term.decoder(x).log_prob(Y.expand(term.n_particles, -1, -1, -1)) - _proposal_log_prob(q, x)
+             - math.log(term.n_particles) + log_p_term)
+    x, log_w = x.permute(1, 2, 0, 3), log_w.permute(1, 2, 0)                 # (B, n, Kt, D)
+    minus_one = torch.full(log_w.shape, -1, dtype=torch.long, device=dev)
+    charts = [batched_resample(BatchedChart(x, log_w, minus_one, minus_one, minus_one), K, var.alpha)]
+    P = binary.pairs_factor * K
+    for length in range(2, n + 1):
+        C = n - length + 1
+        S = length - 1
+        xl, wl, xr, wr = [], [], [], []
+        for s in range(1, length):
+            left, right = charts[s - 1], charts[length - s - 1]
+            xl.append(left.x[:, :C])
+            wl.append(left.log_w[:, :C])
+            xr.append(right.x[:, s:s + C])
+            wr.append(right.log_w[:, s:s + C])
+        xl, wl, xr, wr = (torch.stack(t, 1) for t in (xl, wl, xr, wr))     # (B, S, C, Kc, ...)
+        Kl = Kr = xl.shape[3]
+        # random matchings: pairs_factor permutations per (b, s, c)
+        a = torch.rand(B, S, C, binary.pairs_factor, Kl, device=dev).argsort(-1).flatten(-2)   # (B, S, C, P)
+        b = torch.rand(B, S, C, binary.pairs_factor, Kr, device=dev).argsort(-1).flatten(-2)
+        P = a.shape[-1]
+        children = torch.cat([xl.gather(3, a[..., None].expand(-1, -1, -1, -1, D)),
+                              xr.gather(3, b[..., None].expand(-1, -1, -1, -1, D))], -1)       # (B, S, C, P, 2D)
+        q = binary.encoder(children)
+        x = q.rsample()                                                      # (B, S, C, P, D)
+        log_w = (binary.decoder(x).log_prob(children) - _proposal_log_prob(q, x)
+                 + wl.gather(3, a) + wr.gather(3, b) + math.log(Kl * Kr / P) + log_p_non_term)
+        split = (torch.arange(C, device=dev)[None, :] + torch.arange(1, length, device=dev)[:, None])  # (S, C)
+        split = split[None, :, :, None].expand(B, S, C, P)
+        # pool over split points: (B, C, S * P), ordered by split
+        pool = BatchedChart(*(t.transpose(1, 2).flatten(2, 3) for t in (x, log_w, split, a, b)))
+        charts.append(batched_resample(pool, K, var.alpha, var.min_per_group, n_groups=S))
+    root = charts[-1]
+    ll = torch.logsumexp(root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0]), -1)
+    if return_charts:
+        return ll, charts
+    return ll
+
+
+@torch.no_grad()
+def batched_sample_trees(model: "ParticleRBN", charts):
+    """Trace back one tree per sequence from the charts of :func:`batched_inside` (as :meth:`ParticleRBN.sample_tree`)."""
+    root = charts[-1]
+    root_log_w = root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0])
+    idx = torch.multinomial(root_log_w.softmax(-1), 1)[:, 0]
+    n = len(charts)
+    trees = []
+    for bi in range(root.log_w.shape[0]):
+        def trace(start, end, i):
+            c = charts[end - start - 1]
+            j = int(c.split[bi, start, i])
+            if j < 0:
+                return start, end
+            return (start, end), trace(start, j, int(c.left[bi, start, i])), trace(j, end, int(c.right[bi, start, i]))
+        trees.append(trace(0, n, int(idx[bi])))
+    return trees
