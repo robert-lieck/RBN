@@ -61,6 +61,16 @@ class AutoencoderNonTermVar(NonTermVar):
             mix_weights = torch.as_tensor(weights) * mix_weights
         return (mix_weights * components).sum(dim=dim), mix_weights.sum(dim=dim)
 
+    def zero_log_scale(self, value):
+        """A scalar (node-existence marginal) matching the dtype and device of the inside weight."""
+        weight = value[1]
+        return torch.zeros((), dtype=weight.dtype, device=weight.device)
+
+    def scale(self, value, log_scale):
+        """Scale the weight of a (value, weight) pair."""
+        var, weight = value
+        return var, weight * log_scale.exp()
+
 
 class AutoencoderTransition(Transition):
     r"""
@@ -124,9 +134,11 @@ class AutoencoderTransition(Transition):
             else:
                 inside_marginals = []
                 for split in range(start + 1, end):
-                    # get inside probabilities (clone to avoid problems with inplace operations below – not sure why)
-                    left_var, left_inside = inside_chart[self.left_idx][start, split]
-                    right_var, right_inside = inside_chart[self.right_idx][split, end]
+                    # get inside probabilities
+                    # clone: chart entries are views into tensors that are later updated in place, which would
+                    # otherwise break backpropagation (e.g. for :meth:`~rbnet.base.RBN.marginals`)
+                    left_var, left_inside = (t.clone() for t in inside_chart[self.left_idx][start, split])
+                    right_var, right_inside = (t.clone() for t in inside_chart[self.right_idx][split, end])
                     parent_var = self.non_terminal_encoder(left_var, right_var)
                     transition_prob = self.non_terminal_decoder(parent_var, left_var, right_var)
                     inside_marginals.append((parent_var, transition_prob * left_inside * right_inside))
@@ -162,3 +174,7 @@ class AutoencoderPrior(Prior):
     def marginal_likelihood(self, root_location, inside_chart, **kwargs):
         assert len(inside_chart) == 1, f"Expected inside chart with one variable, but got {len(inside_chart)}"
         return inside_chart[0][root_location]
+
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        """Log of the weight at the root (:meth:`marginal_likelihood` returns a (value, weight) pair)."""
+        return torch.log(self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart)[1])
