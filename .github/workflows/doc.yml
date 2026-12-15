@@ -1,19 +1,28 @@
 name: doc
 
+# Build the documentation for every branch. main (and tags) are deployed to the top level of GitHub Pages
+# (https://robert-lieck.github.io/RBN/), every other branch to a sub-directory named after the branch
+# (e.g. https://robert-lieck.github.io/RBN/gaussian-rbn/). Pull requests only build and check without deploying.
+
 on:
   push:
-    branches:
-      - main
+    branches-ignore:
+      - gh-pages
     tags: '*'
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# avoid concurrent deployments to gh-pages (shared with doc_dev.yml)
+# avoid concurrent deployments to gh-pages
 concurrency:
   group: gh-pages-deploy
   cancel-in-progress: false
+
+env:
+  # main and tags go to the top level, other branches to a sub-directory
+  DEPLOY_ROOT: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -31,14 +40,27 @@ jobs:
           pip install -r doc/requirements.txt
           cd doc/
           make html
-          make linkcheck
-          make doctest
 
-      - name: Deploy doc
+      - name: Deploy doc (main)
+        if: github.event_name != 'pull_request' && env.DEPLOY_ROOT == 'true'
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./doc/_build/html
-          # keep documentation of other branches (deployed to sub-directories by doc_dev.yml)
+          # keep documentation of other branches (in sub-directories)
           keep_files: true
 
+      - name: Deploy doc (branch sub-directory)
+        if: github.event_name != 'pull_request' && env.DEPLOY_ROOT != 'true'
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./doc/_build/html
+          destination_dir: ${{ github.ref_name }}
+          keep_files: false
+
+      - name: check doc
+        run: |
+          cd doc/
+          make linkcheck
+          make doctest
