@@ -95,7 +95,9 @@ def _as_maps(maps, dim, n_components=None):
         return torch.eye(dim).expand(n, dim, dim).clone()
     if not torch.is_tensor(maps):
         maps = list(maps)
-        if all(isinstance(m, numbers.Integral) or (torch.is_tensor(m) and m.dim() == 0 and not m.is_floating_point())
+        if all((isinstance(m, numbers.Integral) and not isinstance(m, bool)) or
+               (torch.is_tensor(m) and m.dim() == 0 and m.dtype in (torch.int8, torch.int16, torch.int32, torch.int64,
+                                                                    torch.uint8))
                for m in maps):
             return roll_matrices(dim, maps)
         maps = torch.as_tensor(maps, dtype=torch.get_default_dtype())
@@ -452,15 +454,16 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         self.node_log_probs = None
 
     def init_inside(self, sequence):
+        # results of a previous sequence are invalid from here on (also if validation below fails)
+        self.outside_chart = None
+        self.node_log_probs = None
+        self._inside_chart = None
         kwargs = self._factory_kwargs()
         sequence = torch.as_tensor(sequence).to(**kwargs)
         if sequence.dim() == 1:
             sequence = sequence[:, None]
         if sequence.dim() != 2 or sequence.shape[1] != self.dim:
             raise ValueError(f"Expected sequence of shape (n, {self.dim}) but got {tuple(sequence.shape)}")
-        # results of outside() refer to the previous sequence
-        self.outside_chart = None
-        self.node_log_probs = None
         super().init_inside(sequence=sequence)
 
     def _check_inside(self, method):
