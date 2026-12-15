@@ -57,8 +57,9 @@ class MultivariateNormal:
                      [0., 0., 2.]]])
 
         """
-        diag_ = torch.zeros(diag.shape + (dim, dim))
-        diag_[..., torch.arange(dim), torch.arange(dim)] = diag[..., None]
+        diag_ = diag.new_zeros(diag.shape + (dim, dim))
+        idx = torch.arange(dim, device=diag.device)
+        diag_[..., idx, idx] = diag[..., None]
         return diag_
 
     @classmethod
@@ -77,8 +78,9 @@ class MultivariateNormal:
             if diag.shape[-1] != dim:
                 raise ValueError(f"Last dimension of tensor has size {diag.shape[-1]}, "
                                  f"cannot expand to diagonal of size {dim}")
-        mat_ = torch.zeros(diag.shape + (dim,))
-        mat_[..., torch.arange(dim), torch.arange(dim)] = diag
+        mat_ = diag.new_zeros(diag.shape + (dim,))
+        idx = torch.arange(dim, device=diag.device)
+        mat_[..., idx, idx] = diag
         return mat_
 
     @classmethod
@@ -531,7 +533,7 @@ class ApproximateMixture:
         self.D = self._means.shape[-1]
         # init uniform weights if not provided; get normalisation
         if log_weights is None:
-            log_weights = (torch.ones(self._means.shape[:-1]) / self.N).log()
+            log_weights = (self._means.new_ones(self._means.shape[:-1]) / self.N).log()
         self.log_norm = log_weights.logsumexp(dim=0)
         self.norm_log_weights = log_weights - self.log_norm
         self.norm_weights = self.norm_log_weights.exp()
