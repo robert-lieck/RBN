@@ -17,11 +17,6 @@ from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences,
                     nontrivial, right_branching, left_branching, random_tree, adjacent_clustering)
 
 
-def oracle_binary(gold, n):
-    """A binary tree containing all gold spans (right-binarised), i.e. the best possible binary tree."""
-    return set(gold) | {(0, n)}
-
-
 def score(sents, tree_fn):
     sc = BracketScore()
     for i, s in enumerate(sents):
@@ -54,9 +49,9 @@ def main(ptb, emb_dir, out, max_len=10):
             secs = [f"{i:02d}" for i in range(25)]
         sents = load_sentences(ptb, secs, 2, max_len)
         r = dict(n=len(sents))
-        r["right_branching"] = score(sents, lambda i, s, n: right_branching(n))
-        r["left_branching"] = score(sents, lambda i, s, n: left_branching(n))
-        rand = [score(sents, lambda i, s, n: random_tree(n, rng))
+        r["right_branching"] = score(sents, lambda _i, _s, n: right_branching(n))
+        r["left_branching"] = score(sents, lambda _i, _s, n: left_branching(n))
+        rand = [score(sents, lambda _i, _s, n: random_tree(n, rng))
                 for rng in (np.random.default_rng(k) for k in range(10))]
         r["random"] = {k: float(np.mean([x[k] for x in rand])) for k in rand[0]}
         r["oracle_binary"] = oracle_score(sents)
@@ -67,7 +62,7 @@ def main(ptb, emb_dir, out, max_len=10):
             for dim in dims:
                 proj = Projection(emb, train, dim, key=key)
                 r[f"adjacent_clustering_{emb_name}_d{dim}"] = score(
-                    sents, lambda i, s, n: adjacent_clustering(proj.sentence(s)))
+                    sents, lambda _i, s, _n: adjacent_clustering(proj.sentence(s)))
         results[split] = r
         print(split, json.dumps({k: (v["corpus_f1"], v["sentence_f1"]) if isinstance(v, dict) else v
                                  for k, v in r.items()}, indent=1), flush=True)

@@ -34,8 +34,9 @@ def batched_inside(rbn, X, return_trees=False, span_mask=None):
     :param X: tensor (B, n, D) with B sentences of the same length n
     :param return_trees: also return the max trees (list of span sets)
     :param span_mask: [optional] bool tensor (B, n + 1, n + 1); only spans ``[start, end]`` that are True are allowed.
-     With the spans of a single binary tree, this gives the *exact* joint log-likelihood ``log p(Y, tree)`` (only one
-     component survives at each cell, so there is no moment-matching approximation)
+     With the spans of a single binary tree, this gives the joint log-likelihood ``log p(Y, tree)``. For M=1 it is
+     exact (only one component survives at each cell, so there is no moment matching); for M>1 the M mixture
+     components of each cell are still moment-matched, so it is approximate.
     :return: marginal log-likelihoods (B,) [and trees]
     """
     B, n, D = X.shape

@@ -7,7 +7,6 @@ Example::
 """
 import argparse
 import json
-import math
 import os
 import pickle
 import time
@@ -16,7 +15,7 @@ from collections import defaultdict
 import numpy as np
 import torch
 
-from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences, Projection, BracketScore, mbr_tree,
+from common import (DEV_SECTIONS, TEST_SECTIONS, load_sentences, training_sentences, Projection, BracketScore, mbr_tree,
                     right_branching, left_branching)
 from model import make_rbn, binary_transition
 from fast_inside import batched_inside
@@ -79,7 +78,11 @@ def evaluate(rbn, sents, X, batch_size=256, exact=False):
 
 
 def mbr_evaluate(rbn, sents, X, max_sents):
-    """Trees maximising the expected number of correct nodes, from rbnet's outside pass (slow, so on a subset)."""
+    """
+    Trees maximising the expected number of correct nodes, from rbnet's outside pass (slow, so on a subset). Sentences
+    whose outside pass fails numerically are skipped (counted as ``failed``), so the scores refer to a (possibly
+    biased) subset and are not directly comparable to scores on all sentences.
+    """
     score = BracketScore()
     failed = 0
     with torch.no_grad():
@@ -153,11 +156,13 @@ def main():
     p.add_argument("--term-std", type=float, default=0.5)
     p.add_argument("--reg", type=float, default=1e-2)
     p.add_argument("--exact", action="store_true", help="train/evaluate with the exact likelihood (all trees; "
-                                                         "exact only for M=1, use with short sentences)")
+                                                         "requires --components 1, use with short sentences)")
     p.add_argument("--mbr", type=int, default=0, help="number of dev sentences for MBR evaluation (0: none)")
     p.add_argument("--time-limit", type=float, default=None, help="stop training after this many hours")
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
+    if args.exact and args.components > 1:
+        p.error("--exact requires --components 1")
 
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(int(os.environ.get("SLURM_CPUS_PER_TASK", 1)))
@@ -166,9 +171,8 @@ def main():
     t0 = time.time()
 
     eval_max = args.eval_max_len or args.max_len
-    train = load_sentences(args.ptb, TRAIN_SECTIONS, args.min_len, args.max_len)
-    if args.max_train is not None and len(train) > args.max_train:
-        train = [train[i] for i in sorted(rng.choice(len(train), args.max_train, replace=False))]
+    # the subsample is the first use of rng (analysis scripts reproduce it via common.training_sentences_of_run)
+    train = training_sentences(args.ptb, args.min_len, args.max_len, max_train=args.max_train, rng=rng)
     dev = load_sentences(args.ptb, DEV_SECTIONS, 2, eval_max)
     test = load_sentences(args.ptb, TEST_SECTIONS, 2, eval_max)
     # standard unsupervised-parsing protocol (Klein & Manning): evaluate on all WSJ sentences up to the length limit
@@ -186,6 +190,7 @@ def main():
     opt = torch.optim.Adam(rbn.parameters(), lr=args.lr)
 
     history = []
+    errors = defaultdict(int)  # batches skipped because of numerical problems, by error message
     res, _ = evaluate(rbn, dev, Xdev, exact=args.exact)
     history.append(dict(epoch=0, **{f"dev_{k}": v for k, v in res.items()}))
     print(json.dumps(history[-1]), flush=True)
@@ -199,11 +204,19 @@ def main():
             opt.zero_grad()
             try:
                 ll = exact_marginal(rbn, xb) if args.exact else batched_inside(rbn, xb)
-                loss = -ll.sum() / xb.shape[0] / xb.shape[1]
+                # normalise by a full batch, so smaller (left-over) batches get proportionally smaller weight and the
+                # objective is the corpus log-likelihood per word (up to a constant)
+                loss = -ll.sum() / args.batch_size / xb.shape[1]
                 if not torch.isfinite(loss):
                     raise RuntimeError("non-finite loss")
                 loss.backward()
             except (RuntimeError, torch.linalg.LinAlgError) as e:
+                # numerical failures (non-PD covariances, non-finite loss) skip the batch; report each kind of error
+                # once, so that systematic bugs (e.g. shape errors) do not go unnoticed
+                msg = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+                if msg not in errors:
+                    print(f"skipping batch: {msg}", flush=True)
+                errors[msg] += 1
                 skipped += 1
                 continue
             torch.nn.utils.clip_grad_norm_(rbn.parameters(), 10.)

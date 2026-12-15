@@ -162,9 +162,12 @@ def check(n=6, dim=3, B=3):
     fast, trees = tree_log_likelihoods(rbn, X)
     slow = tree_log_likelihoods_masked(rbn, X)
     # compare as sets of (tree -> value)
-    ref = {frozenset(t): float(v) for t, v in zip(all_trees(n), slow[0])}
-    diff = max(abs(ref[frozenset(t)] - float(v)) for t, v in zip(trees, fast[0]))
+    diff = 0.
+    for b in range(B):
+        ref = {frozenset(t): float(v) for t, v in zip(all_trees(n), slow[b])}
+        diff = max(diff, max(abs(ref[frozenset(t)] - float(v)) for t, v in zip(trees, fast[b])))
     print(f"n={n}: {len(trees)} trees, max |fast - masked| = {diff:.2e}")
+    return diff
 
 
 if __name__ == "__main__":

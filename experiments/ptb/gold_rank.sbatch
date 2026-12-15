@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: sbatch diagnose.sbatch <out.json> <run dir> [<run dir> ...]
+# usage: sbatch gold_rank.sbatch <out.json> <run dir> [<run dir> ...]
 #SBATCH -J rbn-rank
 #SBATCH -p cpu
 #SBATCH -c 1

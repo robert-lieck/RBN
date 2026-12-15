@@ -16,6 +16,25 @@ def load_sentences(ptb_file, sections, min_len=2, max_len=10):
     return [s for sec in sections for s in data[sec] if min_len <= len(s["words"]) <= max_len]
 
 
+def training_sentences(ptb_file, min_len, max_len, max_train=None, seed=None, rng=None):
+    """
+    Training sentences, randomly subsampled to ``max_train`` if given. The subsample is drawn first from
+    ``rng`` (or a fresh ``np.random.default_rng(seed)``), so that analysis scripts can reproduce the subsample (and with
+    it the PCA projection) of a training run from its stored arguments.
+    """
+    train = load_sentences(ptb_file, TRAIN_SECTIONS, min_len, max_len)
+    if max_train is not None and len(train) > max_train:
+        rng = np.random.default_rng(seed) if rng is None else rng
+        train = [train[i] for i in sorted(rng.choice(len(train), max_train, replace=False))]
+    return train
+
+
+def training_sentences_of_run(ptb_file, run_args):
+    """The training sentences (incl. subsample) of a run, from the ``args`` stored in its ``results.json``."""
+    return training_sentences(ptb_file, run_args["min_len"], run_args["max_len"],
+                              max_train=run_args.get("max_train"), seed=run_args.get("seed", 0))
+
+
 class Projection:
     """
     Linear projection of word embeddings to ``dim`` dimensions: PCA on the token-weighted embeddings of the training
@@ -118,6 +137,11 @@ class BracketScore:
         self.sent_f1 = []
 
     def add(self, gold, pred, n):
+        """
+        Add a sentence. Trivial spans (single words and the whole sentence) are removed. Sentences without
+        non-trivial gold spans (e.g. flat sentences, n=2) count towards corpus precision but are excluded from the
+        sentence-level F1 (conventions differ here; others count them with F1 = 0 or 1).
+        """
         gold, pred = nontrivial(gold, n), nontrivial(pred, n)
         tp = len(gold & pred)
         self.tp += tp

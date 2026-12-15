@@ -34,6 +34,19 @@ python fast_inside.py   # checks against rbnet
 python exact.py         # checks the exact DP against masked inside passes
 ```
 
+## Evaluation caveats
+
+- Bracket scores remove trivial spans (single words, whole sentence). Sentences without non-trivial gold spans count
+  towards corpus precision but are excluded from the sentence-level F1; other papers' conventions differ, so compare
+  sentence F1 with care.
+- MBR scores (`--mbr`, `mbr_eval.py`) skip sentences whose (approximate) outside pass fails numerically and report
+  their number as `failed`; the scores then refer to a possibly biased subset.
+- `diagnose.py`'s `log p(Y, T)` is exact only for M = 1 (for M > 1 the mixture components of each cell are
+  moment-matched).
+- The word2vec embeddings (`embeddings.py`) are trained on the text of all WSJ sections, including dev and test (no
+  trees are used). `wsj_all` evaluates on all sections including training (Klein & Manning protocol).
+- Analysis scripts rebuild the PCA projection from the run's stored arguments, including the `--max-train` subsample.
+
 ## Notes on rbnet
 
 - `LogProb` projects gradients by subtracting their mean, which is not the tangent space of the normalisation

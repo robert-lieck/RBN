@@ -15,7 +15,7 @@ import sys
 import numpy as np
 import torch
 
-from common import (TRAIN_SECTIONS, load_sentences, Projection, BracketScore, mbr_tree, right_branching,
+from common import (training_sentences_of_run, load_sentences, Projection, BracketScore, mbr_tree, right_branching,
                     left_branching)
 from model import make_rbn
 
@@ -23,7 +23,7 @@ from model import make_rbn
 def load(ptb, run_dir):
     with open(os.path.join(run_dir, "results.json")) as f:
         a = json.load(f)["args"]
-    train = load_sentences(ptb, TRAIN_SECTIONS, a["min_len"], a["max_len"])
+    train = training_sentences_of_run(ptb, a)
     sents = load_sentences(ptb, [f"{i:02d}" for i in range(25)], 2, a["eval_max_len"] or a["max_len"])
     with open(a["emb"], "rb") as f:
         proj = Projection(pickle.load(f), train, a["dim"], whiten=a["whiten"], key=a.get("input", "words"))

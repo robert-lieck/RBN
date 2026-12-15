@@ -1,6 +1,7 @@
 """
-Does the trained RBN prefer the gold trees? For each sentence, compute the *exact* joint log-likelihood
-``log p(Y, T)`` (see ``span_mask`` in :func:`fast_inside.batched_inside`) for different trees T: the gold tree
+Does the trained RBN prefer the gold trees? For each sentence, compute the joint log-likelihood ``log p(Y, T)`` (see
+``span_mask`` in :func:`fast_inside.batched_inside`; exact for M=1, moment-matched over mixture components for M>1)
+for different trees T: the gold tree
 (n-ary nodes binarised to the right, and to the left), the purely right- and left-branching trees, and the RBN's own
 max tree; also the (approximate) marginal ``log p(Y)``. Reports averages per word and how often each tree beats the
 gold tree.
@@ -18,7 +19,7 @@ from collections import defaultdict
 import numpy as np
 import torch
 
-from common import TRAIN_SECTIONS, load_sentences, Projection, right_branching, left_branching
+from common import training_sentences_of_run, load_sentences, Projection, right_branching, left_branching
 from model import make_rbn
 from fast_inside import batched_inside
 from train import batches_by_length
@@ -57,7 +58,7 @@ def mask(spans_list, n):
 def diagnose(ptb, run_dir, n_max=2000):
     with open(os.path.join(run_dir, "results.json")) as f:
         a = json.load(f)["args"]
-    train = load_sentences(ptb, TRAIN_SECTIONS, a["min_len"], a["max_len"])
+    train = training_sentences_of_run(ptb, a)
     sents = load_sentences(ptb, ["22", "23"], 3, a["eval_max_len"] or a["max_len"])[:n_max]
     with open(a["emb"], "rb") as f:
         proj = Projection(pickle.load(f), train, a["dim"], whiten=a["whiten"], key=a.get("input", "words"))

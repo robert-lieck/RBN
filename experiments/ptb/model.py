@@ -5,7 +5,6 @@ Gaussian RBN with *learnable* linear maps for the binary transition.
 language we want the model to learn how a parent relates to its left and right child, so here the ``M`` left and right
 maps are parameters (initialised near the identity), and each mixture component acts like a "rule".
 """
-import math
 
 import torch
 

@@ -9,7 +9,6 @@ Usage::
     python gold_rank.py <ptb.pkl> <out.json> <run_dir> [<run_dir> ...]
 """
 import json
-import math
 import os
 import sys
 
