@@ -110,7 +110,9 @@
 shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">N)</span></code> with <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">n_groups</span> <span class="pre">*</span> <span class="pre">P</span></code> particles, ordered by group (<code class="docutils literal notranslate"><span class="pre">P</span></code> particles per group, <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">&gt;=</span> <span class="pre">K</span></code>).
 Each group gets at least <code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> slots (if <code class="docutils literal notranslate"><span class="pre">n_groups</span> <span class="pre">*</span> <span class="pre">min_per_group</span> <span class="pre">&lt;=</span> <span class="pre">K</span></code>, otherwise no
 stratification), the rest proportional to the tempered group mass; within a group, particles are selected by
-systematic resampling with probabilities <img class="math" src="../_images/math/aa6fec6386cb321d87dbbef96a4cb14df5a6ffe9.svg" alt="\pi \propto w^\alpha"/> and reweighted by <img class="math" src="../_images/math/81d9c2fcc40f373747da7ad8f5a8bc0b1f3bc115.svg" alt="w / (K_g \pi)"/>.</p>
+systematic resampling with probabilities <img class="math" src="../_images/math/aa6fec6386cb321d87dbbef96a4cb14df5a6ffe9.svg" alt="\pi \propto w^\alpha"/> and reweighted by <img class="math" src="../_images/math/81d9c2fcc40f373747da7ad8f5a8bc0b1f3bc115.svg" alt="w / (K_g \pi)"/>.
+Unlike <a class="reference internal" href="rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a>, <code class="docutils literal notranslate"><span class="pre">min_per_group=0</span></code> switches stratification off, and zero-weight particles are not
+dropped beforehand (a group with only zero weights is sampled uniformly and keeps zero weights).</p>
 </dd></dl>
 
 </section>

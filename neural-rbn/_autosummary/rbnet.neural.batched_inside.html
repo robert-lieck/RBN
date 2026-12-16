@@ -114,7 +114,8 @@ The cost is one encoder and one decoder call per span length.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>model</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a></span>) – <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a> (only uses its modules and settings)</p></li>
-<li><p><strong>Y</strong> – observations of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n,</span> <span class="pre">obs_dim)</span></code></p></li>
+<li><p><strong>Y</strong> – observations of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n,</span> <span class="pre">obs_dim)</span></code> (or <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n)</span></code> for one-dimensional observations); converted to
+the model’s dtype and device</p></li>
 <li><p><strong>return_charts</strong> – also return the list of <a class="reference internal" href="rbnet.neural.BatchedChart.html#rbnet.neural.BatchedChart" title="rbnet.neural.BatchedChart"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchedChart</span></code></a> per span length (index <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">-</span> <span class="pre">1</span></code>)</p></li>
 </ul>
 </dd>

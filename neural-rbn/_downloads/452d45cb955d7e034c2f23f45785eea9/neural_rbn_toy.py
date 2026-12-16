@@ -93,11 +93,21 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     params = [p for p in (model.parameters() if params is None else params) if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
     hist, first = [], 0
+    settings = dict(lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
+                    noise_warmup=noise_warmup, k_warmup=list(k_warmup),
+                    curriculum_epochs=None if curriculum is None else curriculum[0])
     if checkpoint is not None and os.path.exists(checkpoint):
         state = torch.load(checkpoint)
+        saved = state.get("settings", {})
+        changed = {key: (saved[key], val) for key, val in settings.items()
+                   if key in saved and key != "epochs" and saved[key] != val}
+        if changed:
+            raise RuntimeError(f"checkpoint {checkpoint} was written with different settings (saved, now): {changed}")
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         hist, first = state["hist"], state["epoch"] + 1
+        if "rng" in state:
+            torch.set_rng_state(state["rng"])
         print(f"[{name}] resumed from {checkpoint} at epoch {first}", flush=True)
     decoders = []
     if noise_warmup > 0:
@@ -143,7 +153,8 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
             tot_n += n_obs
         hist.append(tot / tot_n)
         if checkpoint is not None:
-            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "hist": hist, "epoch": epoch},
+            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "hist": hist, "epoch": epoch,
+                        "settings": settings, "rng": torch.get_rng_state()},
                        checkpoint + ".tmp")
             os.replace(checkpoint + ".tmp", checkpoint)
         if epoch % log_every == 0:
@@ -152,7 +163,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
 
 
 @torch.no_grad()
-def evaluate_particle(model, data, k, reps=4, batched=False):
+def evaluate_particle(model, data, k, reps=4, batched=False, eval_batch_size=16):
     """Held-out log-likelihood per observation (log-mean-exp over reps) and tree-span F1 against true trees."""
     set_particles(model, k)
     lls, f1s = [], []
@@ -160,7 +171,9 @@ def evaluate_particle(model, data, k, reps=4, batched=False):
         by_len = {}
         for y, tree in data:
             by_len.setdefault(len(y), []).append((y, tree))
-        for items in by_len.values():
+        chunks = [items[j:j + eval_batch_size] for items in by_len.values()
+                  for j in range(0, len(items), eval_batch_size)]
+        for items in chunks:
             Y = torch.stack([y for y, _ in items])
             ests = []
             for _ in range(reps):
@@ -254,10 +267,11 @@ def main():
     if not args.skip_ground_truth:
         print("== ground truth: amortised encoders ==", flush=True)
         gt_epochs = args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3)
-        results["gt_train"] = train(gt, [y for y, _ in train_data], gt_epochs, 1e-3 if args.batch_size <= 1 else args.lr,
+        results["gt_train"] = train(gt, [y for y, _ in train_data], gt_epochs, args.lr,
                                     args.k_train, name="GT encoders", batch_size=args.batch_size,
-                                    checkpoint=None if args.out is None else args.out.replace(".json", "_gt.ckpt"))
-        results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval, batched=args.batch_size > 1)
+                                    checkpoint=None if args.out is None else os.path.splitext(args.out)[0] + "_gt.ckpt")
+        results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval, batched=args.batch_size > 1,
+                                                eval_batch_size=args.batch_size)
         print("GT test LL/obs, tree F1:", results["gt_test"], flush=True)
 
     # Gaussian RBN baseline (paper model, moment matching), parameters learned
@@ -290,18 +304,19 @@ def main():
         cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components)
     results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                     name="neural RBN",
-                                    checkpoint=None if args.out is None else args.out.replace(".json", ".ckpt"),
+                                    checkpoint=None if args.out is None else os.path.splitext(args.out)[0] + ".ckpt",
                                     curriculum=(args.curriculum_epochs, short_data) if args.curriculum_epochs else None,
                                     noise_warmup=args.noise_warmup, encoder_objective=args.encoder_objective,
                                     k_warmup=tuple(args.k_warmup), batch_size=args.batch_size)
-    results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=args.batch_size > 1)
+    results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=args.batch_size > 1,
+                                               eval_batch_size=args.batch_size)
     print("neural RBN test LL/obs, tree F1:", results["neural_test"], flush=True)
 
     if args.out:
         with open(args.out, "w") as f:
             json.dump(results, f, indent=1)
         torch.save({"gt": gt.state_dict(), "neural": neural.state_dict(), "gauss": None if gauss is None else gauss.state_dict()},
-                   args.out.replace(".json", ".pt"))
+                   os.path.splitext(args.out)[0] + ".pt")
 
 
 if __name__ == "__main__":
