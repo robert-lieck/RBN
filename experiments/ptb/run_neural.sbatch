@@ -12,7 +12,9 @@
 P=/home2/ktxg52/claude-projects/recursive-bayesian-networks
 LINE=$(sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" "$1")
 NAME=${LINE%% *}
-ARGS=${LINE#* }
+ARGS=""
+[[ "$LINE" == *" "* ]] && ARGS=${LINE#* }
+if [[ -z "$NAME" ]]; then echo "no config line $SLURM_ARRAY_TASK_ID in $1"; exit 1; fi
 echo "$NAME: $ARGS"
 cd $P/RBN/experiments/ptb
 # re-running the same line resumes from $P/work/runs/$NAME/checkpoint.pt

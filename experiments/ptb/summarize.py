@@ -32,7 +32,7 @@ def main(runs_dir, baselines_file, *prefixes):
         a = r["args"]
         emb = os.path.basename(a["emb"]).replace(".pkl", "")
         mbr = fmt(fin["dev_mbr"]["corpus_f1"]) if "dev_mbr" in fin else "-"
-        print(f"| {name} | {emb} | {a['dim']} | {a['components']} | {'fixed' if a['fixed_maps'] else 'learned'} | "
+        print(f"| {name} | {emb} | {a['dim']} | {a.get('components', 'neural')} | {'fixed' if a.get('fixed_maps') else 'learned'} | "
               f"{fin['best_epoch']} | {fin['dev']['ll_per_word']:.2f} | {fmt(fin['wsj_all_init']['corpus_f1'])} | "
               f"{fmt(fin['wsj_all']['corpus_f1'])} | {fmt(fin['wsj_all']['sentence_f1'])} | "
               f"{fmt(fin['wsj_all'].get('sentence_f1_kim', float('nan')))} | {fmt(fin['test']['corpus_f1'])} | {fmt(fin['dev']['corpus_f1'])} | {mbr} |")

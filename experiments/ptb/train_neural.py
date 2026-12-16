@@ -133,7 +133,7 @@ def evaluate(model, sents, X, k, reps=4, batch_size=16, device="cpu"):
             trees[i] = mbr_tree(lm, n)
     for s, t in zip(sents, trees):
         n = len(s["words"])
-        score.add(s["spans"], t, n)
+        score.add(s["spans"], t, n, root_unary=s.get("root_unary", False))
         rb.add(right_branching(n), t, n)
         lb.add(left_branching(n), t, n)
     return dict(ll_per_word=total_ll / total_words, **score.result(), sim_right_branching=rb.result()["corpus_f1"],
@@ -149,15 +149,17 @@ def main():
     p.add_argument("--dim", type=int, default=20, help="observation dimension (PCA of the embeddings)")
     p.add_argument("--latent-dim", type=int, default=None, help="latent dimension (default: dim + 4)")
     p.add_argument("--hidden", type=int, nargs="*", default=[128, 128], help="hidden layers of all MLPs")
-    p.add_argument("--init-std", type=float, default=0.5, help="initial std of decoders and encoders")
+    p.add_argument("--init-std", type=float, default=0.5,
+                   help="initial std of decoders (and of encoders if --encoder-components 1)")
     p.add_argument("--encoder-components", type=int, default=2)
     p.add_argument("--encoder-objective", default="sleep", choices=["iwae", "sleep", "both"],
                    help="sleep: encoders only trained on the sleep loss, decoders on IWAE")
     p.add_argument("--sleep-samples", type=int, default=4)
     p.add_argument("--whiten", action="store_true")
     p.add_argument("--min-len", type=int, default=2)
-    p.add_argument("--max-len", type=int, default=8)
-    p.add_argument("--eval-max-len", type=int, default=None)
+    p.add_argument("--max-len", type=int, default=8, help="maximum training sentence length")
+    p.add_argument("--eval-max-len", type=int, default=None,
+                   help="maximum evaluation sentence length (default: --max-len; train.py defaults to 10 = WSJ10)")
     p.add_argument("--max-train", type=int, default=None)
     p.add_argument("--epochs", type=int, default=30)
     p.add_argument("--batch-size", type=int, default=16)
@@ -211,6 +213,7 @@ def main():
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         history, first, best = state["history"], state["epoch"] + 1, tuple(state["best"])
+        best_state = state["best_model"]
         rng.bit_generator.state = state["np_rng"]
         torch.set_rng_state(state["rng"])
         if state.get("cuda_rng") is not None and device.type == "cuda":
@@ -221,7 +224,7 @@ def main():
         history.append(dict(epoch=0, **{f"dev_{k}": v for k, v in res.items()}))
         print(json.dumps(history[-1]), flush=True)
         best = (res["ll_per_word"], 0)
-        torch.save(model.state_dict(), os.path.join(args.out, "best.pt"))
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     sleep_max_len = args.max_len
     for epoch in range(first, args.epochs + 1):
         t = time.time()
@@ -252,8 +255,10 @@ def main():
         print(json.dumps(history[-1]), flush=True)
         if res["ll_per_word"] > best[0]:
             best = (res["ll_per_word"], epoch)
-            torch.save(model.state_dict(), os.path.join(args.out, "best.pt"))
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        # one atomic write per epoch: training state and the best model so far
         torch.save(dict(model=model.state_dict(), opt=opt.state_dict(), history=history, epoch=epoch, best=list(best),
+                        best_model=best_state,
                         args=vars(args), np_rng=rng.bit_generator.state, rng=torch.get_rng_state(),
                         cuda_rng=torch.cuda.get_rng_state(device) if device.type == "cuda" else None), ckpt + ".tmp")
         os.replace(ckpt + ".tmp", ckpt)
@@ -262,7 +267,8 @@ def main():
             break
 
     # final evaluation with the model of best dev likelihood (model selection without trees)
-    model.load_state_dict(torch.load(os.path.join(args.out, "best.pt"), map_location=device))
+    torch.save(best_state, os.path.join(args.out, "best.pt"))
+    model.load_state_dict(best_state)
     model.eval()
     torch.manual_seed(args.seed + 1)  # evaluation noise independent of how training ended
     final = dict(best_epoch=best[1])
