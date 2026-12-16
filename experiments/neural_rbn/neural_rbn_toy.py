@@ -1,6 +1,6 @@
 """
-Neural RBN proof of concept on toy data
-=======================================
+Neural RBN on toy data
+======================
 
 Sequences are generated from a *non-linear* RBN (2D latent variables, tanh-rotations as split functions). We train
 
@@ -10,9 +10,8 @@ Sequences are generated from a *non-linear* RBN (2D latent variables, tanh-rotat
 and compare held-out log-likelihoods and recovered tree structure. The ground-truth likelihood is estimated with the
 same particle method, using the true decoders and encoders trained for them (amortised inference only).
 
-Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery; about 15 min per seed on one thread).
-The arguments of each run are stored in its JSON output (``--out``), which records the exact settings behind the
-results in the documentation.
+Run as ``python experiments/neural_rbn/neural_rbn_toy.py [--quick]`` (about 15 min per seed on one thread).
+The arguments of each run are stored in its JSON output (``--out``).
 """
 import argparse
 import json

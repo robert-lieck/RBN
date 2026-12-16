@@ -3,7 +3,7 @@ Timing of the batched particle inside pass
 ==========================================
 
 Forward and forward+backward time per sequence of :func:`rbnet.neural.batched_inside` for random inputs, on CPU or GPU.
-Run as ``python examples/neural_rbn_benchmark.py [--device cuda]`` (not part of the gallery).
+Run as ``python experiments/neural_rbn/neural_rbn_benchmark.py [--device cuda]``.
 """
 import argparse
 from time import perf_counter

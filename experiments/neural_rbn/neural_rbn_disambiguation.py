@@ -14,7 +14,7 @@ We compare terminal proposals (unimodal, ignoring flips; the exact local posteri
 resampling settings (tempering ``alpha``, minimum particles per split) and report the bias of the log-likelihood
 estimate, separately for sequences with and without flipped observations.
 
-Run as ``python examples/neural_rbn_disambiguation.py`` (a few minutes on one CPU).
+Run as ``python experiments/neural_rbn/neural_rbn_disambiguation.py`` (a few minutes on one CPU).
 """
 import argparse
 import json

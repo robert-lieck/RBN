@@ -1,6 +1,6 @@
 r"""
 Particle-based (importance sampling) inside algorithm for RBNs with continuous non-terminal variables and arbitrary,
-e.g. neural, transition densities (*neural RBNs*). This is a proof of concept.
+e.g. neural, transition densities (*neural RBNs*).
 
 Overview
 --------
