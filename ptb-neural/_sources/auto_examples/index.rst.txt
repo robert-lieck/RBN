@@ -1,0 +1,228 @@
+:orphan:
+
+Gallery and Examples
+====================
+
+
+
+.. raw:: html
+
+  <div id='sg-tag-list' class='sphx-glr-tag-list'></div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbnails">
+
+.. thumbnail-parent-div-open
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Plot Vector/Gradient Field">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_vec_grad_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_vec_grad`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Plot Vector/Gradient Field</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Forward and forward+backward time per sequence of rbnet.neural.batched_inside for random inputs, on CPU or GPU. Run as python examples/neural_rbn_benchmark.py [--device cuda] (not part of the gallery).">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_neural_rbn_benchmark_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neural_rbn_benchmark`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Timing of the batched particle inside pass</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This example defines the Gaussian RBN from the paper (Lieck &amp; Rohrmeier, 2021), computes the marginal likelihood of a sequence, and fits the model parameters by gradient descent. See /gaussian_rbn for how this implementation relates to the general RBN formulation and to the original paper code.">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_gaussian_RBN_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_gaussian_RBN`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Gaussian RBN</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="For a fixed linear-Gaussian RBN (exact likelihood available), learn MLP encoders from scratch with">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_neural_rbn_proposals_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neural_rbn_proposals`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Training proposals (encoders) for a fixed generative model</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This examples goes through all the steps involved in defining a discrete RBN for sequential data.">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_discrete_RBN_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_discrete_RBN`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Discrete RBN</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This script reproduces the quantitative evaluation on synthetic data from Section 3.1 of the paper (Lieck &amp; Rohrmeier, 2021; details in Appendix C.1): precision, recall, and F1 score of the inferred trees w.r.t. the ground-truth trees for 500 test sequences per noise level, comparing">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_synthetic_evaluation_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/synthetic_evaluation`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Synthetic data: quantitative evaluation (paper Figure 6a)</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This is an example of defining a simple discrete RBN equivalent to a PCFG using the AbstractedPCFG class.">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_PCFG_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_PCFG`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Abstracted PCFGs</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="This example reproduces the qualitative results on synthetic data from the paper (Lieck &amp; Rohrmeier, 2021, Figure 8 in Appendix C.1): we sample noisy time series from a hierarchical model, and infer the tree structure with a Gaussian RBN and with a baseline based on change point detection and hierarchical clustering (HC/CPD).">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_synthetic_data_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_synthetic_data`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Synthetic data: tree induction (paper Figure 8)</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="A linear-Gaussian RBN (identity maps, as in rbnet.neural.ParticleRBN.linear_gaussian) whose observations are generated, with probability flip_prob, from the sign-flipped latent F x (first dimension negated) instead of x (rbnet.neural.SignFlipGaussian). Locally, the latent behind an observation is therefore bimodal, with the flipped mode being the minority mode for small flip_prob. Which mode is correct can only be decided from the context (siblings and ancestors). This is exactly the situation where exact dynamic programming keeps the locally unlikely solution, but sampling may lose it. The exact likelihood is still available by enumerating trees and flip patterns (rbnet.neural.exact_linear_gaussian_log_likelihood).">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_neural_rbn_disambiguation_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neural_rbn_disambiguation`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Delayed disambiguation: does particle inference keep locally unlikely modes?</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Sequences are generated from a non-linear RBN (2D latent variables, tanh-rotations as split functions). We train">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_neural_rbn_toy_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neural_rbn_toy`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Neural RBN proof of concept on toy data</div>
+    </div>
+
+
+.. thumbnail-parent-div-close
+
+.. raw:: html
+
+    </div>
+
+
+.. toctree::
+   :hidden:
+
+   /auto_examples/plot_vec_grad
+   /auto_examples/neural_rbn_benchmark
+   /auto_examples/plot_gaussian_RBN
+   /auto_examples/neural_rbn_proposals
+   /auto_examples/plot_discrete_RBN
+   /auto_examples/synthetic_evaluation
+   /auto_examples/plot_PCFG
+   /auto_examples/plot_synthetic_data
+   /auto_examples/neural_rbn_disambiguation
+   /auto_examples/neural_rbn_toy
+
+
+.. only:: html
+
+  .. container:: sphx-glr-footer sphx-glr-footer-gallery
+
+    .. container:: sphx-glr-download sphx-glr-download-python
+
+      :download:`Download all examples in Python source code: auto_examples_python.zip </auto_examples/auto_examples_python.zip>`
+
+    .. container:: sphx-glr-download sphx-glr-download-jupyter
+
+      :download:`Download all examples in Jupyter notebooks: auto_examples_jupyter.zip </auto_examples/auto_examples_jupyter.zip>`
+
+
+.. only:: html
+
+ .. rst-class:: sphx-glr-signature
+
+    `Gallery generated by Sphinx-Gallery <https://sphinx-gallery.github.io>`_

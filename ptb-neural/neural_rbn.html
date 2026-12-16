@@ -1,0 +1,728 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural RBNs (proof of concept) &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Gallery and Examples" href="auto_examples/index.html" />
+    <link rel="prev" title="Gaussian RBNs" href="gaussian_rbn.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Neural RBNs (proof of concept)</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#model">Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#particle-inside-algorithm">Particle inside algorithm</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#keeping-coverage">Keeping coverage</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#validation-against-exact-results">Validation against exact results</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#toy-experiment-non-linear-grammar">Toy experiment: non-linear grammar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#diagnostics">Diagnostics</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#stuck-runs-are-a-bad-optimum-not-a-weak-estimator">Stuck runs are a bad optimum, not a weak estimator</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#proposals-must-be-able-to-represent-multi-modality-delayed-disambiguation">Proposals must be able to represent multi-modality (delayed disambiguation)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#training-encoders-sleep-phase-beats-iwae">Training encoders: sleep phase beats IWAE</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#stuck-runs-on-the-toy-data-what-does-not-help">Stuck runs on the toy data: what does not help</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-stuck-solution-is-a-reflection-trap">The stuck solution is a reflection trap</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#batched-inside-pass">Batched inside pass</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next-steps">Next steps</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Neural RBNs (proof of concept)</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="neural-rbns-proof-of-concept">
+<h1>Neural RBNs (proof of concept)<a class="headerlink" href="#neural-rbns-proof-of-concept" title="Link to this heading"></a></h1>
+<p>This page describes the particle-based inside algorithm in <a class="reference internal" href="_autosummary/rbnet.neural.html#module-rbnet.neural" title="rbnet.neural"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.neural</span></code></a>. It allows RBNs with arbitrary
+transition densities, e.g. small MLPs, instead of the linear-Gaussian transitions of <a class="reference internal" href="gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a>. Inside
+probabilities cannot be computed in closed form for such transitions, so they are approximated by weighted samples
+(particles). The structure (the sum over trees) is still marginalised exactly with the CYK-style inside recursion.
+Only the continuous variables are sampled.</p>
+<p>This is a first prototype to check that the basic principle works. Status: the estimator is unbiased and matches exact
+results; a neural RBN learns a non-linear toy grammar that the Gaussian RBN cannot represent (see results below).</p>
+<section id="model">
+<h2>Model<a class="headerlink" href="#model" title="Link to this heading"></a></h2>
+<p>There is a single continuous non-terminal variable type <img class="math" src="_images/math/37b720dbbafa8c76912e5db44089aa11394c58ee.svg" alt="x \in \mathbb{R}^D"/>. Every node either terminates
+(probability <img class="math" src="_images/math/986281887a4f774830e9b9c0bd23fb3449f76653.svg" alt="p_S(\mathrm{term})"/>) and generates an observation <img class="math" src="_images/math/5af23065ad0827a09653acc687e3be4ddadd244f.svg" alt="y \sim p_T(y \mid x)"/>, or splits into
+two children <img class="math" src="_images/math/c362907603a75c92d97fead9e82be2d1caf1410e.svg" alt="(x_L, x_R) \sim p_N(x_L, x_R \mid x)"/>. The root has prior <img class="math" src="_images/math/58683b58112fd7f11a3d0b589ae7085180dbfba9.svg" alt="p_P(x)"/>. In a neural RBN, the
+<em>decoders</em> <img class="math" src="_images/math/375144497db89b9107fee3e97cde70b8ea25f782.svg" alt="p_T"/> and <img class="math" src="_images/math/0254e6fb4ac4ac4b80944cb6eda75eaaf3ef8686.svg" alt="p_N"/> are diagonal Gaussians whose means (and optionally standard deviations) are
+MLPs (<a class="reference internal" href="_autosummary/rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian" title="rbnet.neural.ConditionalDiagGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConditionalDiagGaussian</span></code></a>). Each decoder is paired with an <em>encoder</em>, an amortised
+proposal in the reverse direction: <img class="math" src="_images/math/3246c3f110d1f1bd6a729f1acf7fdc491f37f011.svg" alt="q_T(x \mid y)"/> and <img class="math" src="_images/math/fe1ea946e71f278b42824b7d5b188c2f24c49c5d.svg" alt="q_N(x \mid x_L, x_R)"/>.</p>
+</section>
+<section id="particle-inside-algorithm">
+<h2>Particle inside algorithm<a class="headerlink" href="#particle-inside-algorithm" title="Link to this heading"></a></h2>
+<p>Each chart cell <img class="math" src="_images/math/3dfbf98440f131a6d6a26cc0da96bf3c9dc1c4aa.svg" alt="(i, k)"/> holds <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> weighted particles that represent the inside probability as a
+(non-normalised) measure, <img class="math" src="_images/math/cab38b0183426ff423bdfe15a61fa6632abe26fe.svg" alt="\beta(x_{i:k})\,dx_{i:k} \approx \sum_m w^{(m)}_{i:k}\,\delta(x_{i:k} - x^{(m)}_{i:k})"/>.
+They are computed bottom-up by backward importance sampling, as in the <em>Autoencoding RBNs</em> notes:</p>
+<ol class="arabic">
+<li><p><strong>Terminal cells</strong>: draw <img class="math" src="_images/math/ab8d114db24f9a21ae51fc0b2a772d6d78c75d49.svg" alt="x^{(m)} \sim q_T(x \mid y_{i+1})"/> with
+<img class="math" src="_images/math/8538ede00beaf96679454a0e42faa31628c15448.svg" alt="w^{(m)} = p_S(\mathrm{term})\,p_T(y_{i+1} \mid x^{(m)}) / (K\,q_T(x^{(m)} \mid y_{i+1}))"/>.</p></li>
+<li><p><strong>Non-terminal cells</strong>, for every split point <img class="math" src="_images/math/e3fc28292267f066fee7718c64f4bbfece521f24.svg" alt="j"/>: pair up child particles, propose a parent for each pair and
+weight it:</p>
+<div class="math">
+<p><img src="_images/math/957a2382b78a62c777925f44282a64f898988081.svg" alt="w = p_S(\mathrm{non\text{-}term})\,
+    \frac{p_N(x^{(a)}_{i:j}, x^{(b)}_{j:k} \mid x)}{q_N(x \mid x^{(a)}_{i:j}, x^{(b)}_{j:k})}\,
+    w^{(a)}_{i:j}\,w^{(b)}_{j:k}\,\frac{K_{i:j}K_{j:k}}{P}."/></p>
+</div><p>Instead of all <img class="math" src="_images/math/8c56ed829cfe7d93307bff76321eaa816a5323c4.svg" alt="K^2"/> pairs, <img class="math" src="_images/math/c2aa3dff9bffb099e9dff196fd36aed56ec16baf.svg" alt="P"/> pairs are taken from random matchings (<code class="docutils literal notranslate"><span class="pre">pairs_factor</span></code> matchings of
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> pairs each). Every pair is equally likely to be picked, so the factor <img class="math" src="_images/math/62c3a5e953dcbff6308f556a1f9677564ab31e27.svg" alt="K_{i:j}K_{j:k}/P"/> keeps the
+estimate unbiased. <code class="docutils literal notranslate"><span class="pre">all_pairs=True</span></code> uses all combinations.</p>
+</li>
+<li><p><strong>Sum over split points</strong>: the particle sets of all split points (and both transitions) are pooled. Adding
+measures is exactly the sum in the inside recursion; this is the stratified multiple importance sampling from the
+notes.</p></li>
+<li><p><strong>Reduction to K particles</strong> (<a class="reference internal" href="_autosummary/rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a>), see below.</p></li>
+<li><p><strong>Root</strong>: <img class="math" src="_images/math/ccb7229a67d605d523c8a9f474301c3dd5eff29c.svg" alt="\hat p(Y) = \sum_m w^{(m)}_{0:n}\,p_P(x^{(m)}_{0:n})"/>.</p></li>
+</ol>
+<p><img class="math" src="_images/math/1a301cff3b01b03256ae07c280c404abdd72c05d.svg" alt="\hat p(Y)"/> is an unbiased estimate of the marginal likelihood. So <img class="math" src="_images/math/b9852ab70c6b5fd90fa62dc0ad04664d01437c20.svg" alt="\mathbb{E}[\log \hat p(Y)] \le \log
+p(Y)"/> is an IWAE-style lower bound, and the model is trained end-to-end by maximising <img class="math" src="_images/math/87455b7a93e08a6231f47438b76194a6afe31647.svg" alt="\log\hat p(Y)"/>. Proposals
+are reparameterised. Resampling indices are treated as constants, but gradients still flow through the weights of the
+selected particles. Dropping the score-function terms of these discrete choices makes the gradient a <em>biased</em> estimate
+of the gradient of the bound (as usual for differentiable particle methods). Mixture encoders are not reparameterised,
+so they get no gradient from this objective and have to be trained with the sleep loss.</p>
+<p>Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
+root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
+(<a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sample_tree()</span></code></a>).</p>
+<section id="keeping-coverage">
+<h3>Keeping coverage<a class="headerlink" href="#keeping-coverage" title="Link to this heading"></a></h3>
+<p>Exact dynamic programming never loses a partial solution that looks bad locally but later turns out to be the only
+good one. With sampling, two things could be lost:</p>
+<ul class="simple">
+<li><p><strong>Structure: never lost.</strong> Every span still gets its own cell with <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> particles, however small its inside
+probability is. The reduction step also stratifies over split points: each split point keeps at least
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> particles, and the remaining budget is shared in proportion to (tempered) mass. This needs
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> to be at least the number of split points (times <code class="docutils literal notranslate"><span class="pre">min_per_group</span></code>); for longer spans with small
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/>, stratification is weakened or switched off and split points can be lost.</p></li>
+<li><p><strong>Regions of the continuous space: can be lost.</strong> Within a split point, particles are selected with probability
+<img class="math" src="_images/math/0c57b13bf3d4aacda9526a6a14e32545d5e5d494.svg" alt="\pi_m \propto w_m^\alpha"/> and reweighted by <img class="math" src="_images/math/58e6246e3c3e0c0a70476cddb157fee2c8184b44.svg" alt="w_m/(K_g\pi_m)"/>. <img class="math" src="_images/math/46cd38352da007b0cec87eff4010bff9d2b34d84.svg" alt="\alpha=1"/> is standard
+importance resampling, <img class="math" src="_images/math/56287969ceb4c20803c10625b497c9183cff7992.svg" alt="\alpha&lt;1"/> keeps more low-weight particles alive, and <img class="math" src="_images/math/8448af3bc24e5f454f7dbebb98ee0af1af25e7f3.svg" alt="\alpha=0"/> is uniform
+subsampling. Systematic resampling is used within groups.</p></li>
+</ul>
+<p>All of these choices are unbiased, because they only change <em>which</em> particles are kept, and the weights correct for
+that. They differ in variance.</p>
+</section>
+</section>
+<section id="validation-against-exact-results">
+<h2>Validation against exact results<a class="headerlink" href="#validation-against-exact-results" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.linear_gaussian" title="rbnet.neural.ParticleRBN.linear_gaussian"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.linear_gaussian()</span></code></a> builds a linear-Gaussian RBN with
+identity maps (the same model as <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a>). Its exact marginal likelihood can be computed
+by enumerating all trees (<a class="reference internal" href="_autosummary/rbnet.neural.exact_linear_gaussian_log_likelihood.html#rbnet.neural.exact_linear_gaussian_log_likelihood" title="rbnet.neural.exact_linear_gaussian_log_likelihood"><code class="xref py py-func docutils literal notranslate"><span class="pre">exact_linear_gaussian_log_likelihood()</span></code></a>). For <img class="math" src="_images/math/376ee0c84881fb1e7e70723a72ad0b315c359e42.svg" alt="n \le 2"/> this
+agrees with the Gaussian RBN to numerical precision; for longer sequences the Gaussian RBN is approximate because it
+uses moment matching.</p>
+<p>The table below uses 5 sequences of length 8 sampled from the model (<img class="math" src="_images/math/8ad2ae988aeb3fb1f507bebb1fd8ba02e31a5a53.svg" alt="D=2"/>, <img class="math" src="_images/math/4c61efefc543f05f44f01a0b31ab346d617d898f.svg" alt="\sigma_T=0.3,
+\sigma_L=0.5, \sigma_R=0.4"/>). The proposals are the analytic local posteriors and each estimate is repeated 20 times.
+“Bias” is <img class="math" src="_images/math/d59da2299d933bab6af61b318a3e800804bc717e.svg" alt="\mathbb{E}[\log\hat p] - \log p"/>, which is negative by Jensen’s inequality and goes to zero as
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> grows.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/></p></th>
+<th class="head"><p>alpha</p></th>
+<th class="head"><p>min per split</p></th>
+<th class="head"><p>pairs</p></th>
+<th class="head"><p>bias (log)</p></th>
+<th class="head"><p>sd of log p-hat</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>16</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>1×K</p></td>
+<td><p>-0.40</p></td>
+<td><p>0.83</p></td>
+</tr>
+<tr class="row-odd"><td><p>64</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>1×K</p></td>
+<td><p>-0.14</p></td>
+<td><p>0.37</p></td>
+</tr>
+<tr class="row-even"><td><p>64</p></td>
+<td><p>0.5</p></td>
+<td><p>1</p></td>
+<td><p>1×K</p></td>
+<td><p>-0.14</p></td>
+<td><p>0.41</p></td>
+</tr>
+<tr class="row-odd"><td><p>64</p></td>
+<td><p>1</p></td>
+<td><p>4</p></td>
+<td><p>1×K</p></td>
+<td><p>-0.07</p></td>
+<td><p>0.35</p></td>
+</tr>
+<tr class="row-even"><td><p>64</p></td>
+<td><p>0</p></td>
+<td><p>1</p></td>
+<td><p>1×K</p></td>
+<td><p>-1.08</p></td>
+<td><p>1.26</p></td>
+</tr>
+<tr class="row-odd"><td><p>64</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>4×K</p></td>
+<td><p>-0.05</p></td>
+<td><p>0.34</p></td>
+</tr>
+<tr class="row-even"><td><p>256</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>1×K</p></td>
+<td><p>-0.05</p></td>
+<td><p>0.18</p></td>
+</tr>
+</tbody>
+</table>
+<p>The next table deliberately degrades the proposals (<img class="math" src="_images/math/97d395489475eed4fe29b67f2d39694cc8296668.svg" alt="K=64"/>, 6 sequences of length 8). In this unimodal
+setting, <em>proposal quality dominates</em>: tempering and split quotas hardly matter. Overconfident proposals (too narrow)
+are the worst case, which is the usual importance sampling lesson that proposals should be broader than the target.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>proposal</p></th>
+<th class="head"><p>bias (log), α=1 / α=0.5</p></th>
+<th class="head"><p>sd, α=1 / α=0.5</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>analytic</p></td>
+<td><p>-0.02 / -0.01</p></td>
+<td><p>0.30 / 0.34</p></td>
+</tr>
+<tr class="row-odd"><td><p>overconfident (std × 0.5)</p></td>
+<td><p>-2.94 / -3.15</p></td>
+<td><p>1.46 / 1.55</p></td>
+</tr>
+<tr class="row-even"><td><p>overdispersed (std × 2)</p></td>
+<td><p>-0.54 / -0.52</p></td>
+<td><p>0.98 / 1.27</p></td>
+</tr>
+<tr class="row-odd"><td><p>biased mean (+0.3)</p></td>
+<td><p>-1.48 / -1.66</p></td>
+<td><p>1.56 / 1.52</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="toy-experiment-non-linear-grammar">
+<h2>Toy experiment: non-linear grammar<a class="headerlink" href="#toy-experiment-non-linear-grammar" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">examples/neural_rbn_toy.py</span></code> generates sequences of length 4 to 8 from a <em>non-linear</em> RBN with 2D latent variables.
+Its split function is <img class="math" src="_images/math/a6cfc7a80ee841c5e7405612dcce1144033c8787.svg" alt="x_L = 1.5\tanh(R_{70^\circ}x + 0.3)"/> and <img class="math" src="_images/math/8da8b6ab804222e0858f837f134a9be2f98fe8a1.svg" alt="x_R = 1.5\tanh(R_{-110^\circ}x - 0.3)"/>
+with noise 0.15, observations are <img class="math" src="_images/math/259e8b0ba220eb428083efc5e91c8c637ecf89ad.svg" alt="y = x + 0.1\,\epsilon"/>, and <img class="math" src="_images/math/20a5b6f643b8b20b8a485237b4d7b01c77d210d2.svg" alt="p_S(\mathrm{term}) = 0.5"/>. It uses 1000
+training and 100 test sequences. Tree F1 is computed over internal spans (excluding the root) against the true tree.
+For the particle models this uses one sampled tree; for the Gaussian RBN it uses <code class="docutils literal notranslate"><span class="pre">max_tree</span></code>.</p>
+<p>Test log-likelihoods are per observation. Particle models are evaluated with <img class="math" src="_images/math/7579243ce128e259870d07bd1ab409707950bce6.svg" alt="K=256"/>, as the log-mean-exp
+over 4 repetitions. The neural RBN uses 2 hidden layers of 64 tanh units in every encoder and decoder, a learned
+constant noise level, <img class="math" src="_images/math/09ddc0da062f3dda396325267898efbdb18e7b1b.svg" alt="K=32"/> during training, Adam (lr 1e-3), and 30 epochs (40 for seed 0).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1 (internal spans)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (true decoders, trained encoders)</p></td>
+<td><p>-1.74</p></td>
+<td><p>0.997</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gaussian RBN (paper model, learned)</p></td>
+<td><p>-3.56</p></td>
+<td><p>0.19</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 1</p></td>
+<td><p>-1.97</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 3</p></td>
+<td><p>-1.98</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 4</p></td>
+<td><p>-1.89</p></td>
+<td><p>0.99</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 2 (stuck)</p></td>
+<td><p>-2.96</p></td>
+<td><p>0.49</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 0 (stuck)</p></td>
+<td><p>-2.91</p></td>
+<td><p>0.40</p></td>
+</tr>
+</tbody>
+</table>
+<p>Three of five initialisations learn the grammar: they get within about 0.2 nats/observation of the ground truth and
+recover the true trees almost perfectly, while the Gaussian RBN cannot represent the non-linear splits. Two
+initialisations get stuck in a “blurry” local optimum where all noise levels are 2 to 3 times larger (terminal
+std 0.23 instead of 0.11, split std 0.5 to 0.8 instead of 0.24) and the noise explains much of the data.</p>
+<p>Training costs about 25 s per epoch for 1000 sequences of length 4 to 8 on one CPU thread. The run takes
+about 15 minutes per seed.</p>
+</section>
+<section id="diagnostics">
+<h2>Diagnostics<a class="headerlink" href="#diagnostics" title="Link to this heading"></a></h2>
+<p>The following short experiments test specific hypotheses about the problems found above.</p>
+<section id="stuck-runs-are-a-bad-optimum-not-a-weak-estimator">
+<h3>Stuck runs are a bad optimum, not a weak estimator<a class="headerlink" href="#stuck-runs-are-a-bad-optimum-not-a-weak-estimator" title="Link to this heading"></a></h3>
+<p>Evaluating the stuck model (seed 2) with more particles does not change its likelihood (-2.99, -2.93, -2.94
+nats/obs at <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> = 32, 256, 2048). The good model (seed 4) gains 0.2 nats/obs
+(-2.16, -1.99, -1.96). During training with <img class="math" src="_images/math/09ddc0da062f3dda396325267898efbdb18e7b1b.svg" alt="K=32"/>, the bound is therefore about 0.2 nats/obs looser for the
+good (sharp) model than for the stuck (blurry) one. That is a systematic pull of the IWAE objective towards
+high-noise solutions.</p>
+</section>
+<section id="proposals-must-be-able-to-represent-multi-modality-delayed-disambiguation">
+<h3>Proposals must be able to represent multi-modality (delayed disambiguation)<a class="headerlink" href="#proposals-must-be-able-to-represent-multi-modality-delayed-disambiguation" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">examples/neural_rbn_disambiguation.py</span></code>: a linear-Gaussian RBN where each observation is generated from the
+sign-flipped latent (first dimension negated) with probability <img class="math" src="_images/math/27dc86f9f1b1c3435b2403a869b5870c582facea.svg" alt="\rho"/>
+(<a class="reference internal" href="_autosummary/rbnet.neural.SignFlipGaussian.html#rbnet.neural.SignFlipGaussian" title="rbnet.neural.SignFlipGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">SignFlipGaussian</span></code></a>). Locally, the latent behind an observation is bimodal, with the flipped
+mode being the <em>minority</em> mode for small <img class="math" src="_images/math/27dc86f9f1b1c3435b2403a869b5870c582facea.svg" alt="\rho"/>. Only the context (siblings, ancestors) can decide which mode
+is correct. The exact likelihood sums over trees and all <img class="math" src="_images/math/d76f16a00dc1dd4eb18ca913e933b14079c81f2b.svg" alt="2^n"/> flip patterns. The setup uses <img class="math" src="_images/math/163992afacedb7ed0f48342df47492cd1b3d57bf.svg" alt="n=6"/> and
+20 sequences per <img class="math" src="_images/math/27dc86f9f1b1c3435b2403a869b5870c582facea.svg" alt="\rho"/>, half of which contain flipped observations, with 10 repetitions each. The table shows
+the bias of <img class="math" src="_images/math/8f835ed7749ac771be36a5ac79156ca76405a6bb.svg" alt="\log\hat p"/> on sequences <em>with</em> flips (sequences without flips are fine in all settings).
+These numbers were produced before a fix to the script (training a learned proposal used to reset the global random
+seed mid-run); re-running it now gives different data and noise for later settings, so expect small differences.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>proposal</p></th>
+<th class="head"><p>rho = 0.5</p></th>
+<th class="head"><p>rho = 0.2</p></th>
+<th class="head"><p>rho = 0.05</p></th>
+<th class="head"><p>K</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>unimodal (ignores flips)</p></td>
+<td><p>-34.3</p></td>
+<td><p>-13.8</p></td>
+<td><p>-12.1</p></td>
+<td><p>64</p></td>
+</tr>
+<tr class="row-odd"><td><p>unimodal (ignores flips)</p></td>
+<td><p>-33.6</p></td>
+<td><p>-13.2</p></td>
+<td><p>-11.7</p></td>
+<td><p>256</p></td>
+</tr>
+<tr class="row-even"><td><p>exact local (bimodal)</p></td>
+<td><p>-0.05</p></td>
+<td><p>-0.16</p></td>
+<td><p>-0.29</p></td>
+<td><p>64</p></td>
+</tr>
+<tr class="row-odd"><td><p>exact local (bimodal)</p></td>
+<td><p>+0.00</p></td>
+<td><p>-0.01</p></td>
+<td><p>+0.00</p></td>
+<td><p>256</p></td>
+</tr>
+<tr class="row-even"><td><p>defensive 50/50 mixture</p></td>
+<td><p>-0.11</p></td>
+<td><p>-0.12</p></td>
+<td><p>-0.35</p></td>
+<td><p>64</p></td>
+</tr>
+<tr class="row-odd"><td><p>learned 2-comp. mixture</p></td>
+<td><p>n/a</p></td>
+<td><p>-1.90</p></td>
+<td><p>-0.51</p></td>
+<td><p>64</p></td>
+</tr>
+<tr class="row-even"><td><p>learned 2-comp. mixture</p></td>
+<td><p>n/a</p></td>
+<td><p>-0.60</p></td>
+<td><p>-0.21</p></td>
+<td><p>256</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>A unimodal proposal never proposes the flipped mode, so the affected sequences lose 12 to 34 nats (worst cases up
+to 200). Neither tempering (<img class="math" src="_images/math/f532e2015caf0d3782b56244ef6df5c039cfd47d.svg" alt="\alpha=0.5"/>), nor quotas per split point (8), nor more particles change this
+(all within 1 nat of the first row, see the script output).</p></li>
+<li><p>With a proposal of the right <em>shape</em>, the particle algorithm keeps even a 5 % minority mode alive at
+<img class="math" src="_images/math/97d395489475eed4fe29b67f2d39694cc8296668.svg" alt="K=64"/>: resampling does <strong>not</strong> lose locally unlikely modes here. The tempering and quota knobs again make
+little difference (quotas of 8 per split were slightly worse at <img class="math" src="_images/math/a3f75e129b10df206755e07fcd9154af81811058.svg" alt="\rho=0.05"/>, -0.63, because they take budget
+away from the important splits).</p></li>
+<li><p>A mixture density network encoder (<a class="reference internal" href="_autosummary/rbnet.neural.ConditionalMixtureDiagGaussian.html#rbnet.neural.ConditionalMixtureDiagGaussian" title="rbnet.neural.ConditionalMixtureDiagGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConditionalMixtureDiagGaussian</span></code></a>, 2 components) trained
+with the sleep-phase loss learns the right bimodal shape (weights 0.81/0.19 for <img class="math" src="_images/math/819628a10b2901ad7f7c283cd70bf44daa061925.svg" alt="\rho=0.2"/>) and recovers
+most of the gap. Its remaining error comes from imperfect fit (5000 steps).</p></li>
+</ul>
+<p>So the coverage problem is primarily a <strong>proposal</strong> problem: encoders must be able to express multiple modes.
+Making them do that (mixture encoders) matters much more than the resampling scheme.</p>
+</section>
+<section id="training-encoders-sleep-phase-beats-iwae">
+<h3>Training encoders: sleep phase beats IWAE<a class="headerlink" href="#training-encoders-sleep-phase-beats-iwae" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">examples/neural_rbn_proposals.py</span></code>: for a fixed linear-Gaussian RBN, MLP encoders are trained from scratch. The
+table shows the gap <img class="math" src="_images/math/d59da2299d933bab6af61b318a3e800804bc717e.svg" alt="\mathbb{E}[\log\hat p] - \log p"/> on 15 test sequences of length 8 (<img class="math" src="_images/math/09ddc0da062f3dda396325267898efbdb18e7b1b.svg" alt="K=32"/>; analytic
+proposals: +0.01).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>objective</p></th>
+<th class="head"><p>500 steps</p></th>
+<th class="head"><p>1500 steps</p></th>
+<th class="head"><p>3000 steps</p></th>
+<th class="head"><p>time / step</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>IWAE (end-to-end)</p></td>
+<td><p>-3.75</p></td>
+<td><p>-1.06</p></td>
+<td><p>-0.26</p></td>
+<td><p>33 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>sleep phase</p></td>
+<td><p>-2.10</p></td>
+<td><p>-0.09</p></td>
+<td><p>-0.07</p></td>
+<td><p>10 ms</p></td>
+</tr>
+<tr class="row-even"><td><p>sleep + IWAE</p></td>
+<td><p>-3.10</p></td>
+<td><p>-0.35</p></td>
+<td><p>-0.14</p></td>
+<td><p>40 ms</p></td>
+</tr>
+</tbody>
+</table>
+<p>The sleep-phase loss is plain maximum likelihood of the true parent under the encoder, on samples from the
+generative model. It converges about 10 times faster in wall-clock time and gets closer to the analytic proposals.</p>
+</section>
+<section id="stuck-runs-on-the-toy-data-what-does-not-help">
+<h3>Stuck runs on the toy data: what does not help<a class="headerlink" href="#stuck-runs-on-the-toy-data-what-does-not-help" title="Link to this heading"></a></h3>
+<p>Short runs (10 epochs; stuck runs are visible after 2 to 3 epochs as a train log-likelihood around -3.0 instead of
+-2.5). A run counts as stuck if its test log-likelihood is about -3.0 nats/obs (tree F1 about 0.4) instead of about
+-2.0 (tree F1 about 0.98).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>training variant</p></th>
+<th class="head"><p>stuck / runs</p></th>
+<th class="head"><p>stuck seeds</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>baseline (K=32)</p></td>
+<td><p>3 / 13</p></td>
+<td><p>2, 9, and the seed-0 run above</p></td>
+</tr>
+<tr class="row-odd"><td><p>length curriculum (first 5 epochs on n=2..4)</p></td>
+<td><p>4 / 4</p></td>
+<td><p>1, 2, 3, 4</p></td>
+</tr>
+<tr class="row-even"><td><p>decoder noise fixed at 0.1 for 5 epochs</p></td>
+<td><p>1 / 1</p></td>
+<td><p>2</p></td>
+</tr>
+<tr class="row-odd"><td><p>encoders trained on sleep loss only</p></td>
+<td><p>2 / 3</p></td>
+<td><p>1, 2</p></td>
+</tr>
+<tr class="row-even"><td><p>encoders trained on sleep + IWAE</p></td>
+<td><p>1 / 1</p></td>
+<td><p>2</p></td>
+</tr>
+<tr class="row-odd"><td><p>K=128 throughout</p></td>
+<td><p>1 / 2</p></td>
+<td><p>5 (seed 2 not stuck)</p></td>
+</tr>
+<tr class="row-even"><td><p>K=128 for the first 3 epochs</p></td>
+<td><p>3 / 6</p></td>
+<td><p>1, 4, 5 (seeds 2 and 9 not stuck)</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Getting stuck is <strong>not a property of the seed</strong> (see the next section for the explanation): larger K “fixes” the two seeds that get stuck at baseline but
+makes three others stuck. The rate is roughly 20 to 50 % for everything except the curriculum, which makes it
+worse (likely because on short sequences the structure explains little, so the high-noise solution is relatively
+more attractive).</p></li>
+<li><p>The bound-gap argument above (the IWAE bound is looser for sharp models) is consistent with the stuck solution
+existing, but larger K alone does not avoid it.</p></li>
+<li><p>What works in practice: detect it early and restart. After 3 epochs (about 1.5 minutes here), stuck runs have
+a train log-likelihood below -3.0, healthy ones above -2.6. Running 2 or 3 short starts and continuing the best is
+cheap.</p></li>
+</ul>
+</section>
+<section id="the-stuck-solution-is-a-reflection-trap">
+<h3>The stuck solution is a reflection trap<a class="headerlink" href="#the-stuck-solution-is-a-reflection-trap" title="Link to this heading"></a></h3>
+<p>Fitting a linear map to the learned split decoders shows that stuck models use <em>reflections</em>: their left and right
+maps have negative determinant (about -0.6). All healthy models use <em>rotations</em>, like the true maps: determinants
+about +1. The latent space is only identified up to an invertible transformation, which preserves the sign of the
+determinant. In 2D, a reflection cannot be continuously deformed into a rotation without passing through a singular
+map, which is very costly. So the orientation picked in the first epochs is locked in, which explains why getting
+stuck is random and why K, warm-ups or curricula do not help. A reflection-based model reproduces the low-order
+statistics of the data (marginal std, lag-1 correlation) but not the true splits, and it compensates with noise.</p>
+<p><strong>Fix: one extra latent dimension.</strong> In 3D, the reflection of a 2D subspace can be rotated into its mirror image
+through the third dimension, so the trap disappears. Toy data, 10 epochs, latent dimension 3 (observations stay 2D):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>neural RBN variant</p></th>
+<th class="head"><p>stuck/runs</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>2D latent, IWAE (baseline)</p></td>
+<td><p>3 / 13</p></td>
+<td><p>-1.9 to -2.1 (ok)</p></td>
+<td><p>0.97 to 1.0 (ok)</p></td>
+</tr>
+<tr class="row-odd"><td><p>3D latent, IWAE</p></td>
+<td><p>0 / 9</p></td>
+<td><p>-2.17 to -2.36</p></td>
+<td><p>0.96 to 0.99</p></td>
+</tr>
+<tr class="row-even"><td><p>3D latent, IWAE, 30 epochs (seeds 2, 4)</p></td>
+<td><p>0 / 2</p></td>
+<td><p>-2.01, -2.06</p></td>
+<td><p>0.98, 0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>3D latent, 2-comp. mixture encoders, sleep loss</p></td>
+<td><p>0 / 4</p></td>
+<td><p>-1.99 to -2.09</p></td>
+<td><p>0.99 to 1.0</p></td>
+</tr>
+</tbody>
+</table>
+<p>The seeds that get stuck in 2D (2 and 9) are healthy in 3D. The last row combines the two findings: decoders are
+trained on the IWAE objective, and encoders are mixture density networks trained only on the sleep-phase loss
+(<code class="docutils literal notranslate"><span class="pre">--latent-dim</span> <span class="pre">3</span> <span class="pre">--encoder-components</span> <span class="pre">2</span> <span class="pre">--encoder-objective</span> <span class="pre">sleep</span></code>). After 10 epochs it matches the 30-epoch 3D
+IWAE runs and comes close to the 2D runs that did not get stuck. This is the recommended default configuration for
+now.</p>
+</section>
+</section>
+<section id="batched-inside-pass">
+<h2>Batched inside pass<a class="headerlink" href="#batched-inside-pass" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="_autosummary/rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a> computes the same estimator as <code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.inside()</span></code>, vectorised over a batch of sequences of equal length and over all cells and split
+points of a span length. It makes one encoder and one decoder call per span length and uses a vectorised version of
+the stratified, tempered systematic resampling (<a class="reference internal" href="_autosummary/rbnet.neural.batched_resample.html#rbnet.neural.batched_resample" title="rbnet.neural.batched_resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_resample()</span></code></a>). Against the exact
+linear-Gaussian likelihood, its bias and spread match the reference implementation for <img class="math" src="_images/math/3a760f40f30584073396970d710f9d4dc06ab312.svg" alt="n = 1"/> to 8.
+<a class="reference internal" href="_autosummary/rbnet.neural.batched_sample_trees.html#rbnet.neural.batched_sample_trees" title="rbnet.neural.batched_sample_trees"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_sample_trees()</span></code></a> traces back trees.</p>
+<p>Forward plus backward pass on CPU (4 threads, <img class="math" src="_images/math/09ddc0da062f3dda396325267898efbdb18e7b1b.svg" alt="K=32"/>, MLPs with 2×64 hidden units), per sequence:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>length n</p></th>
+<th class="head"><p>batch size</p></th>
+<th class="head"><p>latent 3D</p></th>
+<th class="head"><p>latent 16D</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>8</p></td>
+<td><p>128</p></td>
+<td><p>2.9 ms</p></td>
+<td><p>3.7 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>16</p></td>
+<td><p>32</p></td>
+<td><p>22 ms</p></td>
+<td><p>29 ms</p></td>
+</tr>
+<tr class="row-even"><td><p>25</p></td>
+<td><p>16</p></td>
+<td><p>75 ms</p></td>
+<td><p>118 ms</p></td>
+</tr>
+<tr class="row-odd"><td><p>40</p></td>
+<td><p>4</p></td>
+<td><p>305 ms</p></td>
+<td><p>521 ms</p></td>
+</tr>
+</tbody>
+</table>
+<p>The unbatched implementation needs about 30 ms per sequence at <img class="math" src="_images/math/e3f31d79df4a49a5135855e3ef18140350918314.svg" alt="n=8"/>. On the toy data, batched training
+(<code class="docutils literal notranslate"><span class="pre">--batch-size</span> <span class="pre">16</span> <span class="pre">--lr</span> <span class="pre">3e-3</span></code>, sequences grouped by length) takes 3 s per epoch instead of 25 to 30 s. With the
+recommended configuration (3D latent, mixture encoders trained on the sleep loss), 100 epochs (about 5 minutes on one
+CPU thread) give test log-likelihoods of -1.95 to -1.98 nats/obs and tree F1 of 0.98 to 1.0 for all 4 seeds. That is
+better than the 10-epoch unbatched runs (-1.99 to -2.09) at the same wall-clock time. Batch size 32 and lr 1e-2
+were worse after 20 epochs.</p>
+<p><strong>Longer sequences.</strong> The same grammar with sequences of length 8 to 16 (1000 training sequences, batch 16, 50
+epochs, about 10 s per epoch with 2 threads):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (trained encoders)</p></td>
+<td><p>-1.58</p></td>
+<td><p>0.999</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 1</p></td>
+<td><p>-1.83</p></td>
+<td><p>0.96</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 2</p></td>
+<td><p>-1.91</p></td>
+<td><p>0.96</p></td>
+</tr>
+</tbody>
+</table>
+<p>The gap to the ground truth is larger than for length 4 to 8 (about 0.3 instead of 0.2 nats/obs). Part of it is the
+estimator: evaluating on 40 test sequences with K = 64, 256 and 1024 gives -1.97, -1.84 and -1.82 (seed 1), and
+-2.01, -1.96 and -1.91 (seed 2). So the bound is still tightening at K = 1024, and longer sequences need more
+particles, or better proposals, for the same accuracy.</p>
+<p><strong>More particles close part of the gap (GPU).</strong> Same setup (length 8 to 16, 50 epochs, batch 16), trained on one
+RTX 2080 Ti (about 6 s per epoch, 6 minutes per run), evaluated with <img class="math" src="_images/math/08adf7cb7ebdb4c853e215e29d6fa55117fa8d8e.svg" alt="K=1024"/>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (trained encoders)</p></td>
+<td><p>-1.56</p></td>
+<td><p>0.997</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, K=32 for training, seed 1</p></td>
+<td><p>-1.85</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, K=32, 4-component encoders, seed 1</p></td>
+<td><p>-1.86</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, K=128 for training, seed 1</p></td>
+<td><p>-1.74</p></td>
+<td><p>0.995</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, K=128 for training, seed 2</p></td>
+<td><p>-1.77</p></td>
+<td><p>0.99</p></td>
+</tr>
+</tbody>
+</table>
+<p>Training with 128 instead of 32 particles gains about 0.1 nats/obs and recovers the trees almost perfectly. More
+encoder components do not help here. The remaining gap is about 0.2 nats/obs. GPU timings (RTX 2080 Ti vs 4 CPU
+cores): 9 to 26 times faster at <img class="math" src="_images/math/f864dd6b7f119aedb696724b200bf033b0ba9fc4.svg" alt="n=16"/>; with <img class="math" src="_images/math/5244c8b4f4791fa39884a2d4e068feadf176b28c.svg" alt="K=128"/>, sequences of length 25 or more do not fit into
+11 GB at batch sizes 16 to 32, because the activations stored for the backward pass grow like
+<img class="math" src="_images/math/8594b3206036755d901702182eac83fadccfea1c.svg" alt="n^3 K B"/>.</p>
+</section>
+<section id="next-steps">
+<h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Confirm the default configuration</strong> (3D latent, mixture encoders trained on the sleep loss) on the harder
+datasets below, and with latent dimension = observation dimension + 1 in general.</p></li>
+<li><p><strong>Outside-informed second pass.</strong> Lower priority now, because resampling kept minority modes in the
+disambiguation test once proposals had the right shape. It becomes relevant when the context dependence is
+stronger than a 2-mode ambiguity.</p></li>
+<li><p><strong>Heteroscedastic decoders.</strong> Particles represent <img class="math" src="_images/math/4ceac5c02129c16f79fbc56ab153ffb1f6b794aa.svg" alt="\beta(x)\,dx"/> with Lebesgue base measure, which is fine
+for Gaussian decoders with fixed variance (<img class="math" src="_images/math/af56084160a39a0c54bdc30b12effd2332a05541.svg" alt="\int p(y\mid x)\,dx = 1"/>). If the decoder variance depends on
+<img class="math" src="_images/math/888f7c323ac0341871e867220ae2d76467d74d6e.svg" alt="x"/>, this integral can diverge, giving heavy-tailed weights; using a reference density as base measure would
+avoid that.</p></li>
+<li><p><strong>Further datasets</strong>: a PCFG with noisy embedded terminals (exact reference from the discrete RBN), and the paper’s
+synthetic data (the Gaussian RBN is the truth there, so the neural RBN should match it, not beat it).</p></li>
+<li><p><strong>Memory for long sequences.</strong> Gradient checkpointing per CYK level (recompute instead of storing activations),
+or smaller batches.</p></li>
+<li><p><strong>Gaussian RBN observation.</strong> Learning the terminal probability of <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> together
+with the covariances (Adam, lr 1e-2) made training diverge on this toy data, so the baseline keeps it fixed at 0.5.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="gaussian_rbn.html" class="btn btn-neutral float-left" title="Gaussian RBNs" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="auto_examples/index.html" class="btn btn-neutral float-right" title="Gallery and Examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,11 @@
+rbnet.gaussian.GaussianCell
+===========================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: GaussianCell
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

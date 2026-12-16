@@ -1,0 +1,252 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.neural &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.neural.batched_inside" href="rbnet.neural.batched_inside.html" />
+    <link rel="prev" title="rbnet.multivariate_normal.Product" href="rbnet.multivariate_normal.Product.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs (proof of concept)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">rbnet.neural</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#overview">Overview</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#keeping-coverage-when-reducing-particles">Keeping coverage when reducing particles</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+      <li class="breadcrumb-item active">rbnet.neural</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-rbnet.neural">
+<span id="rbnet-neural"></span><h1>rbnet.neural<a class="headerlink" href="#module-rbnet.neural" title="Link to this heading"></a></h1>
+<p>Particle-based (importance sampling) inside algorithm for RBNs with continuous non-terminal variables and arbitrary,
+e.g. neural, transition densities (<em>neural RBNs</em>). This is a proof of concept.</p>
+<section id="overview">
+<h2>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h2>
+<p>For non-linear transitions, inside probabilities <img class="math" src="../_images/math/682589f31212b4fdfee6416784fa8161d192bb85.svg" alt="\beta(x_{i:k})"/> cannot be computed in closed form. Instead,
+each chart cell holds a set of <img class="math" src="../_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> weighted particles</p>
+<div class="math">
+<p><img src="../_images/math/5ba2f8e4afb927759968e221e4fc20700502d0be.svg" alt="\beta(x_{i:k}) \, dx_{i:k} \;\approx\; \sum_{m=1}^K w^{(m)}_{i:k} \, \delta\big(x_{i:k} - x^{(m)}_{i:k}\big) \, dx_{i:k}"/></p>
+</div><p>that represent the inside probability as a (non-normalised) measure. Particles are drawn <em>bottom-up</em> from an
+amortised proposal (an <em>encoder</em> or inverse model) and weighted by the forward model (the <em>decoder</em>), i.e. we do
+backward importance sampling:</p>
+<ul>
+<li><p><strong>terminal transitions</strong> (span 1): <img class="math" src="../_images/math/c66c5e18eef417c004a817fd9e64103c412bbcaa.svg" alt="x \sim q_T(x \mid y_{i+1})"/> with weight
+<img class="math" src="../_images/math/9040cd2195fdf495d37067080c2a6baa08398da5.svg" alt="p_S(\mbox{term}) \, p_T(y_{i+1} \mid x) / (K \, q_T(x \mid y_{i+1}))"/></p></li>
+<li><p><strong>binary non-terminal transitions</strong> (span &gt; 1), for each split point <img class="math" src="../_images/math/e3fc28292267f066fee7718c64f4bbfece521f24.svg" alt="j"/>: pairs of child particles
+<img class="math" src="../_images/math/a3f0433d26d72184184f5302477648054dbbf968.svg" alt="(x_{i:j}^{(a)}, x_{j:k}^{(b)})"/> are combined, a parent is proposed as
+<img class="math" src="../_images/math/c7bc2f3d1aea1a3aa59031a0f8cb6420ec1bb7ac.svg" alt="x \sim q_N(x \mid x_{i:j}^{(a)}, x_{j:k}^{(b)})"/> and weighted by</p>
+<div class="math">
+<p><img src="../_images/math/357beb61de9bcd0d150362fb308a0378b600c415.svg" alt="w = p_S(\mbox{non-term}) \,
+\frac{p_N(x_{i:j}^{(a)}, x_{j:k}^{(b)} \mid x)}{q_N(x \mid x_{i:j}^{(a)}, x_{j:k}^{(b)})} \,
+w_{i:j}^{(a)} \, w_{j:k}^{(b)} \, \frac{K_{i:j} K_{j:k}}{P}"/></p>
+</div><p>where <img class="math" src="../_images/math/c2aa3dff9bffb099e9dff196fd36aed56ec16baf.svg" alt="P"/> pairs are drawn out of the <img class="math" src="../_images/math/736028a8340fb7c8ea0b9ead6830de1d4ec9fee3.svg" alt="K_{i:j} K_{j:k}"/> possible ones (via random matchings, so that each
+pair is equally likely to be selected); this is an unbiased estimate of the sum over all pairs.</p>
+</li>
+<li><p>the <strong>sum over split points</strong> (and transitions) is the union of all particles (the weighted particle sets just add
+up as measures, which corresponds to stratified multiple importance sampling over split points)</p></li>
+<li><p>the resulting pool is <strong>reduced</strong> to <img class="math" src="../_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> particles (see <a class="reference internal" href="rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a>) in an unbiased way</p></li>
+<li><p>at the root, the marginal likelihood is <img class="math" src="../_images/math/4d55c1710a842c07170acd3f43f84a0437333b56.svg" alt="\hat{p}(Y) = \sum_m w^{(m)}_{0:n} \, p_P(x^{(m)}_{0:n})"/></p></li>
+</ul>
+<p>The structure (tree) is still marginalised exactly via the CYK-style inside recursion; only the continuous variables
+are sampled. <img class="math" src="../_images/math/172081af3e28a7b62c94ef2b3d7a97d231cb24a5.svg" alt="\hat{p}(Y)"/> is an unbiased estimate of the marginal likelihood, so
+<img class="math" src="../_images/math/e159eeb7d5efd1c9107f6cd8d2ceacf97f451cdb.svg" alt="\mathbb{E}[\log\hat{p}(Y)] \le \log p(Y)"/> is an IWAE-style lower bound that can be maximised end-to-end
+(proposals are reparameterised; resampling indices are treated as constants, so the gradient is a <em>biased</em> estimate of
+the gradient of this bound, as usual for differentiable particle methods: the score-function terms of the discrete
+resampling and pairing choices are dropped).</p>
+</section>
+<section id="keeping-coverage-when-reducing-particles">
+<h2>Keeping coverage when reducing particles<a class="headerlink" href="#keeping-coverage-when-reducing-particles" title="Link to this heading"></a></h2>
+<p>Exact dynamic programming never loses a sub-solution that looks bad locally but turns out to be the only good
+explanation further up. Sampling may. <a class="reference internal" href="rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a> counteracts this in two unbiased ways:</p>
+<ul class="simple">
+<li><p><strong>stratification over split points:</strong> every split point (and the terminal transition) keeps at least
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> particles; the remaining budget is allocated proportional to the (tempered) mass of each group</p></li>
+<li><p><strong>tempering:</strong> within a group, particles are selected with probability <img class="math" src="../_images/math/0c57b13bf3d4aacda9526a6a14e32545d5e5d494.svg" alt="\pi_m \propto w_m^\alpha"/> and get the
+weight <img class="math" src="../_images/math/a1c939fd797c8e203834a69f249b7956b7857e64.svg" alt="w_m / (K_g \pi_m)"/>; <img class="math" src="../_images/math/c5bc41611ff6b5037910baef8815aa77e35725b4.svg" alt="\alpha &lt; 1"/> keeps more low-weight particles alive (at the cost of more
+variance), <img class="math" src="../_images/math/fadb91aa702252a3535e8d9e62e2651411725d3b.svg" alt="\alpha = 1"/> is standard importance resampling, <img class="math" src="../_images/math/4cfc6181312f8d6d284d22109b3e663a7104af7f.svg" alt="\alpha = 0"/> is uniform subsampling</p></li>
+</ul>
+<p>Both keep the particle approximation unbiased, because only the <em>selection</em> probabilities change, which is corrected
+for by the weights.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-obj docutils literal notranslate"><span class="pre">batched_inside</span></code></a>(model, Y[, return_charts])</p></td>
+<td><p>Batched particle inside pass for a <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a>: same estimator as <code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.inside()</span></code> (terminal proposals, random matchings of child particles, pooling over split points, <a class="reference internal" href="rbnet.neural.batched_resample.html#rbnet.neural.batched_resample" title="rbnet.neural.batched_resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_resample()</span></code></a>), but vectorised over a batch of sequences <em>of equal length</em> and over all cells (and split points) of a span length.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.batched_resample.html#rbnet.neural.batched_resample" title="rbnet.neural.batched_resample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">batched_resample</span></code></a>(pool, K[, alpha, ...])</p></td>
+<td><p>Batched, unbiased reduction of particle pools to <code class="docutils literal notranslate"><span class="pre">K</span></code> particles (same scheme as <a class="reference internal" href="rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a>): pools have shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">N)</span></code> with <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">n_groups</span> <span class="pre">*</span> <span class="pre">P</span></code> particles, ordered by group (<code class="docutils literal notranslate"><span class="pre">P</span></code> particles per group, <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">&gt;=</span> <span class="pre">K</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.batched_sample_trees.html#rbnet.neural.batched_sample_trees" title="rbnet.neural.batched_sample_trees"><code class="xref py py-obj docutils literal notranslate"><span class="pre">batched_sample_trees</span></code></a>(model, charts)</p></td>
+<td><p>Trace back one tree per sequence from the charts of <a class="reference internal" href="rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a> (as <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.sample_tree()</span></code></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.enumerate_trees.html#rbnet.neural.enumerate_trees" title="rbnet.neural.enumerate_trees"><code class="xref py py-obj docutils literal notranslate"><span class="pre">enumerate_trees</span></code></a>(start, end)</p></td>
+<td><p>All binary trees over <code class="docutils literal notranslate"><span class="pre">[start,</span> <span class="pre">end)</span></code> (as in <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.sample_tree()</span></code></a>); Catalan-many, small n only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.exact_linear_gaussian_log_likelihood.html#rbnet.neural.exact_linear_gaussian_log_likelihood" title="rbnet.neural.exact_linear_gaussian_log_likelihood"><code class="xref py py-obj docutils literal notranslate"><span class="pre">exact_linear_gaussian_log_likelihood</span></code></a>(y, ...)</p></td>
+<td><p>Exact marginal log-likelihood of a linear-Gaussian RBN with identity maps (see <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.linear_gaussian" title="rbnet.neural.ParticleRBN.linear_gaussian"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.linear_gaussian()</span></code></a>) by enumerating all trees.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resample</span></code></a>(particles, n[, groups, alpha, ...])</p></td>
+<td><p>Reduce a weighted particle set to (at most) <code class="docutils literal notranslate"><span class="pre">n</span></code> particles in an unbiased way, i.e., such that <img class="math" src="../_images/math/aa2e5328cacbcfbbee8b3490ad30dd5eaf111b7c.svg" alt="\mathbb{E}[\sum_m \tilde{w}_m f(\tilde{x}_m)] = \sum_m w_m f(x_m)"/> for any <img class="math" src="../_images/math/5b7752c757e0b691a80ab8227eadb8a8389dc58a.svg" alt="f"/>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.tree_spans.html#rbnet.neural.tree_spans" title="rbnet.neural.tree_spans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tree_spans</span></code></a>(tree)</p></td>
+<td><p>Set of internal (start, end) spans of a tree as returned by <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.sample_tree()</span></code></a>.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.BatchedChart.html#rbnet.neural.BatchedChart" title="rbnet.neural.BatchedChart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BatchedChart</span></code></a>(x, log_w, split, left, right)</p></td>
+<td><p>Particles of all cells of one span length (level) for a batch of sequences: <code class="docutils literal notranslate"><span class="pre">x</span></code> has shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">K,</span> <span class="pre">D)</span></code> and the other fields <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">K)</span></code>, where <code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">=</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">length</span> <span class="pre">+</span> <span class="pre">1</span></code> is the number of cells (start positions) of the level.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian" title="rbnet.neural.ConditionalDiagGaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ConditionalDiagGaussian</span></code></a>(in_dim, out_dim[, ...])</p></td>
+<td><p>A conditional diagonal Gaussian <img class="math" src="../_images/math/366abe47ace6605510d89467a47b6100c066a64f.svg" alt="\mathcal{N}(z; \mu(c), \mbox{diag}(\sigma(c))^2)"/> where <img class="math" src="../_images/math/4a3598141469c2555591e66606a1b86d4ec6dca9.svg" alt="\mu"/> is an MLP (or a linear/affine map if <code class="docutils literal notranslate"><span class="pre">hidden=()</span></code>) and <img class="math" src="../_images/math/b52df27bfb0b1e3af0c2c68a7b9da459178c2a7d.svg" alt="\sigma"/> is either a learned constant or also predicted by the network (<code class="docutils literal notranslate"><span class="pre">state_dependent_std=True</span></code>, bounded to <code class="docutils literal notranslate"><span class="pre">[min_std,</span> <span class="pre">max_std]</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.ConditionalMixtureDiagGaussian.html#rbnet.neural.ConditionalMixtureDiagGaussian" title="rbnet.neural.ConditionalMixtureDiagGaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ConditionalMixtureDiagGaussian</span></code></a>(in_dim, out_dim)</p></td>
+<td><p>A conditional mixture of <code class="docutils literal notranslate"><span class="pre">n_components</span></code> diagonal Gaussians (mixture density network) for multi-modal proposals.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.ParticleBinaryTransition.html#rbnet.neural.ParticleBinaryTransition" title="rbnet.neural.ParticleBinaryTransition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleBinaryTransition</span></code></a>(decoder, encoder[, ...])</p></td>
+<td><p>Binary non-terminal transition <img class="math" src="../_images/math/76e15879c0fcbeec2f725774d9332a9d306bb690.svg" alt="p_N(x_{i:j}, x_{j:k} \mid x_{i:k})"/> (decoder, a density over the concatenated children) with proposal <img class="math" src="../_images/math/5d4cb7f59f1c5dc9eb44b95815c16a8807b453dc.svg" alt="q_N(x_{i:k} \mid x_{i:j}, x_{j:k})"/> (encoder).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.ParticleCell.html#rbnet.neural.ParticleCell" title="rbnet.neural.ParticleCell"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleCell</span></code></a>(variable, terminal_transition, ...)</p></td>
+<td><p>Cell with a terminal and a binary transition and a static structural distribution over the two.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.ParticleNonTermVar.html#rbnet.neural.ParticleNonTermVar" title="rbnet.neural.ParticleNonTermVar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleNonTermVar</span></code></a>(dim[, n_particles, ...])</p></td>
+<td><p>A real-valued non-terminal variable whose inside probabilities are represented by <a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a>s.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.ParticlePrior.html#rbnet.neural.ParticlePrior" title="rbnet.neural.ParticlePrior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticlePrior</span></code></a>(dim[, mean, std, learn])</p></td>
+<td><p>Prior <img class="math" src="../_images/math/c98e45a1f1e64d8ec5ce9ae206ceb16ae385b62b.svg" alt="p_P(x_{0:n})"/>; the marginal log-likelihood is estimated as <img class="math" src="../_images/math/309a3bf136eb36c215f1696d3adc10b64b8b7b98.svg" alt="\log \sum_m w^{(m)}_{0:n} \, p_P(x^{(m)}_{0:n})"/>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a>(dim, obs_dim, terminal_decoder, ...)</p></td>
+<td><p>An RBN with a single continuous non-terminal variable type of dimensionality <code class="docutils literal notranslate"><span class="pre">dim</span></code> that generates <code class="docutils literal notranslate"><span class="pre">obs_dim</span></code>-dimensional observations, with arbitrary transition densities and particle-based inside computation.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleSet</span></code></a>(x, log_w, split, left, right)</p></td>
+<td><p>A weighted particle approximation <img class="math" src="../_images/math/953fd3f68c1c26af1727b02d3c952f39fc8bdee8.svg" alt="\sum_m \exp(\mbox{log\_w}_m) \, \delta(x - x_m)"/> of an inside probability.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.ParticleTerminalTransition.html#rbnet.neural.ParticleTerminalTransition" title="rbnet.neural.ParticleTerminalTransition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParticleTerminalTransition</span></code></a>(decoder, encoder)</p></td>
+<td><p>Terminal transition <img class="math" src="../_images/math/63802f5ce1b6d1dcfcee5db6ded7ecdd658d05f5.svg" alt="p_T(y_{i+1} \mid x_{i:i+1})"/> (decoder) with proposal <img class="math" src="../_images/math/45fbaaf70e0f6c54e08bb1c9595eed40438f2111.svg" alt="q_T(x_{i:i+1} \mid y_{i+1})"/> (encoder).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.SignFlipGaussian.html#rbnet.neural.SignFlipGaussian" title="rbnet.neural.SignFlipGaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignFlipGaussian</span></code></a>(dim, std, flip_prob[, ...])</p></td>
+<td><p>Observation model (or proposal) with a discrete ambiguity: with probability <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">flip_prob</span></code> the output is <img class="math" src="../_images/math/8e484b43b7cc6b8178353cc4119e2cd5a3b76de4.svg" alt="\mathcal{N}(c, \sigma^2)"/>, otherwise <img class="math" src="../_images/math/2096d1d3a07c9bffcd8c6e71daa6da6c61077428.svg" alt="\mathcal{N}(F c, \sigma^2)"/> where <img class="math" src="../_images/math/df00656702b70b4b6f7ffbf6a9aa9a334bab1914.svg" alt="F"/> flips the sign of <code class="docutils literal notranslate"><span class="pre">flip_dims</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.multivariate_normal.Product.html" class="btn btn-neutral float-left" title="rbnet.multivariate_normal.Product" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.neural.batched_inside.html" class="btn btn-neutral float-right" title="rbnet.neural.batched_inside" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

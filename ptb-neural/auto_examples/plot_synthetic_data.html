@@ -1,0 +1,282 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synthetic data: tree induction (paper Figure 8) &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Delayed disambiguation: does particle inference keep locally unlikely modes?" href="neural_rbn_disambiguation.html" />
+    <link rel="prev" title="Abstracted PCFGs" href="plot_PCFG.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs (proof of concept)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_benchmark.html">Timing of the batched particle inside pass</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_proposals.html">Training proposals (encoders) for a fixed generative model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Synthetic data: tree induction (paper Figure 8)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#sampling-data">Sampling data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#inferring-trees">Inferring trees</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plotting">Plotting</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_disambiguation.html">Delayed disambiguation: does particle inference keep locally unlikely modes?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn_toy.html">Neural RBN proof of concept on toy data</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="index.html">Gallery and Examples</a></li>
+      <li class="breadcrumb-item active">Synthetic data: tree induction (paper Figure 8)</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-plot-synthetic-data-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="synthetic-data-tree-induction-paper-figure-8">
+<span id="sphx-glr-auto-examples-plot-synthetic-data-py"></span><h1>Synthetic data: tree induction (paper Figure 8)<a class="headerlink" href="#synthetic-data-tree-induction-paper-figure-8" title="Link to this heading"></a></h1>
+<p>This example reproduces the qualitative results on synthetic data from the paper (<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>, Figure 8 in Appendix C.1): we sample noisy time series from a hierarchical
+model, and infer the tree structure with a Gaussian RBN and with a baseline based on change point detection and
+hierarchical clustering (HC/CPD).</p>
+<p>The data are three-dimensional and consist of piecewise constant segments. They are generated top-down: each latent
+variable either splits into two children (the left child being <em>transposed</em>, i.e. its dimensions cyclically
+permuted, with probability 1/2) or generates a segment of <img class="math" src="../_images/math/e6fa4cedfbb8d171da78f1dffdcd4b121295d982.svg" alt="1 + \mathrm{Poisson}(5)"/> noisy observations.
+Transpositions are what makes the problem hard for the baseline: two segments can be closely related in the tree but
+far apart in Euclidean space.</p>
+<p>The quantitative evaluation over 3000 sequences (Figure 6a in the paper) is in <a class="reference internal" href="synthetic_evaluation.html"><span class="doc">Synthetic data: quantitative evaluation (paper Figure 6a)</span></a>.</p>
+<section id="sampling-data">
+<h2>Sampling data<a class="headerlink" href="#sampling-data" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="../_autosummary/rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_sequence()</span></code></a> implements the data-generating model from the paper. We sample one
+sequence with low noise (standard deviation 0.01) and one with high noise (0.15), as in Figure 8.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">PolyCollection</span><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib</span><span class="nn">.</span><span class="nn">colors</span><span class="w"> </span><span class="kn">import</span> <span class="n">LogNorm</span><span class="w">
+</span><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">gaussian</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">synthetic</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><span class="n">sample_sequence</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.cpd_hc_tree.html#rbnet.synthetic.cpd_hc_tree" title="rbnet.synthetic.cpd_hc_tree"><span class="n">cpd_hc_tree</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.tree_scores.html#rbnet.synthetic.tree_scores" title="rbnet.synthetic.tree_scores"><span class="n">tree_scores</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-data reference internal" href="../_autosummary/rbnet.synthetic.PRETRAINED_PARAMS.html#rbnet.synthetic.PRETRAINED_PARAMS" title="rbnet.synthetic.PRETRAINED_PARAMS"><span class="n">PRETRAINED_PARAMS</span></a><span class="w">
+</span><span class="w">
+</span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span><span class="w">
+</span><span class="n">noise_levels</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">,</span> <span class="mf">0.15</span><span class="p">]</span><span class="w">
+</span><span class="n">sequences</span> <span class="o">=</span> <span class="p">{</span><span class="n">noise</span><span class="p">:</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><span class="n">sample_sequence</span></a><span class="p">(</span><span class="n">noise</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">rng</span><span class="p">)</span> <span class="k">for</span> <span class="n">noise</span> <span class="ow">in</span> <span class="n">noise_levels</span><span class="p">}</span><span class="w">
+</span><span class="k">for</span> <span class="n">noise</span><span class="p">,</span> <span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span> <span class="ow">in</span> <span class="n">sequences</span><span class="o">.</span><span class="n">items</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">noise </span><span class="si">{</span><span class="n">noise</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="si">}</span><span class="s2"> observations, </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="mi">1</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">tree</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="p">)</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="si">}</span><span class="s2"> non-terminal nodes</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>noise 0.01: 50 observations, 7 non-terminal nodes
+noise 0.15: 52 observations, 7 non-terminal nodes
+</pre></div>
+</div>
+</section>
+<section id="inferring-trees">
+<h2>Inferring trees<a class="headerlink" href="#inferring-trees" title="Link to this heading"></a></h2>
+<p>For the RBN we use the parameters that were <em>learned</em> in the paper from only 10 unlabelled sequences per noise
+level (<a class="reference internal" href="../_autosummary/rbnet.synthetic.PRETRAINED_PARAMS.html#rbnet.synthetic.PRETRAINED_PARAMS" title="rbnet.synthetic.PRETRAINED_PARAMS"><code class="xref py py-data docutils literal notranslate"><span class="pre">PRETRAINED_PARAMS</span></code></a>). The model has two mixture components for the non-terminal
+transition: no transposition, or transposing the left child by one step. After computing the inside probabilities,</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.max_tree" title="rbnet.gaussian.GaussianRBN.max_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">max_tree()</span></code></a> gives the tree estimate and</p></li>
+<li><p><a class="reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.outside" title="rbnet.gaussian.GaussianRBN.outside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">outside()</span></code></a> computes the outside probabilities and the marginal probability for
+every possible node.</p></li>
+</ul>
+<p>The baseline first segments the sequence with change point detection and then hierarchically merges adjacent
+segments with the closest means (<a class="reference internal" href="../_autosummary/rbnet.synthetic.cpd_hc_tree.html#rbnet.synthetic.cpd_hc_tree" title="rbnet.synthetic.cpd_hc_tree"><code class="xref py py-func docutils literal notranslate"><span class="pre">cpd_hc_tree()</span></code></a>).</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">results</span> <span class="o">=</span> <span class="p">{</span><span class="p">}</span><span class="w">
+</span><span class="k">for</span> <span class="n">noise</span><span class="p">,</span> <span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">tree</span><span class="p">)</span> <span class="ow">in</span> <span class="n">sequences</span><span class="o">.</span><span class="n">items</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="o">*</span><span class="o">*</span><a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-data reference internal" href="../_autosummary/rbnet.synthetic.PRETRAINED_PARAMS.html#rbnet.synthetic.PRETRAINED_PARAMS" title="rbnet.synthetic.PRETRAINED_PARAMS"><span class="n">PRETRAINED_PARAMS</span></a><span class="p">[</span><span class="n">noise</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span>    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>        <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">rbn</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">get_default_dtype</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span>        <span class="n">node_probs</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.outside" title="rbnet.gaussian.GaussianRBN.outside"><span class="n">rbn</span><span class="o">.</span><span class="n">outside</span></a><span class="p">(</span><span class="p">)</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="p">)</span><span class="o">.</span><span class="n">numpy</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">rbn_tree</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.max_tree" title="rbnet.gaussian.GaussianRBN.max_tree"><span class="n">rbn</span><span class="o">.</span><span class="n">max_tree</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span>    <span class="n">hc_tree</span><span class="p">,</span> <span class="n">change_points</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.cpd_hc_tree.html#rbnet.synthetic.cpd_hc_tree" title="rbnet.synthetic.cpd_hc_tree"><span class="n">cpd_hc_tree</span></a><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">noise</span><span class="p">)</span><span class="w">
+</span>    <span class="n">results</span><span class="p">[</span><span class="n">noise</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">rbn_tree</span><span class="o">=</span><span class="n">rbn_tree</span><span class="p">,</span> <span class="n">node_probs</span><span class="o">=</span><span class="n">node_probs</span> <span class="o">/</span> <span class="n">node_probs</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                          <span class="n">hc_tree</span><span class="o">=</span><span class="n">hc_tree</span><span class="p">,</span> <span class="n">change_points</span><span class="o">=</span><span class="n">change_points</span><span class="p">)</span><span class="w">
+</span>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">estimate</span> <span class="ow">in</span> <span class="p">[</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">HC/CPD</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">hc_tree</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">RBN max</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">rbn_tree</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                           <span class="p">(</span><span class="s2">&quot;</span><span class="s2">RBN marginal</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">results</span><span class="p">[</span><span class="n">noise</span><span class="p">]</span><span class="p">[</span><span class="s1">'</span><span class="s1">node_probs</span><span class="s1">'</span><span class="p">]</span><span class="p">)</span><span class="p">]</span><span class="p">:</span><span class="w">
+</span>        <span class="n">precision</span><span class="p">,</span> <span class="n">recall</span><span class="p">,</span> <span class="n">f1</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-synthetic sphx-glr-backref-type-py-function reference internal" href="../_autosummary/rbnet.synthetic.tree_scores.html#rbnet.synthetic.tree_scores" title="rbnet.synthetic.tree_scores"><span class="n">tree_scores</span></a><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">estimate</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">noise </span><span class="si">{</span><span class="n">noise</span><span class="si">:</span><span class="s2">4</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">&gt;13</span><span class="si">}</span><span class="s2">: precision=</span><span class="si">{</span><span class="n">precision</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> recall=</span><span class="si">{</span><span class="n">recall</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> F1=</span><span class="si">{</span><span class="n">f1</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>noise 0.01        HC/CPD: precision=0.67 recall=0.67 F1=0.67
+noise 0.01       RBN max: precision=0.93 recall=0.93 F1=0.93
+noise 0.01  RBN marginal: precision=0.85 recall=0.17 F1=0.28
+noise 0.15        HC/CPD: precision=0.55 recall=0.40 F1=0.46
+noise 0.15       RBN max: precision=0.64 recall=0.47 F1=0.54
+noise 0.15  RBN marginal: precision=0.72 recall=0.10 F1=0.17
+</pre></div>
+</div>
+</section>
+<section id="plotting">
+<h2>Plotting<a class="headerlink" href="#plotting" title="Link to this heading"></a></h2>
+<p>Nodes <img class="math" src="../_images/math/4425269fbb32e38b9240534ff76a857c1f4a7a2c.svg" alt="x_{i:k}"/> are drawn at horizontal position <img class="math" src="../_images/math/5e7d16f619a46df4ccd47ccbfa84f4319d8ded51.svg" alt="(i+k)/2"/> and height <img class="math" src="../_images/math/19fdaff0363b7166177da6ceb7ab8131d143cc39.svg" alt="k-i"/> (the number of
+observations they span), so that each node sits above the observations it generates. The grey scale shows the
+marginal node probabilities from the RBN (log scale). Vertical dashed lines in the lower plots show the change
+points found by the baseline.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="k">def</span><span class="w"> </span><span class="nf">scape_plot</span><span class="p">(</span><span class="n">probs</span><span class="p">,</span> <span class="n">ax</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">n</span> <span class="o">=</span> <span class="n">probs</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="w">
+</span>    <span class="n">polys</span><span class="p">,</span> <span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="p">]</span><span class="w">
+</span>    <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>        <span class="k">for</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>            <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">end</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span><span class="w">
+</span>            <span class="n">polys</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="p">[</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span>            <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">probs</span><span class="p">[</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span>    <span class="n">coll</span> <span class="o">=</span> <span class="n">PolyCollection</span><span class="p">(</span><span class="n">polys</span><span class="p">,</span> <span class="n">array</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="mf">1e-4</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'</span><span class="s1">Greys</span><span class="s1">'</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="n">LogNorm</span><span class="p">(</span><span class="mf">1e-4</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                          <span class="n">edgecolors</span><span class="o">=</span><span class="s1">'</span><span class="s1">none</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">add_collection</span><span class="p">(</span><span class="n">coll</span><span class="p">)</span><span class="w">
+</span>    <span class="k">return</span> <span class="n">coll</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="k">def</span><span class="w"> </span><span class="nf">plot_tree</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">ax</span><span class="p">,</span> <span class="o">*</span><span class="o">*</span><span class="n">kwargs</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">label</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s1">'</span><span class="s1">label</span><span class="s1">'</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span><span class="w">
+</span>    <span class="k">for</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span><span class="p">,</span> <span class="n">children</span> <span class="ow">in</span> <span class="n">tree</span><span class="o">.</span><span class="n">items</span><span class="p">(</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>        <span class="k">for</span> <span class="n">child_start</span><span class="p">,</span> <span class="n">child_end</span> <span class="ow">in</span> <span class="n">children</span><span class="p">:</span><span class="w">
+</span>            <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="p">[</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">end</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="n">child_start</span> <span class="o">+</span> <span class="n">child_end</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="n">end</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span> <span class="n">child_end</span> <span class="o">-</span> <span class="n">child_start</span><span class="p">]</span><span class="p">,</span><span class="w">
+</span>                    <span class="o">*</span><span class="o">*</span><span class="n">kwargs</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">)</span><span class="w">
+</span>            <span class="n">label</span> <span class="o">=</span> <span class="kc">None</span><span class="w">
+</span>        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">end</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span> <span class="s1">'</span><span class="s1">o</span><span class="s1">'</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'</span><span class="s1">color</span><span class="s1">'</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">14</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span><span class="p">,</span> <span class="n">sharex</span><span class="o">=</span><span class="s1">'</span><span class="s1">col</span><span class="s1">'</span><span class="p">,</span> <span class="n">gridspec_kw</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">height_ratios</span><span class="o">=</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="k">for</span> <span class="n">col</span><span class="p">,</span> <span class="n">noise</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">noise_levels</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="n">data</span><span class="p">,</span> <span class="n">tree</span> <span class="o">=</span> <span class="n">sequences</span><span class="p">[</span><span class="n">noise</span><span class="p">]</span><span class="w">
+</span>    <span class="n">res</span> <span class="o">=</span> <span class="n">results</span><span class="p">[</span><span class="n">noise</span><span class="p">]</span><span class="w">
+</span>    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">col</span><span class="p">]</span><span class="w">
+</span>    <span class="n">coll</span> <span class="o">=</span> <span class="n">scape_plot</span><span class="p">(</span><span class="n">res</span><span class="p">[</span><span class="s1">'</span><span class="s1">node_probs</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span> <span class="n">ax</span><span class="p">)</span><span class="w">
+</span>    <span class="n">plot_tree</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">ax</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="s1">ground truth</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">plot_tree</span><span class="p">(</span><span class="n">res</span><span class="p">[</span><span class="s1">'</span><span class="s1">hc_tree</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span> <span class="n">ax</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'</span><span class="s1">tab:blue</span><span class="s1">'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="s1">HC/CPD</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">plot_tree</span><span class="p">(</span><span class="n">res</span><span class="p">[</span><span class="s1">'</span><span class="s1">rbn_tree</span><span class="s1">'</span><span class="p">]</span><span class="p">,</span> <span class="n">ax</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'</span><span class="s1">tab:orange</span><span class="s1">'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s1">'</span><span class="s1">--</span><span class="s1">'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="s1">RBN</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="s2">noise level </span><span class="si">{</span><span class="n">noise</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="s1">'</span><span class="s1">upper left</span><span class="s1">'</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="n">col</span><span class="p">]</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="s1">'</span><span class="s1">-o</span><span class="s1">'</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span><span class="w">
+</span>    <span class="k">for</span> <span class="n">cp</span> <span class="ow">in</span> <span class="n">res</span><span class="p">[</span><span class="s1">'</span><span class="s1">change_points</span><span class="s1">'</span><span class="p">]</span><span class="p">:</span><span class="w">
+</span>        <span class="n">ax</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'</span><span class="s1">grey</span><span class="s1">'</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s1">'</span><span class="s1">--</span><span class="s1">'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="w">
+</span>    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">time</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">fig</span><span class="o">.</span><span class="n">colorbar</span><span class="p">(</span><span class="n">coll</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:</span><span class="p">]</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">marginal node probability</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">fraction</span><span class="o">=</span><span class="mf">0.02</span><span class="p">)</span><span class="w">
+</span><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<img src="../_images/sphx_glr_plot_synthetic_data_001.png" srcset="../_images/sphx_glr_plot_synthetic_data_001.png" alt="noise level 0.01, noise level 0.15" class = "sphx-glr-single-img"/><p>With low noise, the RBN recovers the tree almost perfectly. The baseline segments the sequence well, but merges
+segments based on their Euclidean distance and therefore misses parts of the hierarchical structure created by the
+transpositions. With higher noise, the segmentation itself becomes harder and both methods make more mistakes.
+The marginal node probabilities have high precision but low recall, because probability mass is spread over many
+plausible node locations (see Section 3.1 in the paper for a discussion).</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 10.011 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-synthetic-data-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/e7bd3fe57a00d232e4d1a92c4e37ab27/plot_synthetic_data.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_synthetic_data.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/0ceb4257615b88b913e3b38580e41ffb/plot_synthetic_data.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">plot_synthetic_data.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/8b4bfb80f1ca4db6faa705894768862c/plot_synthetic_data.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">plot_synthetic_data.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="plot_PCFG.html" class="btn btn-neutral float-left" title="Abstracted PCFGs" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="neural_rbn_disambiguation.html" class="btn btn-neutral float-right" title="Delayed disambiguation: does particle inference keep locally unlikely modes?" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

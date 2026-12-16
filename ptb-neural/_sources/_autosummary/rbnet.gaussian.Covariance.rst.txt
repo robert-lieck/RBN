@@ -1,0 +1,11 @@
+rbnet.gaussian.Covariance
+=========================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: Covariance
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
