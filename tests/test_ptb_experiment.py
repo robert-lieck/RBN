@@ -58,14 +58,32 @@ class TestPTBExperiment(TestCase):
                                                                              seed=8)))
 
     def test_sentence_f1_kim_convention(self):
-        """sentence F1 as in Kim et al. (2019)'s eval.py, re-implemented here as the reference"""
+        """sentence/corpus F1 as computed by Kim et al. (2019)'s eval.py (compound-pcfg), re-implemented here from
+        the raw trees: post-order list of all non-unit constituent spans (with duplicates from unary chains), of which
+        only the last element (a copy of the sentence span) is dropped"""
         import numpy as np
         from common import BracketScore, right_branching, left_branching, random_tree
+        from prepare_data import parse_trees, extract, PUNCT_TAGS
 
-        def kim(gold, pred, n):
-            # eval.py of harvardnlp/compound-pcfg: spans without the sentence span (and without single words, which
-            # are not in its span lists)
-            gold = {(s, e) for s, e in gold if e - s > 1 and (s, e) != (0, n)}
+        def kim_gold(tree):
+            spans, pos = [], 0
+
+            def visit(node):
+                nonlocal pos
+                label, children = node[0], node[1:]
+                if len(children) == 1 and isinstance(children[0], str):
+                    if label != "-NONE-" and label not in PUNCT_TAGS:
+                        pos += 1
+                    return
+                start = pos
+                for c in children:
+                    visit(c)
+                if pos - start > 1:
+                    spans.append((start, pos))
+            visit(tree if tree[0] else tree[1])
+            return set(spans[:-1])
+
+        def kim_f1(gold, pred, n):
             pred = {(s, e) for s, e in pred if e - s > 1 and (s, e) != (0, n)}
             overlap = pred & gold
             prec = len(overlap) / (len(pred) + 1e-8)
@@ -74,23 +92,52 @@ class TestPTBExperiment(TestCase):
                 reca = 1.
                 if len(pred) == 0:
                     prec = 1.
-            return 2 * prec * reca / (prec + reca + 1e-8)
+            return 2 * prec * reca / (prec + reca + 1e-8), len(overlap), len(pred), len(gold)
+
+        def random_ptb(n, rng):
+            """random n-ary tree over n words with unary chains, punctuation and empty elements"""
+            def rec(s, e):
+                if e - s == 1:
+                    leaf = f"(NN w{s})"
+                    if rng.random() < 0.2:
+                        leaf = f"(X {leaf} (. .))"
+                    return leaf
+                k = int(rng.integers(s + 1, e))
+                kids = [rec(s, k), rec(k, e)]
+                if rng.random() < 0.2:
+                    kids.insert(0, "(-NONE- *T*)")
+                node = f"(A {' '.join(kids)})"
+                return f"(U {node})" if rng.random() < 0.3 else node
+            return f"( {rec(0, n)} )"
 
         rng = np.random.default_rng(0)
-        cases = [({(0, 2)}, right_branching(2), 2),                       # n=2: F1 = 1
-                 ({(0, 4)}, right_branching(4), 4),                       # flat gold, n >= 3: F1 = 0
-                 ({(0, 4), (1, 4)}, right_branching(4), 4),
-                 ({(0, 5), (0, 2), (2, 5)}, left_branching(5), 5)]
-        cases += [(random_tree(n, rng), random_tree(n, rng), n) for n in rng.integers(2, 12, 20)]
+        texts = ["( (S (NP (DT the) (NN dog))) )",                        # unary root, n=2: Kim F1 = 0
+                 "( (S (NP-SBJ (-NONE- *)) (VP (VB go) (NP (DT the) (NN way)))) )",  # unary root after -NONE-
+                 "( (S (NP (DT the) (NN dog)) (VP (VBZ barks)) (. .)) )",
+                 "( (NP (DT the) (NN dog)) )",                            # n=2, no unary: F1 = 1
+                 "( (S (NN a) (NN b) (NN c)) )"]                         # flat, n=3: F1 = 0
+        texts += [random_ptb(int(n), rng) for n in rng.integers(1, 10, 40)]
         sc = BracketScore()
-        for gold, pred, n in cases:
-            sc.add(gold, pred, n)
-        ref = np.mean([kim(g, p, n) for g, p, n in cases])
-        self.assertAlmostEqual(sc.result()["sentence_f1_kim"], ref, places=6)
-        self.assertEqual(sc.result()["n_sentences_kim"], len(cases))
-        # the other sentence F1 skips sentences without non-trivial gold spans (e.g. the first two cases)
-        self.assertEqual(sc.result()["n_sentences"],
-                         sum(any(e - s > 1 and (s, e) != (0, n) for s, e in g) for g, _, n in cases))
+        ref, tp, n_pred, n_gold = [], 0, 0, 0
+        for text in texts:
+            tree = parse_trees(text)[0]
+            words, _, spans, root_unary = extract(tree)
+            n = len(words)
+            for pred in (right_branching(n), left_branching(n), random_tree(n, rng)):
+                sc.add(spans, pred, n, root_unary=root_unary)
+                if n > 1:
+                    f, o, p_, g = kim_f1(kim_gold(tree), pred, n)
+                    ref.append(f)
+                    tp, n_pred, n_gold = tp + o, n_pred + p_, n_gold + g
+        res = sc.result()
+        self.assertAlmostEqual(res["sentence_f1_kim"], np.mean(ref), places=6)
+        p, r = tp / n_pred, tp / n_gold
+        self.assertAlmostEqual(res["corpus_f1_kim"], 2 * p * r / (p + r), places=9)
+        self.assertEqual(res["n_sentences_kim"], len(ref))
+        # the unary-root example with n=2 scores 0, the plain one 1
+        s1 = BracketScore()
+        s1.add(*extract(parse_trees(texts[0])[0])[2:3], {(0, 2)}, 2, root_unary=True)
+        self.assertEqual(s1.result()["sentence_f1_kim"], 0.)
 
     def test_binarize(self):
         """binarized gold trees are binary and contain all gold spans"""

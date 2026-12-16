@@ -41,7 +41,9 @@ python train_neural.py --ptb work/ptb.pkl --emb work/emb/glove.pkl --dim 20 --ma
 
 - Bracket scores remove trivial spans (single words, whole sentence). Sentences without non-trivial gold spans count
   towards corpus precision. `sentence_f1` excludes them; `sentence_f1_kim` follows Kim et al. (2019)'s `eval.py`,
-  which most recent work reports (such a sentence scores 1 if n = 2 and 0 if its gold tree is flat with n >= 3).
+  which most recent work reports (such a sentence scores 1 if n = 2 and 0 if its gold tree is flat with n >= 3;
+  a gold tree with a unary chain at the root keeps the sentence span, which can never be predicted). This needs the
+  `root_unary` flag written by the current `prepare_data.py`.
   Compare with published numbers only via `sentence_f1_kim`.
 - Recent papers test on all of section 23 (all lengths), not on WSJ10: `baselines.py ... all` gives the baselines for
   that test set.
