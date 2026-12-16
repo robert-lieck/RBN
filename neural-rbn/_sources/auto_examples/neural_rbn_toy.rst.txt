@@ -33,7 +33,7 @@ Run as ``python examples/neural_rbn_toy.py [--quick]`` (not part of the gallery;
 The arguments of each run are stored in its JSON output (``--out``), which records the exact settings behind the
 results in the documentation.
 
-.. GENERATED FROM PYTHON SOURCE LINES 17-324
+.. GENERATED FROM PYTHON SOURCE LINES 17-331
 
 .. code-block:: Python
 
@@ -71,7 +71,7 @@ results in the documentation.
         R1, R2 = rot(70), rot(-110)
 
         def split(x):
-            return torch.cat([1.5 * torch.tanh(x @ R1.T + 0.3), 1.5 * torch.tanh(x @ R2.T - 0.3)], dim=-1)
+            return torch.cat([1.5 * torch.tanh(x @ R1.to(x).T + 0.3), 1.5 * torch.tanh(x @ R2.to(x).T - 0.3)], dim=-1)
 
         dim = 2
         return ParticleRBN(dim, dim,
@@ -266,6 +266,7 @@ results in the documentation.
                                  "--encoder-objective sleep, as mixture samples are not reparameterised)")
         parser.add_argument("--batch-size", type=int, default=1,
                             help="> 1: batched inside pass on batches of equal-length sequences")
+        parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda")
         parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
         parser.add_argument("--lr", type=float, default=1e-3, help="learning rate (neural RBN and ground-truth encoders)")
         parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
@@ -284,6 +285,11 @@ results in the documentation.
         gt = ground_truth()
         train_data = [gt.sample(args.min_len, args.max_len)[:2] for _ in range(args.n_train)]
         test_data = [gt.sample(args.min_len, args.max_len)[:2] for _ in range(args.n_test)]
+        # data are always generated on the CPU (identical across devices), then moved
+        device = torch.device(args.device)
+        gt.to(device)
+        train_data = [(y.to(device), tree) for y, tree in train_data]
+        test_data = [(y.to(device), tree) for y, tree in test_data]
         results = {"args": vars(args)}
 
         # ground truth: train encoders only (decoders are fixed functions)
@@ -315,7 +321,7 @@ results in the documentation.
         print("== neural RBN ==", flush=True)
         # short sequences from the same generator for the length curriculum (sampled after the standard data so the
         # standard train/test sets stay the same)
-        short_data = [gt.sample(2, 4)[0] for _ in range(args.n_train)] if args.curriculum_epochs else None
+        short_data = [gt.sample(2, 4)[0].to(device) for _ in range(args.n_train)] if args.curriculum_epochs else None
         if args.model_seed is not None:
             torch.manual_seed(args.model_seed)
         neural = ParticleRBN.neural(dim=args.latent_dim, obs_dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
@@ -325,6 +331,7 @@ results in the documentation.
             d = args.latent_dim
             cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)
             cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components)
+        neural.to(device)
         results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                         name="neural RBN",
                                         checkpoint=None if args.out is None else os.path.splitext(args.out)[0] + ".ckpt",

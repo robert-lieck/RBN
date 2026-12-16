@@ -35,6 +35,23 @@ Gallery and Examples
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="Forward and forward+backward time per sequence of rbnet.neural.batched_inside for random inputs, on CPU or GPU. Run as python examples/neural_rbn_benchmark.py [--device cuda] (not part of the gallery).">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_neural_rbn_benchmark_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/neural_rbn_benchmark`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Timing of the batched particle inside pass</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="This example defines the Gaussian RBN from the paper (Lieck &amp; Rohrmeier, 2021), computes the marginal likelihood of a sequence, and fits the model parameters by gradient descent. See /gaussian_rbn for how this implementation relates to the general RBN formulation and to the original paper code.">
 
 .. only:: html
@@ -180,6 +197,7 @@ Gallery and Examples
    :hidden:
 
    /auto_examples/plot_vec_grad
+   /auto_examples/neural_rbn_benchmark
    /auto_examples/plot_gaussian_RBN
    /auto_examples/neural_rbn_proposals
    /auto_examples/plot_discrete_RBN

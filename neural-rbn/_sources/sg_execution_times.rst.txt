@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:19.093** total execution time for 9 files **from all galleries**:
+**00:19.418** total execution time for 10 files **from all galleries**:
 
 .. container::
 
@@ -33,19 +33,22 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_plot_synthetic_data.py` (``../examples/plot_synthetic_data.py``)
-     - 00:09.624
+     - 00:09.787
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_gaussian_RBN.py` (``../examples/plot_gaussian_RBN.py``)
-     - 00:09.236
+     - 00:09.379
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_vec_grad.py` (``../examples/plot_vec_grad.py``)
-     - 00:00.144
+     - 00:00.155
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_discrete_RBN.py` (``../examples/plot_discrete_RBN.py``)
-     - 00:00.072
+     - 00:00.078
      - 0.0
    * - :ref:`sphx_glr_auto_examples_plot_PCFG.py` (``../examples/plot_PCFG.py``)
-     - 00:00.018
+     - 00:00.019
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_neural_rbn_benchmark.py` (``../examples/neural_rbn_benchmark.py``)
+     - 00:00.000
      - 0.0
    * - :ref:`sphx_glr_auto_examples_neural_rbn_disambiguation.py` (``../examples/neural_rbn_disambiguation.py``)
      - 00:00.000
