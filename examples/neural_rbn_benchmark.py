@@ -6,7 +6,7 @@ Forward and forward+backward time per sequence of :func:`rbnet.neural.batched_in
 Run as ``python examples/neural_rbn_benchmark.py [--device cuda]`` (not part of the gallery).
 """
 import argparse
-import time
+from time import perf_counter
 
 import torch
 
@@ -29,23 +29,26 @@ def main():
                 n, B = (int(v) for v in config.split(","))
                 Y = torch.randn(B, n, dim, device=dev)
                 try:
-                    batched_inside(model, Y[:1, :2])  # warm-up
+                    batched_inside(model, Y[:1, :3]).sum().backward()  # warm-up (forward and backward)
+                    model.zero_grad(set_to_none=True)
                     if dev.type == "cuda":
                         torch.cuda.synchronize()
-                    t = time.time()
+                    t = perf_counter()
                     ll = batched_inside(model, Y)
                     if dev.type == "cuda":
                         torch.cuda.synchronize()
-                    fwd = time.time() - t
-                    t = time.time()
+                    fwd = perf_counter() - t
+                    t = perf_counter()
                     (-ll.sum()).backward()
                     if dev.type == "cuda":
                         torch.cuda.synchronize()
-                    bwd = time.time() - t
+                    bwd = perf_counter() - t
                     print(f"device={args.device} dim={dim} K={K} n={n} B={B}: fwd {fwd * 1e3 / B:.2f} ms/seq, "
                           f"fwd+bwd {(fwd + bwd) * 1e3 / B:.2f} ms/seq", flush=True)
                 except RuntimeError as e:  # e.g. out of memory
+                    ll = None
                     print(f"device={args.device} dim={dim} K={K} n={n} B={B}: failed ({str(e)[:80]})", flush=True)
+                del ll
                 model.zero_grad(set_to_none=True)
                 if dev.type == "cuda":
                     torch.cuda.empty_cache()
