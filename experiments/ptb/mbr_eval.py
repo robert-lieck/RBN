@@ -50,7 +50,7 @@ def main(ptb, run_dir, chunk, n_chunks):
             if trees.get(i) is None:
                 failed += 1
                 continue
-            sc.add(s["spans"], trees[i], n)
+            sc.add(s["spans"], trees[i], n, root_unary=s.get("root_unary", False))
             rb.add(right_branching(n), trees[i], n)
             lb.add(left_branching(n), trees[i], n)
         res = dict(**sc.result(), sim_right_branching=rb.result()["corpus_f1"],

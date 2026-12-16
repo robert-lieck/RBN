@@ -2,6 +2,7 @@
 Shared code for the PTB experiment: data loading, embedding projection, trees, and bracket scores.
 """
 import pickle
+import warnings
 
 import numpy as np
 
@@ -14,6 +15,9 @@ def load_sentences(ptb_file, sections, min_len=2, max_len=10):
     """Sentences of the given sections with ``min_len <= length <= max_len`` (``max_len=None``: no upper limit)."""
     with open(ptb_file, "rb") as f:
         data = pickle.load(f)
+    if any("root_unary" not in s for sec in sections for s in data[sec][:1]):
+        warnings.warn(f"{ptb_file} has no 'root_unary' entries (written by an older prepare_data.py): "
+                      "sentence_f1_kim/corpus_f1_kim are then slightly too high; re-run prepare_data.py")
     return [s for sec in sections for s in data[sec]
             if min_len <= len(s["words"]) and (max_len is None or len(s["words"]) <= max_len)]
 
@@ -166,15 +170,19 @@ class BracketScore:
     - ``sentence_f1_kim``: the convention of Kim et al. (2019, compound PCFG ``eval.py``), used by most recent work
       on unsupervised parsing: all sentences count (length-1 sentences are skipped); if a sentence has no
       non-trivial gold span, recall is 1 (so a length-2 sentence scores 1 and a flat gold tree with ``n >= 3``
-      scores 0 against any binary tree); if it also has no non-trivial predicted span, precision is 1
+      scores 0 against any binary tree); if it also has no non-trivial predicted span, precision is 1. As in
+      ``eval.py``, a gold tree with a unary chain at the root (``root_unary``) keeps the sentence span among its gold
+      spans (``eval.py`` only drops the last copy of it), which can never be predicted. ``corpus_f1_kim`` is
+      ``eval.py``'s corpus-level F1 with the same gold spans.
     """
 
     def __init__(self):
         self.tp = self.n_pred = self.n_gold = 0
         self.sent_f1 = []
         self.sent_f1_kim = []
+        self.n_gold_kim = 0
 
-    def add(self, gold, pred, n):
+    def add(self, gold, pred, n, root_unary=False):
         """
         Add a sentence. Trivial spans (single words and the whole sentence) are removed. Sentences without
         non-trivial gold spans (e.g. flat sentences, n=2) count towards corpus precision; see the class docstring for
@@ -190,16 +198,19 @@ class BracketScore:
             r = tp / len(gold)
             self.sent_f1.append(2 * p * r / (p + r) if p + r else 0.)
         if n > 1:
-            r = tp / len(gold) if gold else 1.
-            if not gold and not pred:
-                p = 1.
+            n_gold = len(gold) + bool(root_unary)
+            self.n_gold_kim += n_gold
+            p = tp / len(pred) if pred else (1. if not n_gold else 0.)
+            r = tp / n_gold if n_gold else 1.
             self.sent_f1_kim.append(2 * p * r / (p + r) if p + r else 0.)
 
     def result(self):
         p = self.tp / self.n_pred if self.n_pred else 0.
         r = self.tp / self.n_gold if self.n_gold else 0.
         f = 2 * p * r / (p + r) if p + r else 0.
-        return dict(precision=p, recall=r, corpus_f1=f,
+        r_kim = self.tp / self.n_gold_kim if self.n_gold_kim else 0.
+        f_kim = 2 * p * r_kim / (p + r_kim) if p + r_kim else 0.
+        return dict(precision=p, recall=r, corpus_f1=f, corpus_f1_kim=f_kim,
                     sentence_f1=float(np.mean(self.sent_f1)) if self.sent_f1 else 0.,
                     sentence_f1_kim=float(np.mean(self.sent_f1_kim)) if self.sent_f1_kim else 0.,
                     n_sentences=len(self.sent_f1), n_sentences_kim=len(self.sent_f1_kim))

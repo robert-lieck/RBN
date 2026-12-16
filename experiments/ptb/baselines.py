@@ -24,7 +24,7 @@ def score(sents, tree_fn):
     sc = BracketScore()
     for i, s in enumerate(sents):
         n = len(s["words"])
-        sc.add(s["spans"], tree_fn(i, s, n), n)
+        sc.add(s["spans"], tree_fn(i, s, n), n, root_unary=s.get("root_unary", False))
     return sc.result()
 
 

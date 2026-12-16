@@ -58,6 +58,7 @@ def parse_trees(text):
 def extract(tree):
     """Return (words, tags, spans) after removing empty elements and punctuation."""
     words, tags, spans = [], [], set()
+    covering = []  # spans of all constituents (with duplicates from unary chains)
 
     def visit(node):
         label, children = node[0], node[1:]
@@ -73,11 +74,15 @@ def extract(tree):
         end = len(words)
         if end > start:
             spans.add((start, end))
+            covering.append((start, end))
 
     # the outer bracket has an empty label
     root = tree if tree[0] else tree[1]
     visit(root)
-    return words, tags, spans
+    # unary chain at the root (e.g. an S whose empty subject or punctuation was removed): Kim et al.'s eval.py keeps
+    # the sentence span in the gold spans of such sentences (see common.BracketScore)
+    root_unary = covering.count((0, len(words))) > 1
+    return words, tags, spans, root_unary
 
 
 def main(wsj_dir, out_file):
@@ -92,9 +97,9 @@ def main(wsj_dir, out_file):
                 continue
             with open(os.path.join(sec_dir, fname)) as f:
                 for tree in parse_trees(f.read()):
-                    words, tags, spans = extract(tree)
+                    words, tags, spans, root_unary = extract(tree)
                     if words:
-                        sents.append(dict(words=words, tags=tags, spans=spans, file=fname))
+                        sents.append(dict(words=words, tags=tags, spans=spans, root_unary=root_unary, file=fname))
         data[section] = sents
         print(section, len(sents))
     with open(out_file, "wb") as f:

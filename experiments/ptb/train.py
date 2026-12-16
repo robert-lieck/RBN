@@ -64,12 +64,12 @@ def evaluate(rbn, sents, X, batch_size=256, exact=False):
     for name, ts in extra.items():
         sc = BracketScore()
         for s, t in zip(sents, ts):
-            sc.add(s["spans"], t, len(s["words"]))
+            sc.add(s["spans"], t, len(s["words"]), root_unary=s.get("root_unary", False))
         extra[name] = sc.result()["corpus_f1"]
     rb, lb = BracketScore(), BracketScore()
     for s, t in zip(sents, trees):
         n = len(s["words"])
-        score.add(s["spans"], t, n)
+        score.add(s["spans"], t, n, root_unary=s.get("root_unary", False))
         # similarity of the predicted trees to purely right-/left-branching trees
         rb.add(right_branching(n), t, n)
         lb.add(left_branching(n), t, n)
@@ -94,7 +94,7 @@ def mbr_evaluate(rbn, sents, X, max_sents):
                 failed += 1
                 continue
             n = len(x)
-            score.add(s["spans"], mbr_tree(log_probs, n), n)
+            score.add(s["spans"], mbr_tree(log_probs, n), n, root_unary=s.get("root_unary", False))
     return dict(**score.result(), failed=failed)
 
 
