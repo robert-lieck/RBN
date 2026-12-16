@@ -321,6 +321,25 @@ estimator: evaluating on 40 test sequences with K = 64, 256 and 1024 gives -1.97
 -2.01, -1.96 and -1.91 (seed 2). So the bound is still tightening at K = 1024, and longer sequences need more
 particles, or better proposals, for the same accuracy.
 
+**More particles close part of the gap (GPU).** Same setup (length 8 to 16, 50 epochs, batch 16), trained on one
+RTX 2080 Ti (about 6 s per epoch, 6 minutes per run), evaluated with :math:`K=1024`:
+
+====================================================  ==============  ========
+model                                                 test LL / obs   tree F1
+====================================================  ==============  ========
+ground truth (trained encoders)                       -1.56           0.997
+neural RBN, K=32 for training, seed 1                 -1.85           0.97
+neural RBN, K=32, 4-component encoders, seed 1        -1.86           0.97
+neural RBN, K=128 for training, seed 1                -1.74           0.995
+neural RBN, K=128 for training, seed 2                -1.77           0.99
+====================================================  ==============  ========
+
+Training with 128 instead of 32 particles gains about 0.1 nats/obs and recovers the trees almost perfectly. More
+encoder components do not help here. The remaining gap is about 0.2 nats/obs. GPU timings (RTX 2080 Ti vs 4 CPU
+cores): 9 to 26 times faster at :math:`n=16`; with :math:`K=128`, sequences of length 25 or more do not fit into
+11 GB at batch sizes 16 to 32, because the activations stored for the backward pass grow like
+:math:`n^3 K B`.
+
 Next steps
 ----------
 
@@ -335,6 +354,7 @@ Next steps
   avoid that.
 - **Further datasets**: a PCFG with noisy embedded terminals (exact reference from the discrete RBN), and the paper's
   synthetic data (the Gaussian RBN is the truth there, so the neural RBN should match it, not beat it).
-- **Speed.** GPU runs for long sequences (the batched pass is device-agnostic but only tested on CPU).
+- **Memory for long sequences.** Gradient checkpointing per CYK level (recompute instead of storing activations),
+  or smaller batches.
 - **Gaussian RBN observation.** Learning the terminal probability of :class:`~rbnet.gaussian.GaussianRBN` together
   with the covariances (Adam, lr 1e-2) made training diverge on this toy data, so the baseline keeps it fixed at 0.5.

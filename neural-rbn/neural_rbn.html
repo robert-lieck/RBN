@@ -634,6 +634,43 @@ epochs, about 10 s per epoch with 2 threads):</p>
 estimator: evaluating on 40 test sequences with K = 64, 256 and 1024 gives -1.97, -1.84 and -1.82 (seed 1), and
 -2.01, -1.96 and -1.91 (seed 2). So the bound is still tightening at K = 1024, and longer sequences need more
 particles, or better proposals, for the same accuracy.</p>
+<p><strong>More particles close part of the gap (GPU).</strong> Same setup (length 8 to 16, 50 epochs, batch 16), trained on one
+RTX 2080 Ti (about 6 s per epoch, 6 minutes per run), evaluated with <img class="math" src="_images/math/08adf7cb7ebdb4c853e215e29d6fa55117fa8d8e.svg" alt="K=1024"/>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (trained encoders)</p></td>
+<td><p>-1.56</p></td>
+<td><p>0.997</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, K=32 for training, seed 1</p></td>
+<td><p>-1.85</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, K=32, 4-component encoders, seed 1</p></td>
+<td><p>-1.86</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, K=128 for training, seed 1</p></td>
+<td><p>-1.74</p></td>
+<td><p>0.995</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, K=128 for training, seed 2</p></td>
+<td><p>-1.77</p></td>
+<td><p>0.99</p></td>
+</tr>
+</tbody>
+</table>
+<p>Training with 128 instead of 32 particles gains about 0.1 nats/obs and recovers the trees almost perfectly. More
+encoder components do not help here. The remaining gap is about 0.2 nats/obs. GPU timings (RTX 2080 Ti vs 4 CPU
+cores): 9 to 26 times faster at <img class="math" src="_images/math/f864dd6b7f119aedb696724b200bf033b0ba9fc4.svg" alt="n=16"/>; with <img class="math" src="_images/math/5244c8b4f4791fa39884a2d4e068feadf176b28c.svg" alt="K=128"/>, sequences of length 25 or more do not fit into
+11 GB at batch sizes 16 to 32, because the activations stored for the backward pass grow like
+<img class="math" src="_images/math/8594b3206036755d901702182eac83fadccfea1c.svg" alt="n^3 K B"/>.</p>
 </section>
 <section id="next-steps">
 <h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading"></a></h2>
@@ -649,7 +686,8 @@ for Gaussian decoders with fixed variance (<img class="math" src="_images/math/a
 avoid that.</p></li>
 <li><p><strong>Further datasets</strong>: a PCFG with noisy embedded terminals (exact reference from the discrete RBN), and the paper’s
 synthetic data (the Gaussian RBN is the truth there, so the neural RBN should match it, not beat it).</p></li>
-<li><p><strong>Speed.</strong> GPU runs for long sequences (the batched pass is device-agnostic but only tested on CPU).</p></li>
+<li><p><strong>Memory for long sequences.</strong> Gradient checkpointing per CYK level (recompute instead of storing activations),
+or smaller batches.</p></li>
 <li><p><strong>Gaussian RBN observation.</strong> Learning the terminal probability of <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> together
 with the covariances (Adam, lr 1e-2) made training diverge on this toy data, so the baseline keeps it fixed at 0.5.</p></li>
 </ul>
