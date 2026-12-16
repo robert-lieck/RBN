@@ -848,7 +848,9 @@ def _batched_allocation(log_mass, K, min_per_group):
     G = log_mass.shape[-1]
     base = min_per_group
     remaining = K - G * base
-    ideal = torch.nan_to_num(log_mass.softmax(-1), nan=0.) * remaining     # all-zero rows: any allocation
+    p = log_mass.softmax(-1)
+    p = torch.where(torch.isnan(p), torch.full_like(p, 1. / G), p)         # all-zero rows: uniform allocation
+    ideal = p * remaining
     alloc = ideal.floor().long()
     left_over = remaining - alloc.sum(-1, keepdim=True)                    # (..., 1)
     rank = (ideal - alloc).argsort(-1, descending=True).argsort(-1)        # rank of remainder
@@ -923,9 +925,9 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     Y = (Y.to(**kwargs) if torch.is_tensor(Y) else torch.as_tensor(np.asarray(Y, dtype=np.float64)).to(**kwargs))
     if Y.dim() == 2:
         Y = Y[..., None]
-    if term.n_particles != var.n_particles:
-        raise ValueError(f"The batched inside pass needs as many terminal particles ({term.n_particles}) as particles "
-                         f"per cell ({var.n_particles})")
+    if term.n_particles < var.n_particles:
+        raise ValueError(f"The batched inside pass needs at least as many terminal particles ({term.n_particles}) as "
+                         f"particles per cell ({var.n_particles})")
     B, n, _ = Y.shape
     K, D = var.n_particles, model.dim
     dev = Y.device

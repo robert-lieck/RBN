@@ -216,12 +216,14 @@ class TestBatched(TestCase):
         z = torch.zeros(1, 1, 12, dtype=torch.long)
         for log_w in [torch.cat([torch.randn(1, 1, 4), torch.full((1, 1, 8), -math.inf)], -1),
                       torch.full((1, 1, 12), -math.inf)]:
-            out = batched_resample(BatchedChart(torch.randn(1, 1, 12, 1), log_w, z, z, z), 6, 1., 1, n_groups=3)
-            self.assertFalse(torch.isnan(out.log_w).any())
+            for K, G in [(6, 3), (6, 1), (10, 2), (5, 3)]:
+                out = batched_resample(BatchedChart(torch.randn(1, 1, 12, 1), log_w, z, z, z), K, 1., 1, n_groups=G)
+                self.assertFalse(torch.isnan(out.log_w).any())
+                self.assertEqual(out.log_w.shape[-1], K)
         # input follows model dtype; 1D observations as (B, n)
         model = ParticleRBN.neural(dim=1, hidden=(8,), n_particles=8).double()
         self.assertEqual(batched_inside(model, torch.randn(2, 3)).dtype, torch.float64)
         # mismatched particle numbers are refused
-        model._cells[0].terminal_transition.n_particles = 4
+        model._cells[0].terminal_transition.n_particles = 4  # fewer than the 8 per cell
         with self.assertRaises(ValueError):
             batched_inside(model, torch.randn(2, 3))
