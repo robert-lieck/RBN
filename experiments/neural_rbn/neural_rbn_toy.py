@@ -174,7 +174,16 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
                        checkpoint + ".tmp")
             os.replace(checkpoint + ".tmp", checkpoint)
         if epoch % log_every == 0:
-            print(f"[{name}] epoch {epoch}: train LL/obs {tot / tot_n:.3f} ({time.time() - t:.0f}s)", flush=True)
+            extra = ""
+            if particle and batch_size > 1:
+                # latent scale diagnostics from the last batch: weighted mean norm of root and terminal particles
+                with torch.no_grad():
+                    root, term = charts[-1], charts[0]
+                    root_log_w = root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0])
+                    root_norm = (root_log_w.softmax(-1) * root.x[:, 0].norm(dim=-1)).sum(-1).mean()
+                    term_norm = (term.log_w.softmax(-1) * term.x.norm(dim=-1)).sum(-1).mean()
+                extra = f", |x| root {root_norm:.2f} terminal {term_norm:.2f}"
+            print(f"[{name}] epoch {epoch}: train LL/obs {tot / tot_n:.3f}{extra} ({time.time() - t:.0f}s)", flush=True)
     return hist
 
 
