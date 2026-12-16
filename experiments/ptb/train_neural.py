@@ -38,9 +38,11 @@ def make_model(args, obs_dim):
     if args.encoder_components > 1:
         cell = model._cells[0]
         cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(
-            obs_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden))
+            obs_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden),
+            residual=args.residual_encoders)
         cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(
-            2 * args.latent_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden))
+            2 * args.latent_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden),
+            residual=args.residual_encoders)
     return model
 
 
@@ -197,6 +199,9 @@ def main():
     p.add_argument("--init-std", type=float, default=0.5,
                    help="initial std of decoders (and of encoders if --encoder-components 1)")
     p.add_argument("--encoder-components", type=int, default=2)
+    p.add_argument("--residual-encoders", action="store_true",
+                   help="mixture encoders with a fixed linear skip path (component means = copy/average of the input "
+                        "+ MLP); the terminal encoder only gets one if the latent dimension is a multiple of --dim")
     p.add_argument("--encoder-objective", default="sleep", choices=["iwae", "sleep", "both"],
                    help="sleep: encoders only trained on the sleep loss, decoders on IWAE")
     p.add_argument("--sleep-samples", type=int, default=4)
