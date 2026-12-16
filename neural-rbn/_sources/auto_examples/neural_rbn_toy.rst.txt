@@ -267,7 +267,7 @@ results in the documentation.
         parser.add_argument("--batch-size", type=int, default=1,
                             help="> 1: batched inside pass on batches of equal-length sequences")
         parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
-        parser.add_argument("--lr", type=float, default=1e-3, help="learning rate of the neural RBN")
+        parser.add_argument("--lr", type=float, default=1e-3, help="learning rate (neural RBN and ground-truth encoders)")
         parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
         parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both"])
         parser.add_argument("--decoder-init-std", type=float, default=None,
