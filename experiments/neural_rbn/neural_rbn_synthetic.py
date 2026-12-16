@@ -148,6 +148,8 @@ def main():
     parser.add_argument("--skip-ground-truth", action="store_true")
     parser.add_argument("--pretrain-truth-steps", type=int, default=0,
                         help="initialise the neural RBN near the true model (supervised on samples from it)")
+    parser.add_argument("--lr-final", type=float, default=None,
+                        help="cosine decay of the neural RBN learning rate from --lr to this value")
     parser.add_argument("--encoder-objective", default="sleep", choices=["sleep", "wake", "wake-sleep"])
     parser.add_argument("--no-residual-encoders", dest="residual_encoders", action="store_false",
                         help="mixture encoder means without the skip path from the (averaged) input")
@@ -214,6 +216,7 @@ def main():
         torch.manual_seed(args.model_seed + 1000)
     results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                     name="neural RBN", batch_size=args.batch_size, encoder_objective=args.encoder_objective,
+                                    lr_final=args.lr_final,
                                     grad_checkpoint=args.grad_checkpoint,
                                     checkpoint=ckpt("_init_truth.ckpt" if args.pretrain_truth_steps else ".ckpt"))
     results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,

@@ -76,7 +76,7 @@ def set_particles(model, k):
 
 def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, particle=True, checkpoint=None,
           curriculum=None, noise_warmup=0, warmup_std=0.1, encoder_objective="iwae", sleep_samples=4,
-          k_warmup=(0, None), batch_size=1, grad_checkpoint=False):
+          k_warmup=(0, None), batch_size=1, grad_checkpoint=False, lr_final=None):
     """
     Train by maximising the (estimated) log-likelihood; optionally checkpoint after every epoch and resume.
 
@@ -87,6 +87,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     :param encoder_objective: "iwae" (end-to-end), "sleep" (encoders only trained on
      :meth:`~rbnet.neural.ParticleRBN.sleep_loss`, decoders on IWAE), "wake" (encoders only on
      :func:`~rbnet.neural.batched_wake_loss`), "wake-sleep" (both), or "both" (IWAE and sleep)
+    :param lr_final: [optional] cosine decay of the learning rate from ``lr`` (first epoch) to ``lr_final`` (last)
     """
     if particle:
         set_particles(model, k_train)
@@ -96,7 +97,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     device = next(model.parameters()).device
     settings = dict(device=str(device), lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
                     noise_warmup=noise_warmup, k_warmup=list(k_warmup),
-                    curriculum_epochs=None if curriculum is None else curriculum[0])
+                    curriculum_epochs=None if curriculum is None else curriculum[0], lr_final=lr_final)
     if checkpoint is not None and os.path.exists(checkpoint):
         state = torch.load(checkpoint, map_location="cpu")  # load_state_dict moves tensors to the parameters' devices
         saved = state.get("settings", {})
@@ -118,6 +119,10 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         decoders = [d for d in (cell.terminal_transition.decoder, cell.binary_transition.decoder)
                     if getattr(d, "raw_std", None) is not None]
     for epoch in range(first, epochs):
+        if lr_final is not None:
+            frac = epoch / max(1, epochs - 1)
+            for group in opt.param_groups:
+                group["lr"] = lr_final + (lr - lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
         t = time.time()
         epoch_data = curriculum[1] if curriculum is not None and epoch < curriculum[0] else data
         if particle:
@@ -255,6 +260,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=1,
                         help="> 1: batched inside pass on batches of equal-length sequences")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda")
+    parser.add_argument("--lr-final", type=float, default=None,
+                        help="cosine decay of the neural RBN learning rate from --lr to this value")
     parser.add_argument("--residual-encoders", action="store_true",
                         help="binary mixture encoder means relative to the average of the children (only with "
                              "--encoder-components > 1; single Gaussian encoders always have this skip path)")
@@ -341,7 +348,7 @@ def main():
                                     curriculum=(args.curriculum_epochs, short_data) if args.curriculum_epochs else None,
                                     noise_warmup=args.noise_warmup, encoder_objective=args.encoder_objective,
                                     k_warmup=tuple(args.k_warmup), batch_size=args.batch_size,
-                                    grad_checkpoint=args.grad_checkpoint)
+                                    grad_checkpoint=args.grad_checkpoint, lr_final=args.lr_final)
     results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=args.batch_size > 1,
                                                eval_batch_size=args.batch_size)
     print("neural RBN test LL/obs, tree F1:", results["neural_test"], flush=True)
