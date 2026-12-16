@@ -255,6 +255,9 @@ def main():
     parser.add_argument("--batch-size", type=int, default=1,
                         help="> 1: batched inside pass on batches of equal-length sequences")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda")
+    parser.add_argument("--residual-encoders", action="store_true",
+                        help="binary mixture encoder means relative to the average of the children (only with "
+                             "--encoder-components > 1; single Gaussian encoders always have this skip path)")
     parser.add_argument("--grad-checkpoint", action="store_true",
                         help="gradient checkpointing per span length in batched training (less memory, slower)")
     parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
@@ -264,6 +267,8 @@ def main():
     parser.add_argument("--decoder-init-std", type=float, default=None,
                         help="initial decoder noise (default: same as encoders, 0.5)")
     args = parser.parse_args()
+    if args.residual_encoders and args.encoder_components <= 1:
+        parser.error("--residual-encoders only applies with --encoder-components > 1")
     if args.encoder_objective in ("wake", "wake-sleep") and args.batch_size <= 1:
         parser.error("--encoder-objective wake/wake-sleep needs --batch-size > 1")
     if args.encoder_components > 1 and args.encoder_objective not in ("sleep", "wake", "wake-sleep"):
@@ -327,7 +332,8 @@ def main():
         cell = neural._cells[0]
         d = args.latent_dim
         cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(2, d, args.encoder_components)
-        cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components)
+        cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, args.encoder_components,
+                                                                        residual=args.residual_encoders)
     neural.to(device)
     results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                     name="neural RBN",

@@ -137,7 +137,7 @@ def main():
     parser.add_argument("--k-train", type=int, default=128)
     parser.add_argument("--k-eval", type=int, default=1024)
     parser.add_argument("--batch-size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=3e-3)
+    parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--latent-dim", type=int, default=4)
     parser.add_argument("--decoder-components", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0, help="data seed")
@@ -149,8 +149,8 @@ def main():
     parser.add_argument("--pretrain-truth-steps", type=int, default=0,
                         help="initialise the neural RBN near the true model (supervised on samples from it)")
     parser.add_argument("--encoder-objective", default="sleep", choices=["sleep", "wake", "wake-sleep"])
-    parser.add_argument("--residual-encoders", action="store_true",
-                        help="mixture encoder means relative to the (averaged) input, so they extrapolate")
+    parser.add_argument("--no-residual-encoders", dest="residual_encoders", action="store_false",
+                        help="mixture encoder means without the skip path from the (averaged) input")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
