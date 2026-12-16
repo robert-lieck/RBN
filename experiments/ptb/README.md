@@ -51,12 +51,3 @@ python exact.py         # checks the exact DP against masked inside passes
 - The word2vec embeddings (`embeddings.py`) are trained on the text of all WSJ sections, including dev and test (no
   trees are used). `wsj_all` evaluates on all sections including training (Klein & Manning protocol).
 - Analysis scripts rebuild the PCA projection from the run's stored arguments, including the `--max-train` subsample.
-
-## Notes on rbnet
-
-- `LogProb` projects gradients by subtracting their mean, which is not the tangent space of the normalisation
-  constraint; probabilities then drift under gradient descent (e.g. p_term -> 1). `model.SoftmaxLogProb` is used
-  instead.
-- `GaussianRBN.outside()` fails (non-positive-definite covariances in `MultivariateNormal` validation) for many
-  sentences once maps are learned.
-- `GaussianRBN.max_tree()` chooses per cell independently and is not the MAP tree.
