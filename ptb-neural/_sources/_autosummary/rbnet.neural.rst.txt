@@ -17,6 +17,7 @@ rbnet.neural
       batched_inside
       batched_resample
       batched_sample_trees
+      batched_wake_loss
       enumerate_trees
       exact_linear_gaussian_log_likelihood
       resample
