@@ -215,6 +215,8 @@ def main():
     p.add_argument("--epochs", type=int, default=30)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--lr", type=float, default=3e-3)
+    p.add_argument("--lr-final", type=float, default=None,
+                   help="cosine decay of the learning rate from --lr (first epoch) to this value (last epoch)")
     p.add_argument("--k-train", type=int, default=128)
     p.add_argument("--k-eval", type=int, default=256)
     p.add_argument("--eval-reps", type=int, default=4)
@@ -291,6 +293,10 @@ def main():
     sleep_max_len = args.max_len
     for epoch in range(first, args.epochs + 1):
         t = time.time()
+        if args.lr_final is not None:
+            frac = (epoch - 1) / max(args.epochs - 1, 1)
+            for group in opt.param_groups:
+                group["lr"] = args.lr_final + 0.5 * (args.lr - args.lr_final) * (1 + math.cos(math.pi * frac))
         model.train()
         set_particles(model, args.k_train)
         total, words = 0., 0
@@ -317,6 +323,7 @@ def main():
         train_time = time.time() - t
         res, _ = evaluate(model, dev, Xdev, args.k_eval, args.eval_reps, args.batch_size, device)
         history.append(dict(epoch=epoch, train_ll_per_word=total / words, epoch_time_s=train_time,
+                            lr=opt.param_groups[0]["lr"],
                             time_h=(time.time() - t0) / 3600, **{f"dev_{k}": v for k, v in res.items()}))
         print(json.dumps(history[-1]), flush=True)
         if res["ll_per_word"] > best[0]:
