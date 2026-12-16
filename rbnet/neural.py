@@ -848,7 +848,7 @@ def _batched_allocation(log_mass, K, min_per_group):
     G = log_mass.shape[-1]
     base = min_per_group
     remaining = K - G * base
-    ideal = log_mass.softmax(-1) * remaining
+    ideal = torch.nan_to_num(log_mass.softmax(-1), nan=0.) * remaining     # all-zero rows: any allocation
     alloc = ideal.floor().long()
     left_over = remaining - alloc.sum(-1, keepdim=True)                    # (..., 1)
     rank = (ideal - alloc).argsort(-1, descending=True).argsort(-1)        # rank of remainder
@@ -863,6 +863,8 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
     Each group gets at least ``min_per_group`` slots (if ``n_groups * min_per_group <= K``, otherwise no
     stratification), the rest proportional to the tempered group mass; within a group, particles are selected by
     systematic resampling with probabilities :math:`\pi \propto w^\alpha` and reweighted by :math:`w / (K_g \pi)`.
+    Unlike :func:`resample`, ``min_per_group=0`` switches stratification off, and zero-weight particles are not
+    dropped beforehand (a group with only zero weights is sampled uniformly and keeps zero weights).
     """
     B, C, N = pool.log_w.shape
     if N <= K:
@@ -877,6 +879,8 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
     lw = log_w.view(B, C, G, P)
     log_pi = (alpha * lw).log_softmax(-1)                                    # within-group selection probabilities
     group_log_mass = torch.logsumexp(lw, -1)                                 # (B, C, G)
+    # groups whose particles all have zero weight: select uniformly (selected weights stay zero, no NaNs)
+    log_pi = torch.where(torch.isfinite(group_log_mass)[..., None], log_pi, torch.full_like(log_pi, -math.log(P)))
     alloc = _batched_allocation(alpha * group_log_mass, K, min_per_group)   # (B, C, G)
     # slots: group of each slot and its rank within the group
     # vectorised: cumulative allocation -> group of slot k is the number of groups whose start <= k
@@ -906,7 +910,8 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     The cost is one encoder and one decoder call per span length.
 
     :param model: :class:`ParticleRBN` (only uses its modules and settings)
-    :param Y: observations of shape ``(B, n, obs_dim)``
+    :param Y: observations of shape ``(B, n, obs_dim)`` (or ``(B, n)`` for one-dimensional observations); converted to
+     the model's dtype and device
     :param return_charts: also return the list of :class:`BatchedChart` per span length (index ``l - 1``)
     :return: estimated log-likelihoods of shape ``(B,)``
     """
@@ -914,7 +919,13 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     var, term, binary = cell.variable, cell.terminal_transition, cell.binary_transition
     if binary.all_pairs:
         raise NotImplementedError("all_pairs is not supported in the batched inside pass")
-    Y = torch.as_tensor(Y)
+    kwargs = model._factory_kwargs()
+    Y = (Y.to(**kwargs) if torch.is_tensor(Y) else torch.as_tensor(np.asarray(Y, dtype=np.float64)).to(**kwargs))
+    if Y.dim() == 2:
+        Y = Y[..., None]
+    if term.n_particles != var.n_particles:
+        raise ValueError(f"The batched inside pass needs as many terminal particles ({term.n_particles}) as particles "
+                         f"per cell ({var.n_particles})")
     B, n, _ = Y.shape
     K, D = var.n_particles, model.dim
     dev = Y.device
@@ -928,7 +939,6 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     x, log_w = x.permute(1, 2, 0, 3), log_w.permute(1, 2, 0)                 # (B, n, Kt, D)
     minus_one = torch.full(log_w.shape, -1, dtype=torch.long, device=dev)
     charts = [batched_resample(BatchedChart(x, log_w, minus_one, minus_one, minus_one), K, var.alpha)]
-    P = binary.pairs_factor * K
     for length in range(2, n + 1):
         C = n - length + 1
         S = length - 1
