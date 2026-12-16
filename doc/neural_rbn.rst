@@ -305,6 +305,22 @@ CPU thread) give test log-likelihoods of -1.95 to -1.98 nats/obs and tree F1 of 
 better than the 10-epoch unbatched runs (-1.99 to -2.09) at the same wall-clock time. Batch size 32 and lr 1e-2
 were worse after 20 epochs.
 
+**Longer sequences.** The same grammar with sequences of length 8 to 16 (1000 training sequences, batch 16, 50
+epochs, about 10 s per epoch with 2 threads):
+
+=====================================  ==============  ========
+model                                  test LL / obs   tree F1
+=====================================  ==============  ========
+ground truth (trained encoders)        -1.58           0.999
+neural RBN, seed 1                     -1.83           0.96
+neural RBN, seed 2                     -1.91           0.96
+=====================================  ==============  ========
+
+The gap to the ground truth is larger than for length 4 to 8 (about 0.3 instead of 0.2 nats/obs). Part of it is the
+estimator: evaluating on 40 test sequences with K = 64, 256 and 1024 gives -1.97, -1.84 and -1.82 (seed 1), and
+-2.01, -1.96 and -1.91 (seed 2). So the bound is still tightening at K = 1024, and longer sequences need more
+particles, or better proposals, for the same accuracy.
+
 Next steps
 ----------
 
