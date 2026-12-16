@@ -2,10 +2,9 @@
 Train a neural RBN (:mod:`rbnet.neural`, particle-based inside pass) on (projected) word embeddings of PTB sentences
 and compare its trees with the gold trees.
 
-Same data, projection and evaluation as ``train.py`` (Gaussian RBN), so the numbers are directly comparable. The
-default configuration follows ``examples/neural_rbn_toy.py`` (the setting that recovers the toy trees): latent
-dimension larger than the observation dimension, 2-component mixture encoders trained on the sleep loss, decoders on
-the IWAE objective (batched inside pass), K=128 particles, batch size 16, lr 3e-3.
+Same data, projection and evaluation as ``train.py`` (Gaussian RBN), so the numbers are directly comparable. Default
+configuration: latent dimension larger than the observation dimension, 2-component mixture encoders trained on the
+sleep loss, decoders on the IWAE objective (batched inside pass), K=128 particles, batch size 16, lr 3e-3.
 
 Trees are MBR trees: span marginals are estimated from the particle ancestry (the posterior mass of all root
 particles is propagated down to the particles they were built from, averaged over several inside passes), then the
