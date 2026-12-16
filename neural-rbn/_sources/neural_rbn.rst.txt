@@ -51,7 +51,9 @@ so they get no gradient from this objective and have to be trained with the slee
 
 Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
 root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
-(:meth:`~rbnet.neural.ParticleRBN.sample_tree`).
+(:meth:`~rbnet.neural.ParticleRBN.sample_tree`). For a given tree, :func:`~rbnet.neural.tree_log_likelihood`
+estimates the joint probability :math:`p(Y, T)` with the same scheme restricted to the spans of that tree, e.g. to
+compare how much the model prefers one tree over another.
 
 Keeping coverage
 ................

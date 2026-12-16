@@ -20,6 +20,8 @@ rbnet.neural
       enumerate_trees
       exact_linear_gaussian_log_likelihood
       resample
+      tree_log_likelihood
+      tree_span
       tree_spans
    
    
