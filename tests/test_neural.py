@@ -216,8 +216,8 @@ class TestBatched(TestCase):
         z = torch.zeros(1, 1, 12, dtype=torch.long)
         for log_w in [torch.cat([torch.randn(1, 1, 4), torch.full((1, 1, 8), -math.inf)], -1),
                       torch.full((1, 1, 12), -math.inf)]:
-            for K, G in [(6, 3), (6, 1), (10, 2), (5, 3)]:
-                out = batched_resample(BatchedChart(torch.randn(1, 1, 12, 1), log_w, z, z, z), K, 1., 1, n_groups=G)
+            for K, G, alpha in [(6, 3, 1.), (6, 1, 1.), (10, 2, 1.), (5, 3, 1.), (6, 3, 0.), (6, 1, 0.)]:
+                out = batched_resample(BatchedChart(torch.randn(1, 1, 12, 1), log_w, z, z, z), K, alpha, 1, n_groups=G)
                 self.assertFalse(torch.isnan(out.log_w).any())
                 self.assertEqual(out.log_w.shape[-1], K)
         # input follows model dtype; 1D observations as (B, n)

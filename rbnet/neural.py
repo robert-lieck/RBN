@@ -879,11 +879,13 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
         n_groups, min_per_group = 1, 1
     G, P = n_groups, N // n_groups
     lw = log_w.view(B, C, G, P)
-    log_pi = (alpha * lw).log_softmax(-1)                                    # within-group selection probabilities
+    # tempered weights (keep zero weights at zero, also for alpha = 0)
+    log_pi = torch.where(torch.isfinite(lw), alpha * lw, lw).log_softmax(-1)  # within-group selection probabilities
     group_log_mass = torch.logsumexp(lw, -1)                                 # (B, C, G)
     # groups whose particles all have zero weight: select uniformly (selected weights stay zero, no NaNs)
     log_pi = torch.where(torch.isfinite(group_log_mass)[..., None], log_pi, torch.full_like(log_pi, -math.log(P)))
-    alloc = _batched_allocation(alpha * group_log_mass, K, min_per_group)   # (B, C, G)
+    alloc = _batched_allocation(torch.where(torch.isfinite(group_log_mass), alpha * group_log_mass, group_log_mass),
+                                K, min_per_group)                            # (B, C, G)
     # slots: group of each slot and its rank within the group
     # vectorised: cumulative allocation -> group of slot k is the number of groups whose start <= k
     ends = alloc.cumsum(-1)                                                  # (B, C, G)
