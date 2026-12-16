@@ -37,8 +37,11 @@ python exact.py         # checks the exact DP against masked inside passes
 ## Evaluation caveats
 
 - Bracket scores remove trivial spans (single words, whole sentence). Sentences without non-trivial gold spans count
-  towards corpus precision but are excluded from the sentence-level F1; other papers' conventions differ, so compare
-  sentence F1 with care.
+  towards corpus precision. `sentence_f1` excludes them; `sentence_f1_kim` follows Kim et al. (2019)'s `eval.py`,
+  which most recent work reports (such a sentence scores 1 if n = 2 and 0 if its gold tree is flat with n >= 3).
+  Compare with published numbers only via `sentence_f1_kim`.
+- Recent papers test on all of section 23 (all lengths), not on WSJ10: `baselines.py ... all` gives the baselines for
+  that test set.
 - MBR scores (`--mbr`, `mbr_eval.py`) skip sentences whose (approximate) outside pass fails numerically and report
   their number as `failed`; the scores then refer to a possibly biased subset.
 - `diagnose.py`'s `log p(Y, T)` is exact only for M = 1 (for M > 1 the mixture components of each cell are

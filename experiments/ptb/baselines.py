@@ -5,6 +5,9 @@ projected embeddings (same input as the RBN, no learning), and the binary-tree u
 Usage::
 
     python baselines.py <ptb.pkl> <emb_dir> <out.json> [max_len]
+
+``max_len`` is 10 by default; ``all`` evaluates sentences of all lengths (the standard test set of recent work: all of
+section 23). Training sentences for the projection are then limited to length 40.
 """
 import json
 import os
@@ -14,7 +17,7 @@ import sys
 import numpy as np
 
 from common import (TRAIN_SECTIONS, DEV_SECTIONS, TEST_SECTIONS, load_sentences, Projection, BracketScore,
-                    nontrivial, right_branching, left_branching, random_tree, adjacent_clustering)
+                    binarize, right_branching, left_branching, random_tree, adjacent_clustering)
 
 
 def score(sents, tree_fn):
@@ -26,23 +29,13 @@ def score(sents, tree_fn):
 
 
 def oracle_score(sents):
-    """Upper bound: all gold spans recalled, a binary tree has n-2 non-trivial spans."""
-    sc = BracketScore()
-    for s in sents:
-        n = len(s["words"])
-        gold = nontrivial(s["spans"], n)
-        sc.tp += len(gold)
-        sc.n_gold += len(gold)
-        sc.n_pred += max(n - 2, 0)
-        if gold:
-            p, r = len(gold) / (n - 2), 1.
-            sc.sent_f1.append(2 * p * r / (p + r))
-    return sc.result()
+    """Upper bound for binary trees: the gold tree, binarized (all gold spans recalled)."""
+    return score(sents, lambda _i, s, n: binarize(s["spans"], n))
 
 
 def main(ptb, emb_dir, out, max_len=10):
-    max_len = int(max_len)
-    train = load_sentences(ptb, TRAIN_SECTIONS, 2, max_len)
+    max_len = None if max_len == "all" else int(max_len)
+    train = load_sentences(ptb, TRAIN_SECTIONS, 2, 40 if max_len is None else max_len)
     results = {}
     for split, secs in [("dev", DEV_SECTIONS), ("test", TEST_SECTIONS), ("wsj_all", None)]:
         if secs is None:
@@ -64,7 +57,7 @@ def main(ptb, emb_dir, out, max_len=10):
                 r[f"adjacent_clustering_{emb_name}_d{dim}"] = score(
                     sents, lambda _i, s, _n: adjacent_clustering(proj.sentence(s)))
         results[split] = r
-        print(split, json.dumps({k: (v["corpus_f1"], v["sentence_f1"]) if isinstance(v, dict) else v
+        print(split, json.dumps({k: (v["corpus_f1"], v["sentence_f1"], v["sentence_f1_kim"]) if isinstance(v, dict) else v
                                  for k, v in r.items()}, indent=1), flush=True)
     with open(out, "w") as f:
         json.dump(results, f, indent=1)

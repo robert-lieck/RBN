@@ -26,8 +26,8 @@ def main(runs_dir, baselines_file, *prefixes):
         fin = r["final"]
         rows.append((name, r, fin))
     print("| run | input | D | M | maps | best ep | dev LL/word | WSJ10 F1 (init) | WSJ10 F1 | WSJ10 sent-F1 | "
-          "test F1 | dev F1 | dev MBR F1 |")
-    print("|" + "---|" * 13)
+          "WSJ10 sent-F1 (Kim) | test F1 | dev F1 | dev MBR F1 |")
+    print("|" + "---|" * 14)
     for name, r, fin in rows:
         a = r["args"]
         emb = os.path.basename(a["emb"]).replace(".pkl", "")
@@ -35,17 +35,17 @@ def main(runs_dir, baselines_file, *prefixes):
         print(f"| {name} | {emb} | {a['dim']} | {a['components']} | {'fixed' if a['fixed_maps'] else 'learned'} | "
               f"{fin['best_epoch']} | {fin['dev']['ll_per_word']:.2f} | {fmt(fin['wsj_all_init']['corpus_f1'])} | "
               f"{fmt(fin['wsj_all']['corpus_f1'])} | {fmt(fin['wsj_all']['sentence_f1'])} | "
-              f"{fmt(fin['test']['corpus_f1'])} | {fmt(fin['dev']['corpus_f1'])} | {mbr} |")
+              f"{fmt(fin['wsj_all'].get('sentence_f1_kim', float('nan')))} | {fmt(fin['test']['corpus_f1'])} | {fmt(fin['dev']['corpus_f1'])} | {mbr} |")
     with open(baselines_file) as fh:
         b = json.load(fh)
     print()
-    print("| baseline | WSJ10 F1 | WSJ10 sent-F1 | test F1 | dev F1 |")
-    print("|---|---|---|---|---|")
+    print("| baseline | WSJ10 F1 | WSJ10 sent-F1 | WSJ10 sent-F1 (Kim) | test F1 | dev F1 |")
+    print("|---|---|---|---|---|---|")
     for k in b["wsj_all"]:
         if k == "n":
             continue
         print(f"| {k} | {fmt(b['wsj_all'][k]['corpus_f1'])} | {fmt(b['wsj_all'][k]['sentence_f1'])} | "
-              f"{fmt(b['test'][k]['corpus_f1'])} | {fmt(b['dev'][k]['corpus_f1'])} |")
+              f"{fmt(b['wsj_all'][k].get('sentence_f1_kim', float('nan')))} | {fmt(b['test'][k]['corpus_f1'])} | {fmt(b['dev'][k]['corpus_f1'])} |")
 
 
 if __name__ == "__main__":

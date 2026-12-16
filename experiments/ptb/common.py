@@ -11,9 +11,11 @@ TEST_SECTIONS = ["23"]
 
 
 def load_sentences(ptb_file, sections, min_len=2, max_len=10):
+    """Sentences of the given sections with ``min_len <= length <= max_len`` (``max_len=None``: no upper limit)."""
     with open(ptb_file, "rb") as f:
         data = pickle.load(f)
-    return [s for sec in sections for s in data[sec] if min_len <= len(s["words"]) <= max_len]
+    return [s for sec in sections for s in data[sec]
+            if min_len <= len(s["words"]) and (max_len is None or len(s["words"]) <= max_len)]
 
 
 def training_sentences(ptb_file, min_len, max_len, max_train=None, seed=None, rng=None):
@@ -108,6 +110,33 @@ def adjacent_clustering(X):
     return out
 
 
+def binarize(spans, n):
+    """
+    A binary tree containing all spans of the (n-ary, unlabelled) tree ``spans``: the children of each n-ary node are
+    combined right-branching. Used for the binary-tree upper bound.
+    """
+    spans = {(s, e) for s, e in spans} | {(i, i + 1) for i in range(n)} | {(0, n)}
+    out = set()
+
+    def rec(s, e):
+        out.add((s, e))
+        if e - s == 1:
+            return
+        # children: maximal proper sub-spans of (s, e), left to right
+        children, i = [], s
+        while i < e:
+            j = max(k for (a, k) in spans if a == i and k <= e and (a, k) != (s, e))
+            children.append((i, j))
+            i = j
+        for c in children:
+            rec(*c)
+        # right-branching combination of the children: (c1 (c2 (... ck)))
+        for c in children[1:-1]:
+            out.add((c[0], e))
+    rec(0, n)
+    return out
+
+
 def mbr_tree(log_probs, n):
     """Binary tree maximising the sum of (marginal) node probabilities via CKY, given an (n+1, n+1) array."""
     p = np.exp(np.asarray(log_probs, dtype=np.float64))
@@ -130,31 +159,47 @@ def mbr_tree(log_probs, n):
 
 
 class BracketScore:
-    """Unlabelled bracket scores over non-trivial spans: corpus-level and sentence-level (averaged) F1."""
+    """
+    Unlabelled bracket scores over non-trivial spans: corpus-level F1 and two sentence-level (averaged) F1 variants.
+
+    - ``sentence_f1``: averaged over sentences with non-trivial gold spans only
+    - ``sentence_f1_kim``: the convention of Kim et al. (2019, compound PCFG ``eval.py``), used by most recent work
+      on unsupervised parsing: all sentences count (length-1 sentences are skipped); if a sentence has no
+      non-trivial gold span, recall is 1 (so a length-2 sentence scores 1 and a flat gold tree with ``n >= 3``
+      scores 0 against any binary tree); if it also has no non-trivial predicted span, precision is 1
+    """
 
     def __init__(self):
         self.tp = self.n_pred = self.n_gold = 0
         self.sent_f1 = []
+        self.sent_f1_kim = []
 
     def add(self, gold, pred, n):
         """
         Add a sentence. Trivial spans (single words and the whole sentence) are removed. Sentences without
-        non-trivial gold spans (e.g. flat sentences, n=2) count towards corpus precision but are excluded from the
-        sentence-level F1 (conventions differ here; others count them with F1 = 0 or 1).
+        non-trivial gold spans (e.g. flat sentences, n=2) count towards corpus precision; see the class docstring for
+        the sentence-level F1 variants.
         """
         gold, pred = nontrivial(gold, n), nontrivial(pred, n)
         tp = len(gold & pred)
         self.tp += tp
         self.n_pred += len(pred)
         self.n_gold += len(gold)
+        p = tp / len(pred) if pred else 0.
         if gold:  # sentence-level F1 only for sentences with non-trivial gold spans
-            p = tp / len(pred) if pred else 0.
             r = tp / len(gold)
             self.sent_f1.append(2 * p * r / (p + r) if p + r else 0.)
+        if n > 1:
+            r = tp / len(gold) if gold else 1.
+            if not gold and not pred:
+                p = 1.
+            self.sent_f1_kim.append(2 * p * r / (p + r) if p + r else 0.)
 
     def result(self):
         p = self.tp / self.n_pred if self.n_pred else 0.
         r = self.tp / self.n_gold if self.n_gold else 0.
         f = 2 * p * r / (p + r) if p + r else 0.
-        return dict(precision=p, recall=r, corpus_f1=f, sentence_f1=float(np.mean(self.sent_f1)),
-                    n_sentences=len(self.sent_f1))
+        return dict(precision=p, recall=r, corpus_f1=f,
+                    sentence_f1=float(np.mean(self.sent_f1)) if self.sent_f1 else 0.,
+                    sentence_f1_kim=float(np.mean(self.sent_f1_kim)) if self.sent_f1_kim else 0.,
+                    n_sentences=len(self.sent_f1), n_sentences_kim=len(self.sent_f1_kim))
