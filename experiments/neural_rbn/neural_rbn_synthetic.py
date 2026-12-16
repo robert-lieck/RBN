@@ -1,0 +1,166 @@
+"""
+Neural RBN on the synthetic data of the paper
+=============================================
+
+Sequences come from the data-generating model of the paper (:mod:`rbnet.synthetic`, Appendix C.1 of Lieck &
+Rohrmeier 2021): three-dimensional, the left child is transposed (cyclically rolled) with probability 1/2. Here every
+terminal node generates a single observation (``multi_terminal_lambda=0``) and sequences are shorter than in the paper,
+because the particle RBN has no multi-observation terminal transitions.
+
+The true model is a linear-Gaussian RBN with a two-component (transposition) mixture in the binary transition. It is
+evaluated
+
+- as a :class:`~rbnet.gaussian.GaussianRBN` with the true parameters (inside probabilities with moment matching), and
+- as a :class:`~rbnet.neural.ParticleRBN` with the true decoders and trained encoders (particle estimate).
+
+A neural RBN with a two-component mixture binary decoder is trained on the data and should approach, but not beat,
+the true model. Note that all three models charge the root a split probability (1 - 0.6), while in the data the
+root always splits, so their log-likelihoods are about 0.92 nats per sequence below the true data likelihood (equally
+for all three). The Gaussian RBN number is an approximation (moment matching), not a bound. Run as ``PYTHONPATH=. python experiments/neural_rbn/neural_rbn_synthetic.py [--quick]``.
+"""
+import argparse
+import json
+import math
+import os
+
+import numpy as np
+import torch
+from torch.distributions import Categorical, Independent, MixtureSameFamily, Normal
+
+from rbnet.gaussian import GaussianRBN
+from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
+from rbnet.synthetic import sample_sequence
+
+from neural_rbn_toy import FunctionGaussian, train, evaluate_particle, evaluate_gaussian
+
+LEFT, RIGHT = (0, 1), (0, 0)
+NON_TERM_STD, TERM_PROB = 0.1, 0.6
+
+
+class TranspositionMixture(torch.nn.Module):
+    """True binary transition: (x_L, x_R) = (roll(x, l_m), roll(x, r_m)) + noise with m uniform over transpositions."""
+
+    def __init__(self, std, left=LEFT, right=RIGHT):
+        super().__init__()
+        self.std, self.left, self.right = std, left, right
+
+    def forward(self, x):
+        means = torch.stack([torch.cat([torch.roll(x, l, -1), torch.roll(x, r, -1)], -1)
+                             for l, r in zip(self.left, self.right)], -2)            # (..., M, 2D)
+        mix = Categorical(logits=torch.zeros(means.shape[:-1], dtype=x.dtype, device=x.device))
+        return MixtureSameFamily(mix, Independent(Normal(means, torch.full_like(means, self.std)), 1))
+
+
+def to_nested(tree, start, end):
+    """Convert the node dict of :func:`~rbnet.synthetic.sample_sequence` to nested tuples (as sample_tree)."""
+    children = tree[(start, end)]
+    if not children:
+        if end != start + 1:
+            raise ValueError("expected single-observation terminals")
+        return start, end
+    (s, j), (_, e) = children
+    return (start, end), to_nested(tree, s, j), to_nested(tree, j, e)
+
+
+def make_data(n, noise, min_len, max_len, rng):
+    data = []
+    for _ in range(n):
+        obs, tree = sample_sequence(noise, rng=rng, multi_terminal_lambda=0., min_length=min_len, max_length=max_len)
+        data.append((torch.tensor(obs, dtype=torch.get_default_dtype()), to_nested(tree, 0, len(obs))))
+    return data
+
+
+def ground_truth(noise, n_particles=64):
+    dim = 3
+    return ParticleRBN(dim, dim,
+                       terminal_decoder=FunctionGaussian(lambda x: x, noise),
+                       terminal_encoder=ConditionalDiagGaussian(dim, dim, hidden=(64, 64), init_std=max(noise, 0.05)),
+                       binary_decoder=TranspositionMixture(NON_TERM_STD),
+                       binary_encoder=ConditionalMixtureDiagGaussian(2 * dim, dim, 2),
+                       n_particles=n_particles, terminal_prob=TERM_PROB)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--noise", type=float, default=0.1)
+    parser.add_argument("--min-len", type=int, default=8)
+    parser.add_argument("--max-len", type=int, default=16)
+    parser.add_argument("--n-train", type=int, default=1000)
+    parser.add_argument("--n-test", type=int, default=100)
+    parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--gt-epochs", type=int, default=None)
+    parser.add_argument("--k-train", type=int, default=128)
+    parser.add_argument("--k-eval", type=int, default=1024)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--lr", type=float, default=3e-3)
+    parser.add_argument("--latent-dim", type=int, default=4)
+    parser.add_argument("--decoder-components", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=0, help="data seed")
+    parser.add_argument("--model-seed", type=int, default=1)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--grad-checkpoint", action="store_true")
+    parser.add_argument("--skip-ground-truth", action="store_true")
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--out", default=None)
+    args = parser.parse_args()
+    if args.quick:
+        args.n_train, args.n_test, args.epochs, args.k_eval, args.k_train = 32, 8, 1, 64, 16
+    torch.set_num_threads(args.threads)
+    device = torch.device(args.device)
+    rng = np.random.default_rng(args.seed)
+    train_data = make_data(args.n_train, args.noise, args.min_len, args.max_len, rng)
+    test_data = make_data(args.n_test, args.noise, args.min_len, args.max_len, rng)
+    train_data = [(y.to(device), t) for y, t in train_data]
+    test_data = [(y.to(device), t) for y, t in test_data]
+    results = {"args": vars(args)}
+
+    def ckpt(suffix):
+        return None if args.out is None else os.path.splitext(args.out)[0] + suffix
+
+    # true model as Gaussian RBN (moment matching)
+    gauss = GaussianRBN(dim=3, terminal_log_prob=math.log(TERM_PROB), prior_mean=0., prior_sqrt_cov=1.,
+                        term_trans_sqrt_cov=args.noise, non_term_sqrt_cov=NON_TERM_STD,
+                        left_transpositions=LEFT, right_transpositions=RIGHT, log_mixture_weights=(0., 0.),
+                        reg=0.).to(device)
+    results["gauss_true_test"] = evaluate_gaussian(gauss, test_data)
+    print("true model, Gaussian RBN: test LL/obs, tree F1:", results["gauss_true_test"], flush=True)
+
+    torch.manual_seed(args.model_seed)
+    if not args.skip_ground_truth:
+        gt = ground_truth(args.noise, args.k_train).to(device)
+        results["gt_train"] = train(gt, [y for y, _ in train_data],
+                                    args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3),
+                                    args.lr, args.k_train, name="GT encoders", batch_size=args.batch_size,
+                                    encoder_objective="sleep", grad_checkpoint=args.grad_checkpoint,
+                                    checkpoint=ckpt("_gt.ckpt"))
+        results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval, batched=True,
+                                               eval_batch_size=args.batch_size)
+        print("true model, particle estimate: test LL/obs, tree F1:", results["gt_test"], flush=True)
+
+    torch.manual_seed(args.model_seed)  # independent of whether the ground truth was trained
+    d = args.latent_dim
+    neural = ParticleRBN.neural(dim=d, obs_dim=3, hidden=(64, 64), init_std=0.5, n_particles=args.k_train,
+                                terminal_prob=TERM_PROB)
+    cell = neural._cells[0]
+    if args.decoder_components > 1:
+        cell.binary_transition.decoder = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components)
+    cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(3, d, 2)
+    cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2)
+    neural.to(device)
+    results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
+                                    name="neural RBN", batch_size=args.batch_size, encoder_objective="sleep",
+                                    grad_checkpoint=args.grad_checkpoint, checkpoint=ckpt(".ckpt"))
+    results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,
+                                               eval_batch_size=args.batch_size)
+    print("neural RBN: test LL/obs, tree F1:", results["neural_test"], flush=True)
+
+    if args.out:
+        with open(args.out, "w") as f:
+            json.dump(results, f, indent=1)
+        torch.save({"neural": {k: v.cpu() for k, v in neural.state_dict().items()}},
+                   os.path.splitext(args.out)[0] + ".pt")
+
+
+if __name__ == "__main__":
+    main()
