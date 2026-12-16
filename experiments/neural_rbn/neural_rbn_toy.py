@@ -22,7 +22,7 @@ import time
 import torch
 from torch.distributions import Normal, Independent
 
-from rbnet.neural import batched_inside, batched_sample_trees, ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, tree_spans
+from rbnet.neural import batched_inside, batched_sample_trees, batched_wake_loss, ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, tree_spans
 from rbnet.gaussian import GaussianRBN
 
 
@@ -85,7 +85,8 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     :param batch_size: if > 1, use :func:`~rbnet.neural.batched_inside` on batches of equal-length sequences
     :param k_warmup: ``(epochs, K)``: use ``K`` particles (instead of ``k_train``) for the first ``epochs``
     :param encoder_objective: "iwae" (end-to-end), "sleep" (encoders only trained on
-     :meth:`~rbnet.neural.ParticleRBN.sleep_loss`, decoders on IWAE), or "both"
+     :meth:`~rbnet.neural.ParticleRBN.sleep_loss`, decoders on IWAE), "wake" (encoders only on
+     :func:`~rbnet.neural.batched_wake_loss`), "wake-sleep" (both), or "both" (IWAE and sleep)
     """
     if particle:
         set_particles(model, k_train)
@@ -130,12 +131,13 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         tot, tot_n = 0., 0
         for batch in length_batches(epoch_data, batch_size if particle else 1):
             opt.zero_grad()
-            if len(batch) == 1:
+            if batch_size <= 1 or not particle:
                 y = batch[0]
                 ll = model.inside(y)
             else:
                 y = torch.stack(batch)
-                ll = batched_inside(model, y, checkpoint=grad_checkpoint).sum()
+                ll, charts = batched_inside(model, y, checkpoint=grad_checkpoint, return_charts=True)
+                ll = ll.sum()
             n_obs = sum(len(s) for s in batch)
             loss = -ll / n_obs
             loss.backward()
@@ -143,10 +145,16 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
                 cell = model._cells[0]
                 encoder_params = (list(cell.terminal_transition.encoder.parameters()) +
                                   list(cell.binary_transition.encoder.parameters()))
-                if encoder_objective == "sleep":
+                if encoder_objective != "both":
                     for p in encoder_params:
                         p.grad = None
-                model.sleep_loss(n_samples=sleep_samples, max_len=max(len(s) for s in epoch_data[:50])).backward()
+                if encoder_objective in ("sleep", "both", "wake-sleep"):
+                    model.sleep_loss(n_samples=sleep_samples,
+                                     max_len=max(len(s) for s in epoch_data[:50])).backward()
+                if encoder_objective in ("wake", "wake-sleep"):
+                    if batch_size <= 1 or not particle:
+                        raise ValueError("wake-phase encoder training needs a particle model and batch_size > 1")
+                    batched_wake_loss(model, y, charts).backward()
             torch.nn.utils.clip_grad_norm_(params, 10.)
             opt.step()
             if hasattr(model, "enforce_constraints"):
@@ -252,11 +260,13 @@ def main():
     parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
     parser.add_argument("--lr", type=float, default=1e-3, help="learning rate (neural RBN and ground-truth encoders)")
     parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
-    parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both"])
+    parser.add_argument("--encoder-objective", default="iwae", choices=["iwae", "sleep", "both", "wake", "wake-sleep"])
     parser.add_argument("--decoder-init-std", type=float, default=None,
                         help="initial decoder noise (default: same as encoders, 0.5)")
     args = parser.parse_args()
-    if args.encoder_components > 1 and args.encoder_objective != "sleep":
+    if args.encoder_objective in ("wake", "wake-sleep") and args.batch_size <= 1:
+        parser.error("--encoder-objective wake/wake-sleep needs --batch-size > 1")
+    if args.encoder_components > 1 and args.encoder_objective not in ("sleep", "wake", "wake-sleep"):
         parser.error("--encoder-components > 1 requires --encoder-objective sleep (mixture samples are not "
                      "reparameterised, so the IWAE objective gives no encoder gradient)")
     if args.quick:

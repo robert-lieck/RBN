@@ -287,3 +287,44 @@ class TestBatched(TestCase):
         # numpy and torch integer indices
         tree = ((np.int64(0), torch.tensor(4)), (np.int64(0), np.int64(1)), ((1, 4), (1, 2), ((2, 4), (2, 3), (3, 4))))
         self.assertTrue(torch.isfinite(tree_log_likelihood(model, Y, tree)))
+
+    def test_batched_wake_loss(self):
+        from rbnet.neural import batched_inside, batched_wake_loss, ConditionalMixtureDiagGaussian
+        torch.manual_seed(3)
+        model = ParticleRBN.neural(dim=2, hidden=(8,), n_particles=6)
+        cell = model._cells[0]
+        cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(4, 2, 2, hidden=(8,), residual=True)
+        Y = torch.randn(2, 5, 2)
+        ll, charts = batched_inside(model, Y, return_charts=True)
+        loss = batched_wake_loss(model, Y, charts)
+        # brute force: loop over all cells and particles, gather children by tracing split/left/right
+        terms = []
+        for length in range(1, 6):
+            c = charts[length - 1]
+            for b in range(2):
+                for start in range(6 - length):
+                    log_w = c.log_w[b, start]
+                    if length == 5:  # root: includes the prior
+                        log_w = log_w + model.prior.distribution().log_prob(c.x[b, start])
+                    w = log_w.softmax(-1)
+                    for k in range(c.x.shape[2]):
+                        if length == 1:
+                            q = cell.terminal_transition.encoder(Y[b, start])
+                        else:
+                            j = int(c.split[b, start, k])
+                            xl = charts[j - start - 1].x[b, start, c.left[b, start, k]]
+                            xr = charts[start + length - j - 1].x[b, j, c.right[b, start, k]]
+                            q = cell.binary_transition.encoder(torch.cat([xl, xr]))
+                        terms.append(-w[k] * q.log_prob(c.x[b, start, k]))
+        n_cells = 2 * sum(6 - length for length in range(1, 6))
+        self.assertTrue(torch.allclose(loss, torch.stack(terms).sum() / n_cells, rtol=1e-4, atol=1e-5))
+        loss.backward()
+        self.assertIsNone(cell.binary_transition.decoder.net[0].weight.grad)
+        self.assertIsNotNone(cell.binary_transition.encoder.net[0].weight.grad)
+        # a cell without any finite weight contributes nothing and gives no NaN gradients
+        model.zero_grad()
+        charts[2].log_w[0, 1] = -float("inf")
+        loss2 = batched_wake_loss(model, Y, charts)
+        loss2.backward()
+        self.assertTrue(torch.isfinite(loss2))
+        self.assertTrue(all(torch.isfinite(p.grad).all() for p in cell.binary_transition.encoder.parameters()))
