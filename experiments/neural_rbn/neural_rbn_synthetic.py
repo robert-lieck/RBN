@@ -80,6 +80,51 @@ def ground_truth(noise, n_particles=64):
                        n_particles=n_particles, terminal_prob=TERM_PROB)
 
 
+def pretrain_from_truth(neural, gt, steps, n_seqs=2000, lr=3e-3, min_len=4, max_len=16, batch=512):
+    """
+    Initialise a neural RBN near the true model: fit its decoders and encoders by maximum likelihood on latent values
+    and observations sampled from the true model. The neural latent dimension must equal the true one (3).
+    """
+    cell, d = neural._cells[0], neural.dim
+    if d != 3:
+        raise ValueError("initialisation from the true model needs --latent-dim 3")
+    device = next(neural.parameters()).device
+    gt = gt.cpu()
+    pairs_x, pairs_c, term_x, term_y = [], [], [], []
+    for _ in range(n_seqs):
+        y, tree, x = gt.sample(min_len, max_len)
+
+        def walk(t):
+            if isinstance(t[0], int):
+                term_x.append(x[tuple(t)])
+                term_y.append(y[t[0]])
+                return
+            span, left, right = t
+            pairs_x.append(x[span])
+            pairs_c.append(torch.cat([x[left if isinstance(left[0], int) else left[0]],
+                                      x[right if isinstance(right[0], int) else right[0]]]))
+            walk(left)
+            walk(right)
+        walk(tree)
+
+    px, tx, ty, pc = (torch.stack(v).to(device) for v in (pairs_x, term_x, term_y, pairs_c))
+    modules = [cell.binary_transition.decoder, cell.binary_transition.encoder,
+               cell.terminal_transition.decoder, cell.terminal_transition.encoder]
+    opt = torch.optim.Adam([p for m in modules for p in m.parameters()], lr=lr)
+    for step in range(steps):
+        i = torch.randint(px.shape[0], (batch,), device=device)
+        j = torch.randint(tx.shape[0], (batch,), device=device)
+        loss = -(cell.binary_transition.decoder(px[i]).log_prob(pc[i]).mean()
+                 + cell.binary_transition.encoder(pc[i]).log_prob(px[i]).mean()
+                 + cell.terminal_transition.decoder(tx[j]).log_prob(ty[j]).mean()
+                 + cell.terminal_transition.encoder(ty[j]).log_prob(tx[j]).mean())
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step % 500 == 0 or step == steps - 1:
+            print(f"[pretrain from truth] step {step}: loss {loss.item():.3f}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--noise", type=float, default=0.1)
@@ -101,6 +146,8 @@ def main():
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--grad-checkpoint", action="store_true")
     parser.add_argument("--skip-ground-truth", action="store_true")
+    parser.add_argument("--pretrain-truth-steps", type=int, default=0,
+                        help="initialise the neural RBN near the true model (supervised on samples from it)")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
@@ -148,9 +195,20 @@ def main():
     cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(3, d, 2)
     cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2)
     neural.to(device)
+    if args.pretrain_truth_steps and args.latent_dim != 3:
+        parser.error("--pretrain-truth-steps needs --latent-dim 3")
+    if args.pretrain_truth_steps:
+        pretrain_from_truth(neural, ground_truth(args.noise), args.pretrain_truth_steps,
+                            min_len=args.min_len, max_len=args.max_len)
+        results["neural_init_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,
+                                                        eval_batch_size=args.batch_size)
+        print("neural RBN after initialisation from truth: test LL/obs, tree F1:", results["neural_init_test"],
+              flush=True)
+        torch.manual_seed(args.model_seed + 1000)
     results["neural_train"] = train(neural, [y for y, _ in train_data], args.epochs, args.lr, args.k_train,
                                     name="neural RBN", batch_size=args.batch_size, encoder_objective="sleep",
-                                    grad_checkpoint=args.grad_checkpoint, checkpoint=ckpt(".ckpt"))
+                                    grad_checkpoint=args.grad_checkpoint,
+                                    checkpoint=ckpt("_init_truth.ckpt" if args.pretrain_truth_steps else ".ckpt"))
     results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,
                                                eval_batch_size=args.batch_size)
     print("neural RBN: test LL/obs, tree F1:", results["neural_test"], flush=True)
