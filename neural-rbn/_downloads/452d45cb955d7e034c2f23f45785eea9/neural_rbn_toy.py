@@ -93,11 +93,11 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     params = [p for p in (model.parameters() if params is None else params) if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
     hist, first = [], 0
-    settings = dict(lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
+    settings = dict(device=str(next(model.parameters()).device), lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
                     noise_warmup=noise_warmup, k_warmup=list(k_warmup),
                     curriculum_epochs=None if curriculum is None else curriculum[0])
     if checkpoint is not None and os.path.exists(checkpoint):
-        state = torch.load(checkpoint)
+        state = torch.load(checkpoint, map_location=next(model.parameters()).device)
         saved = state.get("settings", {})
         changed = {key: (saved[key], val) for key, val in settings.items()
                    if key in saved and key != "epochs" and saved[key] != val}
@@ -107,7 +107,9 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         opt.load_state_dict(state["opt"])
         hist, first = state["hist"], state["epoch"] + 1
         if "rng" in state:
-            torch.set_rng_state(state["rng"])
+            torch.set_rng_state(state["rng"].cpu())
+        if state.get("cuda_rng") is not None and torch.cuda.is_available():
+            torch.cuda.set_rng_state_all([s.cpu() for s in state["cuda_rng"]])
         print(f"[{name}] resumed from {checkpoint} at epoch {first}", flush=True)
     decoders = []
     if noise_warmup > 0:
@@ -154,7 +156,8 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         hist.append(tot / tot_n)
         if checkpoint is not None:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "hist": hist, "epoch": epoch,
-                        "settings": settings, "rng": torch.get_rng_state()},
+                        "settings": settings, "rng": torch.get_rng_state(),
+                        "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
                        checkpoint + ".tmp")
             os.replace(checkpoint + ".tmp", checkpoint)
         if epoch % log_every == 0:
@@ -287,7 +290,7 @@ def main():
         print("== Gaussian RBN baseline ==", flush=True)
         # the structural (terminal) probability is fixed to the true value 0.5 as for the neural RBN (learning it together
         # with the covariances at lr=1e-2 made training diverge)
-        gauss = GaussianRBN(dim=2, scale=0.5, reg=1e-2)
+        gauss = GaussianRBN(dim=2, scale=0.5, reg=1e-2).to(device)
         results["gauss_train"] = train(gauss, [y for y, _ in train_data], max(1, args.epochs // 2), 3e-3, None,
                                        name="Gaussian RBN", particle=False,
                                        params=[p for n, p in gauss.named_parameters() if "structural" not in n])
@@ -298,7 +301,11 @@ def main():
     print("== neural RBN ==", flush=True)
     # short sequences from the same generator for the length curriculum (sampled after the standard data so the
     # standard train/test sets stay the same)
-    short_data = [gt.sample(2, 4)[0].to(device) for _ in range(args.n_train)] if args.curriculum_epochs else None
+    short_data = None
+    if args.curriculum_epochs:
+        gt.cpu()  # generate on the CPU, as the other data
+        short_data = [gt.sample(2, 4)[0].to(device) for _ in range(args.n_train)]
+        gt.to(device)
     if args.model_seed is not None:
         torch.manual_seed(args.model_seed)
     neural = ParticleRBN.neural(dim=args.latent_dim, obs_dim=2, hidden=(64, 64), init_std=0.5, decoder_init_std=args.decoder_init_std,
@@ -322,7 +329,10 @@ def main():
     if args.out:
         with open(args.out, "w") as f:
             json.dump(results, f, indent=1)
-        torch.save({"gt": gt.state_dict(), "neural": neural.state_dict(), "gauss": None if gauss is None else gauss.state_dict()},
+        def cpu_state(m):
+            return None if m is None else {k: v.cpu() for k, v in m.state_dict().items()}
+
+        torch.save({"gt": cpu_state(gt), "neural": cpu_state(neural), "gauss": cpu_state(gauss)},
                    os.path.splitext(args.out)[0] + ".pt")
 
 
