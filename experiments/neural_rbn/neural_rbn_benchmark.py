@@ -3,7 +3,7 @@ Timing of the batched particle inside pass
 ==========================================
 
 Forward and forward+backward time per sequence of :func:`rbnet.neural.batched_inside` for random inputs, on CPU or GPU.
-Run as ``python examples/neural_rbn_benchmark.py [--device cuda]`` (not part of the gallery).
+Run as ``python experiments/neural_rbn/neural_rbn_benchmark.py [--device cuda]``.
 """
 import argparse
 from time import perf_counter
@@ -16,6 +16,7 @@ from rbnet.neural import ParticleRBN, batched_inside
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--grad-checkpoint", action="store_true", help="gradient checkpointing per span length")
     parser.add_argument("--k", type=int, nargs="+", default=[32, 128])
     parser.add_argument("--dims", type=int, nargs="+", default=[3, 16])
     parser.add_argument("--configs", nargs="+", default=["8,128", "16,64", "25,32", "40,16"], help="n,batch_size")
@@ -29,12 +30,13 @@ def main():
                 n, B = (int(v) for v in config.split(","))
                 Y = torch.randn(B, n, dim, device=dev)
                 try:
-                    batched_inside(model, Y[:1, :3]).sum().backward()  # warm-up (forward and backward)
+                    # warm-up (forward and backward)
+                    batched_inside(model, Y[:1, :3], checkpoint=args.grad_checkpoint).sum().backward()
                     model.zero_grad(set_to_none=True)
                     if dev.type == "cuda":
                         torch.cuda.synchronize()
                     t = perf_counter()
-                    ll = batched_inside(model, Y)
+                    ll = batched_inside(model, Y, checkpoint=args.grad_checkpoint)
                     if dev.type == "cuda":
                         torch.cuda.synchronize()
                     fwd = perf_counter() - t

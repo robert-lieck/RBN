@@ -1,6 +1,7 @@
 from unittest import TestCase
 import math
 
+import numpy as np
 import torch
 
 from rbnet.neural import (ParticleSet, resample, ParticleRBN, exact_linear_gaussian_log_likelihood, enumerate_trees,
@@ -227,3 +228,62 @@ class TestBatched(TestCase):
         model._cells[0].terminal_transition.n_particles = 4  # fewer than the 8 per cell
         with self.assertRaises(ValueError):
             batched_inside(model, torch.randn(2, 3))
+
+    def test_batched_checkpoint_matches(self):
+        from rbnet.neural import ParticleRBN, batched_inside
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=3, obs_dim=2, hidden=(8,), n_particles=8, learn_structure=True).double()
+        Y = torch.randn(3, 6, 2, dtype=torch.float64)
+        results = []
+        for checkpoint in (False, True):
+            model.zero_grad()
+            torch.manual_seed(1)
+            ll = batched_inside(model, Y, checkpoint=checkpoint)
+            ll.sum().backward()
+            results.append((ll.detach(), {k: p.grad.clone() for k, p in model.named_parameters() if p.grad is not None}))
+        (ll0, g0), (ll1, g1) = results
+        self.assertTrue(torch.equal(ll0, ll1))
+        self.assertEqual(g0.keys(), g1.keys())
+        for k in g0:
+            self.assertTrue(torch.equal(g0[k], g1[k]), k)
+
+    def test_batched_checkpoint_detects_different_recomputation(self):
+        from unittest import mock
+        from rbnet.neural import ParticleRBN, batched_inside
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=3, obs_dim=2, hidden=(8,), n_particles=8).double()
+        Y = torch.randn(3, 6, 2, dtype=torch.float64)
+        ll = batched_inside(model, Y, checkpoint=True)
+        rand = torch.rand
+        # different random numbers in the recomputation -> different selection of particles -> must raise
+        with mock.patch("torch.rand", lambda *a, **k: rand(*a, **k).flip(-1)):
+            with self.assertRaises(RuntimeError):
+                ll.sum().backward()
+
+    def test_tree_log_likelihood(self):
+        from rbnet.neural import tree_log_likelihood
+        torch.manual_seed(2)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        model = ParticleRBN.linear_gaussian(2, n_particles=128, **stds)
+        model._cells[0].binary_transition.pairs_factor = 2
+        Y = model.sample(4, 4)[0]
+        _, per_tree = exact_linear_gaussian_log_likelihood(Y, **stds, return_tree_log_probs=True)
+        with torch.no_grad():
+            est = torch.stack([torch.logsumexp(torch.stack([tree_log_likelihood(model, Y, tree) for _ in range(50)]), 0)
+                               - math.log(50) for tree in per_tree])
+        exact = torch.stack(list(per_tree.values())).to(est)
+        self.assertTrue(torch.allclose(est, exact, atol=0.2))
+        # differences between trees are recovered (not just the overall level)
+        self.assertTrue(torch.allclose(est - est.mean(), exact - exact.mean(), atol=0.15))
+        for bad in [((0, 3), (0, 1), ((1, 3), (1, 2), (2, 3))),  # wrong length
+                    ((0, 4), (0, 1), (3, 4)),  # gap
+                    ((0, 4), ((0, 2), (0, 1), (1, 2)), ((5, 9), (2, 3), (3, 4))),  # wrong label
+                    ((0, 4), (0, 1), ((1, 4), (-1, 0), (1, 2))),  # wrong position
+                    ((0, 4), 0, (1, 4)),  # child not a tree
+                    ((0.0, 4.5), (0, 2), (2, 4)),  # float label
+                    ((0, 4), ((0, 2), (False, True), (1, 2)), ((2, 4), (2, 3), (3, 4)))]:  # bool
+            with self.assertRaises(ValueError):
+                tree_log_likelihood(model, Y, bad)
+        # numpy and torch integer indices
+        tree = ((np.int64(0), torch.tensor(4)), (np.int64(0), np.int64(1)), ((1, 4), (1, 2), ((2, 4), (2, 3), (3, 4))))
+        self.assertTrue(torch.isfinite(tree_log_likelihood(model, Y, tree)))
