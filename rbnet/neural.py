@@ -60,6 +60,7 @@ from typing import NamedTuple
 
 import numpy as np
 import torch
+import torch.utils.checkpoint
 from torch.distributions import Normal, Independent
 
 from rbnet.base import NonTermVar, Transition, Cell, Prior
@@ -906,7 +907,7 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
     return out._replace(log_w=out.log_w - sel_log_pi - k_g.log())
 
 
-def batched_inside(model: "ParticleRBN", Y, return_charts=False):
+def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=False):
     r"""
     Batched particle inside pass for a :class:`ParticleRBN`: same estimator as :meth:`ParticleRBN.inside` (terminal
     proposals, random matchings of child particles, pooling over split points, :func:`batched_resample`), but
@@ -917,6 +918,12 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     :param Y: observations of shape ``(B, n, obs_dim)`` (or ``(B, n)`` for one-dimensional observations); converted to
      the model's dtype and device
     :param return_charts: also return the list of :class:`BatchedChart` per span length (index ``l - 1``)
+    :param checkpoint: use gradient checkpointing per span length: intermediate results of a level (the pooled
+     particles of all split points and the network activations) are recomputed in the backward pass instead of being
+     stored. Only the reduced charts are kept, so memory grows like :math:`n^2` instead of :math:`n^3`, at the cost of
+     a second forward pass. The random number state is restored for the recomputation, so the result is identical,
+     provided all kernels are deterministic (a recomputation that selects different particles raises an error).
+     Returned charts must not be modified in place before the backward pass.
     :return: estimated log-likelihoods of shape ``(B,)``
     """
     cell = model._cells[0]
@@ -943,7 +950,8 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
     x, log_w = x.permute(1, 2, 0, 3), log_w.permute(1, 2, 0)                 # (B, n, Kt, D)
     minus_one = torch.full(log_w.shape, -1, dtype=torch.long, device=dev)
     charts = [batched_resample(BatchedChart(x, log_w, minus_one, minus_one, minus_one), K, var.alpha)]
-    for length in range(2, n + 1):
+    def level(length, _device_anchor):
+        # _device_anchor: a tensor on the compute device, so that checkpointing saves and restores its RNG state
         C = n - length + 1
         S = length - 1
         xl, wl, xr, wr = [], [], [], []
@@ -969,7 +977,27 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False):
         split = split[None, :, :, None].expand(B, S, C, P)
         # pool over split points: (B, C, S * P), ordered by split
         pool = BatchedChart(*(t.transpose(1, 2).flatten(2, 3) for t in (x, log_w, split, a, b)))
-        charts.append(batched_resample(pool, K, var.alpha, var.min_per_group, n_groups=S))
+        out = batched_resample(pool, K, var.alpha, var.min_per_group, n_groups=S)
+        if len(charts) >= length:
+            # recomputation in the backward pass (gradient checkpointing): it must select exactly the same particles
+            # as the forward pass (this fails e.g. with non-deterministic GPU kernels); otherwise gradients would
+            # silently belong to a different selection
+            ref = charts[length - 1]
+            if not (torch.equal(ref.split, out.split) and torch.equal(ref.left, out.left)
+                    and torch.equal(ref.right, out.right)):
+                raise RuntimeError("Gradient checkpointing: the recomputed level selected different particles "
+                                   "than the forward pass (non-deterministic kernels?). Use "
+                                   "torch.use_deterministic_algorithms(True) or checkpoint=False.")
+        return out
+
+    for length in range(2, n + 1):
+        if checkpoint and torch.is_grad_enabled():
+            # no early stop: the recomputation has to run to the end so that the check in level() is reached
+            with torch.utils.checkpoint.set_checkpoint_early_stop(False):
+                charts.append(BatchedChart(*torch.utils.checkpoint.checkpoint(level, length, Y, use_reentrant=False,
+                                                                              preserve_rng_state=True)))
+        else:
+            charts.append(level(length, Y))
     root = charts[-1]
     ll = torch.logsumexp(root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0]), -1)
     if return_charts:

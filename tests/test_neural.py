@@ -227,3 +227,34 @@ class TestBatched(TestCase):
         model._cells[0].terminal_transition.n_particles = 4  # fewer than the 8 per cell
         with self.assertRaises(ValueError):
             batched_inside(model, torch.randn(2, 3))
+
+    def test_batched_checkpoint_matches(self):
+        from rbnet.neural import ParticleRBN, batched_inside
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=3, obs_dim=2, hidden=(8,), n_particles=8, learn_structure=True).double()
+        Y = torch.randn(3, 6, 2, dtype=torch.float64)
+        results = []
+        for checkpoint in (False, True):
+            model.zero_grad()
+            torch.manual_seed(1)
+            ll = batched_inside(model, Y, checkpoint=checkpoint)
+            ll.sum().backward()
+            results.append((ll.detach(), {k: p.grad.clone() for k, p in model.named_parameters() if p.grad is not None}))
+        (ll0, g0), (ll1, g1) = results
+        self.assertTrue(torch.equal(ll0, ll1))
+        self.assertEqual(g0.keys(), g1.keys())
+        for k in g0:
+            self.assertTrue(torch.equal(g0[k], g1[k]), k)
+
+    def test_batched_checkpoint_detects_different_recomputation(self):
+        from unittest import mock
+        from rbnet.neural import ParticleRBN, batched_inside
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=3, obs_dim=2, hidden=(8,), n_particles=8).double()
+        Y = torch.randn(3, 6, 2, dtype=torch.float64)
+        ll = batched_inside(model, Y, checkpoint=True)
+        rand = torch.rand
+        # different random numbers in the recomputation -> different selection of particles -> must raise
+        with mock.patch("torch.rand", lambda *a, **k: rand(*a, **k).flip(-1)):
+            with self.assertRaises(RuntimeError):
+                ll.sum().backward()

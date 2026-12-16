@@ -76,7 +76,7 @@ def set_particles(model, k):
 
 def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, particle=True, checkpoint=None,
           curriculum=None, noise_warmup=0, warmup_std=0.1, encoder_objective="iwae", sleep_samples=4,
-          k_warmup=(0, None), batch_size=1):
+          k_warmup=(0, None), batch_size=1, grad_checkpoint=False):
     """
     Train by maximising the (estimated) log-likelihood; optionally checkpoint after every epoch and resume.
 
@@ -135,7 +135,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
                 ll = model.inside(y)
             else:
                 y = torch.stack(batch)
-                ll = batched_inside(model, y).sum()
+                ll = batched_inside(model, y, checkpoint=grad_checkpoint).sum()
             n_obs = sum(len(s) for s in batch)
             loss = -ll / n_obs
             loss.backward()
@@ -247,6 +247,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=1,
                         help="> 1: batched inside pass on batches of equal-length sequences")
     parser.add_argument("--device", default="cpu", help="torch device, e.g. cuda")
+    parser.add_argument("--grad-checkpoint", action="store_true",
+                        help="gradient checkpointing per span length in batched training (less memory, slower)")
     parser.add_argument("--gt-epochs", type=int, default=None, help="epochs for the ground-truth encoders")
     parser.add_argument("--lr", type=float, default=1e-3, help="learning rate (neural RBN and ground-truth encoders)")
     parser.add_argument("--latent-dim", type=int, default=2, help="latent dimension of the neural RBN")
@@ -278,6 +280,7 @@ def main():
         gt_epochs = args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3)
         results["gt_train"] = train(gt, [y for y, _ in train_data], gt_epochs, args.lr,
                                     args.k_train, name="GT encoders", batch_size=args.batch_size,
+                                    grad_checkpoint=args.grad_checkpoint,
                                     checkpoint=None if args.out is None else os.path.splitext(args.out)[0] + "_gt.ckpt")
         results["gt_test"] = evaluate_particle(gt, test_data, args.k_eval, batched=args.batch_size > 1,
                                                 eval_batch_size=args.batch_size)
@@ -321,7 +324,8 @@ def main():
                                     checkpoint=None if args.out is None else os.path.splitext(args.out)[0] + ".ckpt",
                                     curriculum=(args.curriculum_epochs, short_data) if args.curriculum_epochs else None,
                                     noise_warmup=args.noise_warmup, encoder_objective=args.encoder_objective,
-                                    k_warmup=tuple(args.k_warmup), batch_size=args.batch_size)
+                                    k_warmup=tuple(args.k_warmup), batch_size=args.batch_size,
+                                    grad_checkpoint=args.grad_checkpoint)
     results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=args.batch_size > 1,
                                                eval_batch_size=args.batch_size)
     print("neural RBN test LL/obs, tree F1:", results["neural_test"], flush=True)
