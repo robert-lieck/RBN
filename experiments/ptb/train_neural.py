@@ -1,0 +1,288 @@
+"""
+Train a neural RBN (:mod:`rbnet.neural`, particle-based inside pass) on (projected) word embeddings of PTB sentences
+and compare its trees with the gold trees.
+
+Same data, projection and evaluation as ``train.py`` (Gaussian RBN), so the numbers are directly comparable. The
+default configuration follows ``examples/neural_rbn_toy.py`` (the setting that recovers the toy trees): latent
+dimension larger than the observation dimension, 2-component mixture encoders trained on the sleep loss, decoders on
+the IWAE objective (batched inside pass), K=128 particles, batch size 16, lr 3e-3.
+
+Trees are MBR trees: span marginals are estimated from the particle ancestry (the posterior mass of all root
+particles is propagated down to the particles they were built from, averaged over several inside passes), then the
+tree maximising the sum of span marginals is found by CKY (``common.mbr_tree``).
+
+Example::
+
+    python train_neural.py --ptb work/ptb.pkl --emb work/emb/glove.pkl --dim 20 --max-len 8 --device cuda \\
+        --out work/runs/neural_glove_d20
+"""
+import argparse
+import json
+import math
+import os
+import pickle
+import time
+from collections import defaultdict
+
+import numpy as np
+import torch
+
+from common import (DEV_SECTIONS, TEST_SECTIONS, load_sentences, training_sentences, Projection, BracketScore,
+                    mbr_tree, right_branching, left_branching)
+from train import tree_str, gold_str
+from rbnet.neural import ParticleRBN, ConditionalMixtureDiagGaussian, batched_inside
+
+
+def make_model(args, obs_dim):
+    model = ParticleRBN.neural(dim=args.latent_dim, obs_dim=obs_dim, hidden=tuple(args.hidden),
+                               init_std=args.init_std, n_particles=args.k_train)
+    if args.encoder_components > 1:
+        cell = model._cells[0]
+        cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(
+            obs_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden))
+        cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(
+            2 * args.latent_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden))
+    return model
+
+
+def set_particles(model, k):
+    model._cells[0].variable.n_particles = k
+    model._cells[0].terminal_transition.n_particles = k
+
+
+def encoder_parameters(model):
+    cell = model._cells[0]
+    return list(cell.terminal_transition.encoder.parameters()) + list(cell.binary_transition.encoder.parameters())
+
+
+def batches_by_length(X, batch_size, rng=None):
+    """Group sentence indices by length and cut into batches (shuffled if rng is given)."""
+    by_len = defaultdict(list)
+    for i, x in enumerate(X):
+        by_len[len(x)].append(i)
+    batches = []
+    for idx in by_len.values():
+        idx = list(idx)
+        if rng is not None:
+            rng.shuffle(idx)
+        batches += [idx[i:i + batch_size] for i in range(0, len(idx), batch_size)]
+    if rng is not None:
+        rng.shuffle(batches)
+    return batches
+
+
+@torch.no_grad()
+def span_marginals(model, charts):
+    """
+    Span marginals from the particle ancestry of one batched inside pass: the posterior mass of the root particles
+    (weights times prior, normalised) is propagated top-down to the child particles each particle was built from.
+
+    :return: tensor ``(B, n + 1, n + 1)`` with the estimated posterior probability of each span ``(s, e)``
+    """
+    n = len(charts)
+    root = charts[-1]
+    B, _, K = root.log_w.shape
+    dev = root.log_w.device
+    mass = [torch.zeros(B, n - length + 1, K, dtype=root.log_w.dtype, device=dev) for length in range(1, n + 1)]
+    mass[-1][:, 0] = (root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0])).softmax(-1)
+    for length in range(n, 1, -1):
+        m, c = mass[length - 1], charts[length - 1]
+        C = n - length + 1
+        start = torch.arange(C, device=dev)[None, :, None]
+        left_len = c.split - start                                  # (B, C, K), in 1 .. length - 1
+        for a in range(1, length):
+            sel = m * (left_len == a)
+            if not sel.any():
+                continue
+            # left child: level a, cell start, particle c.left; right child: level length - a, cell start + a
+            for lvl, cell_idx, part in ((a, start.expand_as(sel), c.left), (length - a, (start + a).expand_as(sel),
+                                                                              c.right)):
+                target = mass[lvl - 1]
+                flat = (cell_idx * K + part).flatten(1)             # index into target.view(B, C_t * K)
+                target.view(B, -1).scatter_add_(1, flat, sel.flatten(1))
+    out = torch.zeros(B, n + 1, n + 1, dtype=root.log_w.dtype, device=dev)
+    for length in range(1, n + 1):
+        for s in range(n - length + 1):
+            out[:, s, s + length] = mass[length - 1][:, s].sum(-1)
+    return out
+
+
+@torch.no_grad()
+def evaluate(model, sents, X, k, reps=4, batch_size=16, device="cpu"):
+    """
+    Held-out log-likelihood per word (log-mean-exp of ``reps`` estimates per sentence) and bracket scores of the MBR
+    trees (span marginals averaged over the ``reps`` passes).
+    """
+    set_particles(model, k)
+    score, rb, lb = BracketScore(), BracketScore(), BracketScore()
+    total_ll, total_words = 0., 0
+    trees = [None] * len(sents)
+    for batch in batches_by_length(X, batch_size):
+        Y = torch.as_tensor(np.stack([X[i] for i in batch]), device=device)
+        n = Y.shape[1]
+        ests, marg = [], 0.
+        for _ in range(reps):
+            ll, charts = batched_inside(model, Y, return_charts=True)
+            ests.append(ll)
+            marg = marg + span_marginals(model, charts) / reps
+        ll = torch.logsumexp(torch.stack(ests), 0) - math.log(reps)
+        total_ll += float(ll.sum())
+        total_words += Y.shape[0] * n
+        log_marg = marg.clamp(min=1e-30).log().cpu().numpy()
+        for i, lm in zip(batch, log_marg):
+            trees[i] = mbr_tree(lm, n)
+    for s, t in zip(sents, trees):
+        n = len(s["words"])
+        score.add(s["spans"], t, n)
+        rb.add(right_branching(n), t, n)
+        lb.add(left_branching(n), t, n)
+    return dict(ll_per_word=total_ll / total_words, **score.result(), sim_right_branching=rb.result()["corpus_f1"],
+                sim_left_branching=lb.result()["corpus_f1"]), trees
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--ptb", required=True)
+    p.add_argument("--emb", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--input", default="words", choices=["words", "tags"])
+    p.add_argument("--dim", type=int, default=20, help="observation dimension (PCA of the embeddings)")
+    p.add_argument("--latent-dim", type=int, default=None, help="latent dimension (default: dim + 4)")
+    p.add_argument("--hidden", type=int, nargs="*", default=[128, 128], help="hidden layers of all MLPs")
+    p.add_argument("--init-std", type=float, default=0.5, help="initial std of decoders and encoders")
+    p.add_argument("--encoder-components", type=int, default=2)
+    p.add_argument("--encoder-objective", default="sleep", choices=["iwae", "sleep", "both"],
+                   help="sleep: encoders only trained on the sleep loss, decoders on IWAE")
+    p.add_argument("--sleep-samples", type=int, default=4)
+    p.add_argument("--whiten", action="store_true")
+    p.add_argument("--min-len", type=int, default=2)
+    p.add_argument("--max-len", type=int, default=8)
+    p.add_argument("--eval-max-len", type=int, default=None)
+    p.add_argument("--max-train", type=int, default=None)
+    p.add_argument("--epochs", type=int, default=30)
+    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--lr", type=float, default=3e-3)
+    p.add_argument("--k-train", type=int, default=128)
+    p.add_argument("--k-eval", type=int, default=256)
+    p.add_argument("--eval-reps", type=int, default=4)
+    p.add_argument("--device", default="cpu")
+    p.add_argument("--time-limit", type=float, default=None, help="stop training after this many hours")
+    p.add_argument("--seed", type=int, default=0)
+    args = p.parse_args()
+    if args.latent_dim is None:
+        args.latent_dim = args.dim + 4
+    if args.encoder_components > 1 and args.encoder_objective != "sleep":
+        p.error("--encoder-components > 1 requires --encoder-objective sleep (mixture samples are not "
+                "reparameterised)")
+
+    torch.set_num_threads(int(os.environ.get("SLURM_CPUS_PER_TASK", 1)))
+    torch.manual_seed(args.seed)
+    os.makedirs(args.out, exist_ok=True)
+    rng = np.random.default_rng(args.seed)
+    device = torch.device(args.device)
+    t0 = time.time()
+
+    eval_max = args.eval_max_len or args.max_len
+    # the subsample is the first use of rng (analysis scripts reproduce it via common.training_sentences_of_run)
+    train = training_sentences(args.ptb, args.min_len, args.max_len, max_train=args.max_train, rng=rng)
+    dev = load_sentences(args.ptb, DEV_SECTIONS, 2, eval_max)
+    test = load_sentences(args.ptb, TEST_SECTIONS, 2, eval_max)
+    # Klein & Manning protocol: all WSJ sentences up to the length limit (incl. training sentences)
+    wsj_all = load_sentences(args.ptb, [f"{i:02d}" for i in range(25)], 2, eval_max)
+    with open(args.emb, "rb") as f:
+        emb = pickle.load(f)
+    proj = Projection(emb, train, args.dim, whiten=args.whiten, key=args.input)
+    Xtr, Xdev, Xtest, Xall = ([proj.sentence(s) for s in ss] for ss in (train, dev, test, wsj_all))
+    print(f"train {len(train)}, dev {len(dev)}, test {len(test)}, wsj_all {len(wsj_all)} sentences; PCA explains "
+          f"{proj.explained:.1%} of variance", flush=True)
+
+    model = make_model(args, args.dim).to(device)
+    params = [q for q in model.parameters() if q.requires_grad]
+    opt = torch.optim.Adam(params, lr=args.lr)
+    enc_params = set(encoder_parameters(model))
+    ckpt = os.path.join(args.out, "checkpoint.pt")
+    history, first, best = [], 1, (-math.inf, 0)
+    if os.path.exists(ckpt):
+        state = torch.load(ckpt, map_location="cpu")
+        changed = {k: (v, vars(args).get(k)) for k, v in state["args"].items()
+                   if k not in ("epochs", "time_limit") and vars(args).get(k) != v}
+        if changed:
+            raise RuntimeError(f"{ckpt} was written with different arguments (saved, now): {changed}")
+        model.load_state_dict(state["model"])
+        opt.load_state_dict(state["opt"])
+        history, first, best = state["history"], state["epoch"] + 1, tuple(state["best"])
+        rng.bit_generator.state = state["np_rng"]
+        torch.set_rng_state(state["rng"])
+        if state.get("cuda_rng") is not None and device.type == "cuda":
+            torch.cuda.set_rng_state(state["cuda_rng"], device)
+        print(f"resumed at epoch {first}", flush=True)
+    else:
+        res, _ = evaluate(model, dev, Xdev, args.k_eval, args.eval_reps, args.batch_size, device)
+        history.append(dict(epoch=0, **{f"dev_{k}": v for k, v in res.items()}))
+        print(json.dumps(history[-1]), flush=True)
+        best = (res["ll_per_word"], 0)
+        torch.save(model.state_dict(), os.path.join(args.out, "best.pt"))
+    sleep_max_len = args.max_len
+    for epoch in range(first, args.epochs + 1):
+        t = time.time()
+        model.train()
+        set_particles(model, args.k_train)
+        total, words = 0., 0
+        for batch in batches_by_length(Xtr, args.batch_size, rng):
+            Y = torch.as_tensor(np.stack([Xtr[i] for i in batch]), device=device)
+            opt.zero_grad()
+            ll = batched_inside(model, Y)
+            # average over sentences of the per-word log-likelihood, normalised by a full batch (smaller left-over
+            # batches get proportionally smaller weight)
+            loss = -ll.sum() / args.batch_size / Y.shape[1]
+            loss.backward()
+            if args.encoder_objective != "iwae":
+                if args.encoder_objective == "sleep":
+                    for q in enc_params:
+                        q.grad = None
+                model.sleep_loss(n_samples=args.sleep_samples, max_len=sleep_max_len).backward()
+            torch.nn.utils.clip_grad_norm_(params, 10.)
+            opt.step()
+            total += float(ll.sum())
+            words += Y.shape[0] * Y.shape[1]
+        train_time = time.time() - t
+        res, _ = evaluate(model, dev, Xdev, args.k_eval, args.eval_reps, args.batch_size, device)
+        history.append(dict(epoch=epoch, train_ll_per_word=total / words, epoch_time_s=train_time,
+                            time_h=(time.time() - t0) / 3600, **{f"dev_{k}": v for k, v in res.items()}))
+        print(json.dumps(history[-1]), flush=True)
+        if res["ll_per_word"] > best[0]:
+            best = (res["ll_per_word"], epoch)
+            torch.save(model.state_dict(), os.path.join(args.out, "best.pt"))
+        torch.save(dict(model=model.state_dict(), opt=opt.state_dict(), history=history, epoch=epoch, best=list(best),
+                        args=vars(args), np_rng=rng.bit_generator.state, rng=torch.get_rng_state(),
+                        cuda_rng=torch.cuda.get_rng_state(device) if device.type == "cuda" else None), ckpt + ".tmp")
+        os.replace(ckpt + ".tmp", ckpt)
+        if args.time_limit is not None and (time.time() - t0) / 3600 > args.time_limit:
+            print("time limit reached", flush=True)
+            break
+
+    # final evaluation with the model of best dev likelihood (model selection without trees)
+    model.load_state_dict(torch.load(os.path.join(args.out, "best.pt"), map_location=device))
+    model.eval()
+    torch.manual_seed(args.seed + 1)  # evaluation noise independent of how training ended
+    final = dict(best_epoch=best[1])
+    init = make_model(args, args.dim).to(device)  # untrained model with a fresh initialisation, as a reference
+    final["wsj_all_init"], _ = evaluate(init, wsj_all, Xall, args.k_eval, args.eval_reps, args.batch_size, device)
+    for name, ss, XX in [("dev", dev, Xdev), ("test", test, Xtest), ("wsj_all", wsj_all, Xall)]:
+        res, trees = evaluate(model, ss, XX, args.k_eval, args.eval_reps, args.batch_size, device)
+        final[name] = res
+        print(name, json.dumps(res), flush=True)
+        if name == "dev":
+            with open(os.path.join(args.out, "dev_trees.txt"), "w") as f:
+                for s, tr in list(zip(ss, trees))[:200]:
+                    f.write("GOLD " + gold_str(s["words"], s["spans"]) + "\n")
+                    f.write("RBN  " + tree_str(s["words"], tr) + "\n\n")
+    out = dict(args=vars(args), pca_explained=proj.explained, n_train=len(train), history=history, final=final,
+               time_h=(time.time() - t0) / 3600)
+    with open(os.path.join(args.out, "results.json"), "w") as f:
+        json.dump(out, f, indent=1)
+    print("FINAL", json.dumps(final), flush=True)
+
+
+if __name__ == "__main__":
+    main()

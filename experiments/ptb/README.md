@@ -1,6 +1,7 @@
-# Gaussian RBN on Penn Treebank word embeddings
+# RBNs on Penn Treebank word embeddings
 
-Exploratory experiment: train a Gaussian RBN (`rbnet.gaussian.GaussianRBN`) on continuous word embeddings of
+Exploratory experiment: train a Gaussian RBN (`rbnet.gaussian.GaussianRBN`, `train.py`) or a neural RBN
+(`rbnet.neural`, `train_neural.py`) on continuous word embeddings of
 WSJ sentences and compare its trees with the gold trees (unlabelled bracket F1, as in unsupervised parsing).
 The write-up of the results is a separate document; this file describes the code.
 
@@ -17,6 +18,7 @@ The Penn Treebank is licensed (LDC); neither it nor anything derived from it is 
 | `fast_inside.py` | batched inside pass + max tree, identical to rbnet's (checked to 1e-13, incl. gradients); optional `span_mask` for the exact likelihood of a single tree |
 | `exact.py` | exact likelihood by enumerating all binary trees with a DP that keeps every subtree's component (M = 1, n <= 10); exact MAP and MBR trees |
 | `train.py` | training (approximate or `--exact`) and evaluation; writes `results.json`, checkpoints, example trees |
+| `train_neural.py` | neural RBN (`rbnet.neural`, particle inside pass, batched) on the same data and evaluation; MBR trees from span marginals of the particle ancestry; resumable |
 | `baselines.py` | right/left-branching, random, greedy adjacent clustering, binary upper bound |
 | `diagnose.py`, `gold_rank.py` | log p(Y, T) of gold vs other trees; percentile of the gold tree among all trees |
 | `mbr_eval.py` | MBR trees from rbnet's (approximate) outside pass |
@@ -32,6 +34,7 @@ python baselines.py work/ptb.pkl work/emb work/baselines_len10.json 10
 python train.py --ptb work/ptb.pkl --emb work/emb/glove.pkl --dim 10 --components 1 --exact --max-len 8 --out work/runs/glove_exact
 python fast_inside.py   # checks against rbnet
 python exact.py         # checks the exact DP against masked inside passes
+python train_neural.py --ptb work/ptb.pkl --emb work/emb/glove.pkl --dim 20 --max-len 8 --device cuda --out work/runs/neural_glove_d20
 ```
 
 ## Evaluation caveats

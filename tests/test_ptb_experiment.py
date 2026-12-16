@@ -104,3 +104,31 @@ class TestPTBExperiment(TestCase):
                 b = binarize(tree, n)
                 self.assertTrue(tree <= b)
                 self.assertEqual(len(b), 2 * n - 1)  # binary tree: n leaves, n - 1 internal nodes
+
+    def test_neural_span_marginals(self):
+        """span marginals from the particle ancestry = posterior-weighted average over the traced trees of all root
+        particles"""
+        from train_neural import span_marginals
+        from rbnet.neural import ParticleRBN, batched_inside
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=3, obs_dim=2, hidden=(8,), n_particles=6)
+        B, n = 3, 5
+        _, charts = batched_inside(model, torch.randn(B, n, 2), return_charts=True)
+        marg = span_marginals(model, charts)
+        root = charts[-1]
+        w = (root.log_w[:, 0] + model.prior.distribution().log_prob(root.x[:, 0])).softmax(-1)
+        for b in range(B):
+            ref = torch.zeros(n + 1, n + 1)
+
+            def trace(start, end, i, weight):
+                ref[start, end] += weight
+                c = charts[end - start - 1]
+                j = int(c.split[b, start, i])
+                if j >= 0:
+                    trace(start, j, int(c.left[b, start, i]), weight)
+                    trace(j, end, int(c.right[b, start, i]), weight)
+            for i in range(w.shape[1]):
+                trace(0, n, i, float(w[b, i]))
+            self.assertTrue(torch.allclose(marg[b], ref, atol=1e-10))
+            # every root particle explains each word exactly once
+            self.assertTrue(torch.allclose(marg[b].diagonal(1), torch.ones(n, dtype=marg.dtype)))
