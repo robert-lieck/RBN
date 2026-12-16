@@ -213,7 +213,8 @@ def main():
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         history, first, best = state["history"], state["epoch"] + 1, tuple(state["best"])
-        best_state = state["best_model"]
+        best_state = (state["best_model"] if "best_model" in state else
+                      torch.load(os.path.join(args.out, "best.pt"), map_location="cpu"))
         rng.bit_generator.state = state["np_rng"]
         torch.set_rng_state(state["rng"])
         if state.get("cuda_rng") is not None and device.type == "cuda":
@@ -262,6 +263,8 @@ def main():
                         args=vars(args), np_rng=rng.bit_generator.state, rng=torch.get_rng_state(),
                         cuda_rng=torch.cuda.get_rng_state(device) if device.type == "cuda" else None), ckpt + ".tmp")
         os.replace(ckpt + ".tmp", ckpt)
+        if best[1] == epoch:  # convenience copy (the checkpoint is authoritative)
+            torch.save(best_state, os.path.join(args.out, "best.pt"))
         if args.time_limit is not None and (time.time() - t0) / 3600 > args.time_limit:
             print("time limit reached", flush=True)
             break
