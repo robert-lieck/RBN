@@ -56,6 +56,7 @@ Both keep the particle approximation unbiased, because only the *selection* prob
 for by the weights.
 """
 import math
+import operator
 from typing import NamedTuple
 
 import numpy as np
@@ -717,9 +718,9 @@ class ParticleRBN(SequentialRBN):
 
 def tree_spans(tree):
     """Set of internal (start, end) spans of a tree as returned by :meth:`ParticleRBN.sample_tree`."""
-    if isinstance(tree[0], int):
+    if _is_leaf(tree):
         return set()
-    return {tree[0]} | tree_spans(tree[1]) | tree_spans(tree[2])
+    return {tree_span(tree)} | tree_spans(tree[1]) | tree_spans(tree[2])
 
 
 class SignFlipGaussian(torch.nn.Module):
@@ -1022,3 +1023,104 @@ def batched_sample_trees(model: "ParticleRBN", charts):
             return (start, end), trace(start, j, int(c.left[bi, start, i])), trace(j, end, int(c.right[bi, start, i]))
         trees.append(trace(0, n, int(idx[bi])))
     return trees
+
+
+def tree_log_likelihood(model: "ParticleRBN", Y, tree):
+    r"""
+    Particle estimate of the joint log-probability :math:`\log p(Y, T)` of a sequence :math:`Y` and one fixed binary
+    tree :math:`T` (structure probabilities included). It runs the same importance sampling scheme as
+    :func:`batched_inside` (terminal proposals, random matchings of child particles, reduction to :math:`K`
+    particles), but only for the spans of :math:`T`. The estimate of :math:`p(Y, T)` is unbiased, so its log is a
+    stochastic lower bound. Comparing it for different trees shows which trees the model prefers, e.g. a reference
+    tree against a predicted one.
+
+    :param model: :class:`ParticleRBN` (only uses its modules and settings)
+    :param Y: observations of shape ``(n, obs_dim)`` (or ``(n,)`` for one-dimensional observations)
+    :param tree: nested tuples as returned by :meth:`ParticleRBN.sample_tree`: a leaf is ``(i, i + 1)``, an internal
+     node is ``((start, end), left, right)``
+    :return: scalar tensor
+    """
+    cell = model._cells[0]
+    var, term, binary = cell.variable, cell.terminal_transition, cell.binary_transition
+    if binary.all_pairs:
+        raise NotImplementedError("all_pairs is not supported in tree_log_likelihood")
+    kwargs = model._factory_kwargs()
+    Y = (Y.to(**kwargs) if torch.is_tensor(Y) else torch.as_tensor(np.asarray(Y, dtype=np.float64)).to(**kwargs))
+    if Y.dim() == 1:
+        Y = Y[:, None]
+    n = Y.shape[0]
+    _check_tree(tree, 0, n)
+    K = var.n_particles
+    log_p_term = torch.nn.functional.logsigmoid(cell.terminal_logit)
+    log_p_non_term = torch.nn.functional.logsigmoid(-cell.terminal_logit)
+
+    def reduce(x, log_w):
+        # (N, D), (N,) -> K particles (unbiased, as in batched_resample with a single group)
+        dummy = torch.full(log_w.shape, -1, dtype=torch.long, device=log_w.device)[None, None]
+        out = batched_resample(BatchedChart(x[None, None], log_w[None, None], dummy, dummy, dummy), K, var.alpha)
+        return out.x[0, 0], out.log_w[0, 0]
+
+    def node(t):
+        if _is_leaf(t):
+            start, end = tree_span(t)
+            y = Y[start]
+            q = term.encoder(y)
+            x = q.rsample((term.n_particles,))
+            log_w = (term.decoder(x).log_prob(y.expand(term.n_particles, -1)) - _proposal_log_prob(q, x)
+                     - math.log(term.n_particles) + log_p_term)
+            return reduce(x, log_w)
+        (start, end), left, right = t
+        xl, wl = node(left)
+        xr, wr = node(right)
+        a = torch.cat([torch.randperm(xl.shape[0], device=xl.device) for _ in range(binary.pairs_factor)])
+        b = torch.cat([torch.randperm(xr.shape[0], device=xr.device) for _ in range(binary.pairs_factor)])
+        children = torch.cat([xl[a], xr[b]], -1)
+        q = binary.encoder(children)
+        x = q.rsample()
+        log_w = (binary.decoder(x).log_prob(children) - _proposal_log_prob(q, x) + wl[a] + wr[b]
+                 + math.log(xl.shape[0] * xr.shape[0] / a.shape[0]) + log_p_non_term)
+        return reduce(x, log_w)
+
+    x, log_w = node(tree)
+    return torch.logsumexp(log_w + model.prior.distribution().log_prob(x), -1)
+
+
+def _index(v):
+    """``v`` as a Python int if it is an integer (not bool), otherwise None."""
+    if isinstance(v, (bool, np.bool_)) or (torch.is_tensor(v) and v.dtype == torch.bool):
+        return None
+    try:
+        return operator.index(v)
+    except TypeError:
+        return None
+
+
+def _is_leaf(tree):
+    return isinstance(tree, (tuple, list)) and len(tree) == 2 and all(_index(v) is not None for v in tree)
+
+
+def tree_span(tree):
+    """``(start, end)`` of a tree in the format of :meth:`ParticleRBN.sample_tree`."""
+    span = tree if _is_leaf(tree) else tree[0]
+    if not _is_leaf(span):
+        raise ValueError(f"Not a valid (start, end) span: {span}")
+    return _index(span[0]), _index(span[1])
+
+
+def _check_tree(tree, start, end):
+    """Raise a ValueError unless ``tree`` is a well-formed binary tree over ``[start, end)``."""
+    if _is_leaf(tree):
+        if tree_span(tree) != (start, end) or end != start + 1:
+            raise ValueError(f"Leaf {tree} should be ({start}, {start + 1}) and cover exactly [{start}, {end})")
+        return
+    if not (isinstance(tree, (tuple, list)) and len(tree) == 3 and _is_leaf(tree[0])):
+        raise ValueError(f"A node must be a leaf (start, end) or ((start, end), left, right), got {tree}")
+    if tree_span(tree) != (start, end):
+        raise ValueError(f"Node {tree[0]} should span ({start}, {end})")
+    if not (_is_leaf(tree[1]) or (isinstance(tree[1], (tuple, list)) and len(tree[1]) == 3)):
+        raise ValueError(f"Invalid child {tree[1]}")
+    split = tree_span(tree[1])[1]
+    if not start < split < end:
+        raise ValueError(f"Invalid split {split} for span ({start}, {end})")
+    _check_tree(tree[1], start, split)
+    _check_tree(tree[2], split, end)
