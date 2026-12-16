@@ -300,7 +300,13 @@ class ConditionalMixtureDiagGaussian(torch.nn.Module):
     with :meth:`ParticleRBN.sleep_loss` (only ``log_prob`` needs gradients).
     """
 
-    def __init__(self, in_dim, out_dim, n_components=2, hidden=(64, 64), activation=torch.nn.Tanh, min_std=1e-3):
+    def __init__(self, in_dim, out_dim, n_components=2, hidden=(64, 64), activation=torch.nn.Tanh, min_std=1e-3,
+                 residual=False):
+        """
+        :param residual: add the fixed linear skip path of :class:`ConditionalDiagGaussian` to all component means
+         (e.g. the average of the children for a binary encoder), so that means extrapolate linearly beyond the range
+         seen in training instead of saturating with the network
+        """
         super().__init__()
         self.in_dim, self.out_dim, self.n_components, self.min_std = in_dim, out_dim, n_components, min_std
         layers, d = [], in_dim
@@ -309,12 +315,18 @@ class ConditionalMixtureDiagGaussian(torch.nn.Module):
             d = h
         layers.append(torch.nn.Linear(d, n_components * (1 + 2 * out_dim)))
         self.net = torch.nn.Sequential(*layers)
+        skip = ConditionalDiagGaussian._skip_matrix(in_dim, out_dim) if residual else None
+        if skip is not None and not skip.any():
+            raise ValueError(f"residual=True needs out_dim and in_dim to be multiples of each other (got {in_dim}, {out_dim})")
+        self.register_buffer("skip", skip)
 
     def forward(self, c):
         out = self.net(c)
         M, D = self.n_components, self.out_dim
         logits = out[..., :M]
         means = out[..., M:M + M * D].unflatten(-1, (M, D))
+        if self.skip is not None:
+            means = means + (c @ self.skip.T)[..., None, :]
         std = self.min_std + torch.nn.functional.softplus(out[..., M + M * D:].unflatten(-1, (M, D)))
         return _MixtureWithSample(torch.distributions.Categorical(logits=logits), Independent(Normal(means, std), 1))
 
@@ -1124,3 +1136,61 @@ def _check_tree(tree, start, end):
         raise ValueError(f"Invalid split {split} for span ({start}, {end})")
     _check_tree(tree[1], start, split)
     _check_tree(tree[2], split, end)
+
+
+def batched_wake_loss(model: "ParticleRBN", Y, charts):
+    r"""
+    Wake-phase loss for the encoders (as in reweighted wake-sleep), computed from the charts of
+    :func:`batched_inside` on real data: for every cell, the average negative log-likelihood of the particles under the
+    encoder that proposes them, :math:`-\log q_T(x \mid y)` or :math:`-\log q_N(x \mid x_L, x_R)` given the
+    particle's own children, weighted by the normalised importance weights within the cell. Unlike
+    :meth:`ParticleRBN.sleep_loss`, which only uses samples from the generative model, this trains the encoders where
+    the posterior of the data actually lies. Particles and weights are treated as constants, so only encoder parameters
+    receive gradients. Every cell (span) counts equally, whether or not it is a plausible constituent, since the
+    encoders propose particles for all of them; the root cell includes the prior.
+
+    :param Y: the observations passed to :func:`batched_inside`, shape ``(B, n, obs_dim)`` (or ``(B, n)``)
+    :param charts: list of :class:`BatchedChart` returned by :func:`batched_inside` with ``return_charts=True``
+    :return: scalar loss (average over cells with at least one non-zero weight)
+    """
+    cell = model._cells[0]
+    kwargs = model._factory_kwargs()
+    Y = (Y.to(**kwargs) if torch.is_tensor(Y) else torch.as_tensor(np.asarray(Y, dtype=np.float64)).to(**kwargs))
+    if Y.dim() == 2:
+        Y = Y[..., None]
+    B, n, _ = Y.shape
+
+    def weighted_nll(q, x, log_w):
+        # normalised weights; cells where all weights are -inf get zero weight and contribute neither to the loss nor
+        # (as NaN) to the gradient; NaN or +inf weights are not masked, so upstream problems stay visible
+        log_w = log_w.detach()
+        valid = log_w.max(-1).values > -float("inf")
+        w = torch.where(valid[..., None], log_w.softmax(-1), torch.zeros_like(log_w))
+        lp = q.log_prob(x.detach())
+        return -torch.where(w > 0, w * lp, torch.zeros_like(lp)).sum(-1), valid
+
+    terms = []
+    c = charts[0]
+    q = cell.terminal_transition.encoder(Y[:, :, None, :].expand(-1, -1, c.x.shape[2], -1))
+    terms.append(weighted_nll(q, c.x, c.log_w))
+    for length in range(2, n + 1):
+        c = charts[length - 1]
+        C, K = c.x.shape[1], c.x.shape[2]
+        b = torch.arange(B, device=Y.device)[:, None, None].expand(B, C, K)
+        start = torch.arange(C, device=Y.device)[None, :, None].expand(B, C, K)
+        left_len = c.split - start
+        xl = torch.zeros_like(c.x)
+        xr = torch.zeros_like(c.x)
+        for s in range(1, length):
+            mask = left_len == s
+            if mask.any():
+                xl[mask] = charts[s - 1].x[b[mask], start[mask], c.left[mask]]
+                xr[mask] = charts[length - s - 1].x[b[mask], start[mask] + s, c.right[mask]]
+        q = cell.binary_transition.encoder(torch.cat([xl, xr], -1).detach())
+        log_w = c.log_w
+        if length == n:  # root cell: the posterior includes the prior
+            log_w = log_w + model.prior.distribution().log_prob(c.x)
+        terms.append(weighted_nll(q, c.x, log_w))
+    nll = torch.cat([t.flatten() for t, _ in terms])
+    valid = torch.cat([v.flatten() for _, v in terms])
+    return nll.sum() / valid.sum().clamp(min=1)
