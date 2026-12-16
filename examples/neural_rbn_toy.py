@@ -93,11 +93,12 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
     params = [p for p in (model.parameters() if params is None else params) if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
     hist, first = [], 0
-    settings = dict(device=str(next(model.parameters()).device), lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
+    device = next(model.parameters()).device
+    settings = dict(device=str(device), lr=lr, k_train=k_train, batch_size=batch_size, epochs=epochs, encoder_objective=encoder_objective,
                     noise_warmup=noise_warmup, k_warmup=list(k_warmup),
                     curriculum_epochs=None if curriculum is None else curriculum[0])
     if checkpoint is not None and os.path.exists(checkpoint):
-        state = torch.load(checkpoint, map_location=next(model.parameters()).device)
+        state = torch.load(checkpoint, map_location="cpu")  # load_state_dict moves tensors to the parameters' devices
         saved = state.get("settings", {})
         changed = {key: (saved[key], val) for key, val in settings.items()
                    if key in saved and key != "epochs" and saved[key] != val}
@@ -108,8 +109,8 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         hist, first = state["hist"], state["epoch"] + 1
         if "rng" in state:
             torch.set_rng_state(state["rng"].cpu())
-        if state.get("cuda_rng") is not None and torch.cuda.is_available():
-            torch.cuda.set_rng_state_all([s.cpu() for s in state["cuda_rng"]])
+        if state.get("cuda_rng") is not None and device.type == "cuda":
+            torch.cuda.set_rng_state(state["cuda_rng"], device)
         print(f"[{name}] resumed from {checkpoint} at epoch {first}", flush=True)
     decoders = []
     if noise_warmup > 0:
@@ -157,7 +158,7 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
         if checkpoint is not None:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "hist": hist, "epoch": epoch,
                         "settings": settings, "rng": torch.get_rng_state(),
-                        "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
+                        "cuda_rng": torch.cuda.get_rng_state(device) if device.type == "cuda" else None},
                        checkpoint + ".tmp")
             os.replace(checkpoint + ".tmp", checkpoint)
         if epoch % log_every == 0:
@@ -303,7 +304,7 @@ def main():
     # standard train/test sets stay the same)
     short_data = None
     if args.curriculum_epochs:
-        gt.cpu()  # generate on the CPU, as the other data
+        gt.cpu()  # generate on the CPU (CPU RNG; identical across devices only without GT/Gaussian training)
         short_data = [gt.sample(2, 4)[0].to(device) for _ in range(args.n_train)]
         gt.to(device)
     if args.model_seed is not None:
