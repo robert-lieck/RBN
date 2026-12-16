@@ -606,6 +606,34 @@ recommended configuration (3D latent, mixture encoders trained on the sleep loss
 CPU thread) give test log-likelihoods of -1.95 to -1.98 nats/obs and tree F1 of 0.98 to 1.0 for all 4 seeds. That is
 better than the 10-epoch unbatched runs (-1.99 to -2.09) at the same wall-clock time. Batch size 32 and lr 1e-2
 were worse after 20 epochs.</p>
+<p><strong>Longer sequences.</strong> The same grammar with sequences of length 8 to 16 (1000 training sequences, batch 16, 50
+epochs, about 10 s per epoch with 2 threads):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>model</p></th>
+<th class="head"><p>test LL / obs</p></th>
+<th class="head"><p>tree F1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ground truth (trained encoders)</p></td>
+<td><p>-1.58</p></td>
+<td><p>0.999</p></td>
+</tr>
+<tr class="row-odd"><td><p>neural RBN, seed 1</p></td>
+<td><p>-1.83</p></td>
+<td><p>0.96</p></td>
+</tr>
+<tr class="row-even"><td><p>neural RBN, seed 2</p></td>
+<td><p>-1.91</p></td>
+<td><p>0.96</p></td>
+</tr>
+</tbody>
+</table>
+<p>The gap to the ground truth is larger than for length 4 to 8 (about 0.3 instead of 0.2 nats/obs). Part of it is the
+estimator: evaluating on 40 test sequences with K = 64, 256 and 1024 gives -1.97, -1.84 and -1.82 (seed 1), and
+-2.01, -1.96 and -1.91 (seed 2). So the bound is still tightening at K = 1024, and longer sequences need more
+particles, or better proposals, for the same accuracy.</p>
 </section>
 <section id="next-steps">
 <h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading"></a></h2>
