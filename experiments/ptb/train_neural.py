@@ -162,21 +162,27 @@ def evaluate(model, sents, X, k, reps=4, batch_size=16, device="cpu"):
 def tree_scores(model, sents, X, trees, k, reps=4, device="cpu"):
     """
     Average per-word log p(Y, T) (log-mean-exp of ``reps`` particle estimates) of the binarized gold trees and of the
-    given (e.g. MBR) trees, and the fraction of sentences in which the gold tree scores higher.
+    given (e.g. MBR) trees, and the fraction of sentences in which the gold tree scores higher, over the sentences
+    whose predicted tree differs from the binarized gold tree.
     """
     set_particles(model, k)
-    gold_ll, pred_ll, gold_wins, words = 0., 0., 0, 0
+    gold_ll, pred_ll, gold_wins, words, same = 0., 0., 0, 0, 0
     for s, x, t in zip(sents, X, trees):
         y = torch.as_tensor(x, device=device)
         n = len(x)
+        if set(t) == binarize(s["spans"], n):  # predicted = binarized gold tree (always for n = 2): no comparison
+            same += 1
+            continue
         out = []
         for tree in (gold_tree(s), nested_tree(t, n)):
             ests = torch.stack([tree_log_likelihood(model, y, tree) for _ in range(reps)])
             out.append(float(torch.logsumexp(ests, 0)) - math.log(reps))
         gold_ll, pred_ll, words = gold_ll + out[0], pred_ll + out[1], words + n
         gold_wins += out[0] > out[1]
-    return dict(gold_tree_ll_per_word=gold_ll / words, pred_tree_ll_per_word=pred_ll / words,
-                gold_beats_pred=gold_wins / len(sents))
+    m = len(sents) - same
+    return dict(gold_tree_ll_per_word=gold_ll / words if m else None,
+                pred_tree_ll_per_word=pred_ll / words if m else None,
+                gold_beats_pred=gold_wins / m if m else None, n_compared=m, n_pred_equals_gold=same)
 
 
 def main():
@@ -255,7 +261,7 @@ def main():
     if os.path.exists(ckpt):
         state = torch.load(ckpt, map_location="cpu")
         changed = {k: (v, vars(args).get(k)) for k, v in state["args"].items()
-                   if k not in ("epochs", "time_limit") and vars(args).get(k) != v}
+                   if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps") and vars(args).get(k) != v}
         if changed:
             raise RuntimeError(f"{ckpt} was written with different arguments (saved, now): {changed}")
         model.load_state_dict(state["model"])
