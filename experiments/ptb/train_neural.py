@@ -27,9 +27,9 @@ import numpy as np
 import torch
 
 from common import (DEV_SECTIONS, TEST_SECTIONS, load_sentences, training_sentences, Projection, BracketScore,
-                    mbr_tree, right_branching, left_branching)
+                    mbr_tree, right_branching, left_branching, binarize)
 from train import tree_str, gold_str
-from rbnet.neural import ParticleRBN, ConditionalMixtureDiagGaussian, batched_inside
+from rbnet.neural import ParticleRBN, ConditionalMixtureDiagGaussian, batched_inside, tree_log_likelihood
 
 
 def make_model(args, obs_dim):
@@ -42,6 +42,25 @@ def make_model(args, obs_dim):
         cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(
             2 * args.latent_dim, args.latent_dim, args.encoder_components, hidden=tuple(args.hidden))
     return model
+
+
+def nested_tree(spans, n):
+    """Binary tree given as a set of spans (incl. leaves and root) -> nested tuples as used by :mod:`rbnet.neural`
+    (leaf ``(i, i + 1)``, internal node ``((s, e), left, right)``)."""
+    def rec(s, e):
+        if e - s == 1:
+            return s, e
+        for k in range(s + 1, e):
+            if (s, k) in spans and (k, e) in spans:
+                return (s, e), rec(s, k), rec(k, e)
+        raise ValueError(f"no binary split of {(s, e)} in {sorted(spans)}")
+    return rec(0, n)
+
+
+def gold_tree(sent):
+    """Binarized gold tree of a sentence (nested tuples)."""
+    n = len(sent["words"])
+    return nested_tree(binarize(sent["spans"], n), n)
 
 
 def set_particles(model, k):
@@ -139,6 +158,27 @@ def evaluate(model, sents, X, k, reps=4, batch_size=16, device="cpu"):
                 sim_left_branching=lb.result()["corpus_f1"]), trees
 
 
+@torch.no_grad()
+def tree_scores(model, sents, X, trees, k, reps=4, device="cpu"):
+    """
+    Average per-word log p(Y, T) (log-mean-exp of ``reps`` particle estimates) of the binarized gold trees and of the
+    given (e.g. MBR) trees, and the fraction of sentences in which the gold tree scores higher.
+    """
+    set_particles(model, k)
+    gold_ll, pred_ll, gold_wins, words = 0., 0., 0, 0
+    for s, x, t in zip(sents, X, trees):
+        y = torch.as_tensor(x, device=device)
+        n = len(x)
+        out = []
+        for tree in (gold_tree(s), nested_tree(t, n)):
+            ests = torch.stack([tree_log_likelihood(model, y, tree) for _ in range(reps)])
+            out.append(float(torch.logsumexp(ests, 0)) - math.log(reps))
+        gold_ll, pred_ll, words = gold_ll + out[0], pred_ll + out[1], words + n
+        gold_wins += out[0] > out[1]
+    return dict(gold_tree_ll_per_word=gold_ll / words, pred_tree_ll_per_word=pred_ll / words,
+                gold_beats_pred=gold_wins / len(sents))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--ptb", required=True)
@@ -169,6 +209,12 @@ def main():
     p.add_argument("--device", default="cpu")
     p.add_argument("--time-limit", type=float, default=None, help="stop training after this many hours")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--supervised", action="store_true",
+                   help="diagnostic: train the decoders on log p(Y, T) of the binarized gold trees (per sentence, "
+                        "rbnet.neural.tree_log_likelihood) instead of the marginal log p(Y)")
+    p.add_argument("--init-from", default=None, help="initialise the model from a state dict (e.g. a best.pt)")
+    p.add_argument("--tree-scores", type=int, default=0,
+                   help="final evaluation: log p(Y, T) of gold vs predicted trees on this many dev sentences")
     args = p.parse_args()
     if args.latent_dim is None:
         args.latent_dim = args.dim + 4
@@ -198,6 +244,9 @@ def main():
           f"{proj.explained:.1%} of variance", flush=True)
 
     model = make_model(args, args.dim).to(device)
+    if args.init_from is not None:
+        model.load_state_dict(torch.load(args.init_from, map_location=device))
+    Ttr = [gold_tree(s) for s in train] if args.supervised else None
     params = [q for q in model.parameters() if q.requires_grad]
     opt = torch.optim.Adam(params, lr=args.lr)
     enc_params = set(encoder_parameters(model))
@@ -234,7 +283,10 @@ def main():
         for batch in batches_by_length(Xtr, args.batch_size, rng):
             Y = torch.as_tensor(np.stack([Xtr[i] for i in batch]), device=device)
             opt.zero_grad()
-            ll = batched_inside(model, Y)
+            if args.supervised:
+                ll = torch.stack([tree_log_likelihood(model, Y[j], Ttr[i]) for j, i in enumerate(batch)])
+            else:
+                ll = batched_inside(model, Y)
             # average over sentences of the per-word log-likelihood, normalised by a full batch (smaller left-over
             # batches get proportionally smaller weight)
             loss = -ll.sum() / args.batch_size / Y.shape[1]
@@ -280,6 +332,10 @@ def main():
         res, trees = evaluate(model, ss, XX, args.k_eval, args.eval_reps, args.batch_size, device)
         final[name] = res
         print(name, json.dumps(res), flush=True)
+        if name == "dev" and args.tree_scores:
+            final["dev_tree_scores"] = tree_scores(model, ss[:args.tree_scores], XX[:args.tree_scores],
+                                                   trees[:args.tree_scores], args.k_eval, args.eval_reps, device)
+            print("dev tree scores", json.dumps(final["dev_tree_scores"]), flush=True)
         if name == "dev":
             with open(os.path.join(args.out, "dev_trees.txt"), "w") as f:
                 for s, tr in list(zip(ss, trees))[:200]:
