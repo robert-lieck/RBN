@@ -261,7 +261,7 @@ def main():
     if os.path.exists(ckpt):
         state = torch.load(ckpt, map_location="cpu")
         changed = {k: (v, vars(args).get(k)) for k, v in state["args"].items()
-                   if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps") and vars(args).get(k) != v}
+                   if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps", "out") and vars(args).get(k) != v}
         if changed:
             raise RuntimeError(f"{ckpt} was written with different arguments (saved, now): {changed}")
         model.load_state_dict(state["model"])
