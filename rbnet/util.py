@@ -420,7 +420,7 @@ def as_detached_tensor(t):
 
 
 def log_normalize(t, *args, **kwargs):
-    """
+    r"""
     Normalise tensor ``t`` in log representation by computing :math:`t - \log \sum \exp t` using PyTorch logsumexp.
 
     :param t:
@@ -429,6 +429,24 @@ def log_normalize(t, *args, **kwargs):
     :return: normalised tensor
     """
     return t - torch.logsumexp(t, *args, **kwargs)
+
+
+def log_sum_exp(t, dim):
+    """
+    ``torch.logsumexp`` for log-probabilities that may be exactly zero: where all entries are ``-inf``, the result is
+    ``-inf`` with zero (instead of NaN) gradient.
+    """
+    dim = (dim,) if isinstance(dim, int) else tuple(dim)
+    all_zero = torch.isneginf(t).all(dim=dim, keepdim=True)
+    out = torch.logsumexp(torch.where(all_zero, torch.zeros_like(t), t), dim=dim, keepdim=True)
+    return torch.where(all_zero, torch.full_like(out, -math.inf), out).squeeze(dim)
+
+
+def log1mexp(log_p):
+    r"""
+    :math:`\log(1 - p)` from :math:`\log p`, numerically stable for :math:`p` close to 0 and to 1.
+    """
+    return torch.where(log_p > -math.log(2), torch.log(-torch.expm1(log_p)), torch.log1p(-torch.exp(log_p)))
 
 
 def plot_vec(func, x_min=0, y_min=0, x_max=1, y_max=1, nx=10, ny=10):

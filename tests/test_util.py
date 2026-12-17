@@ -1,6 +1,8 @@
 from unittest import TestCase
 
+import math
 import numpy as np
+import torch
 from numpy.testing import assert_array_equal
 
 from rbnet.util import normalize_non_zero as rbn_normalize_non_zero, TupleTMap
@@ -181,3 +183,24 @@ class TestProbability(TestCase):
         log_prob = LogProb(p=p, dim=1)
         log_prob.load_state_dict({"log_p": p.flip(1).log()})
         torch.testing.assert_close(log_prob.p.detach(), p.flip(1))
+
+
+class TestLogHelpers(TestCase):
+
+    def test_log_sum_exp(self):
+        from rbnet.util import log_sum_exp
+        t = torch.tensor([[-math.inf, -math.inf], [0., -1.]], requires_grad=True)
+        out = log_sum_exp(t, dim=1)
+        self.assertTrue(torch.isneginf(out[0]))
+        torch.testing.assert_close(out[1], torch.logsumexp(t[1], dim=0))
+        out.sum().backward()
+        self.assertFalse(torch.any(torch.isnan(t.grad)))
+        torch.testing.assert_close(t.grad[0], torch.zeros(2))
+        x = torch.randn(2, 3, 4)
+        for dim in [0, -1, (0, 2), (1, -1)]:
+            torch.testing.assert_close(log_sum_exp(x, dim), torch.logsumexp(x, dim))
+
+    def test_log1mexp(self):
+        from rbnet.util import log1mexp
+        p = torch.tensor([0., 1e-30, 0.3, 0.9, 1 - 1e-12, 1.], dtype=torch.float64)
+        torch.testing.assert_close(log1mexp(p.log()), torch.log1p(-p))

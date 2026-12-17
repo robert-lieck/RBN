@@ -157,10 +157,12 @@ class RBN(ABC):
         Variables can define the shape of :math:`s_{i:k}` (see :meth:`NonTermVar.zero_log_scale`), e.g. a discrete
         variable uses one scale per value and thereby obtains the marginal probability of each value.
 
-        For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
-        of the *approximate* log-likelihood, which is generally not identical to the result of an approximate outside
-        pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in :math:`[0, 1]`; with
-        approximations (e.g. moment-matched Gaussian RBNs) they may fall outside this interval.
+        .. warning::
+            For approximate inside computations (e.g. moment-matched Gaussian RBNs), the marginals are the exact
+            derivatives of the *approximate* log-likelihood. They are **not guaranteed to lie in** :math:`[0, 1]` and
+            can be slightly negative or larger than one. They are therefore returned as plain (linear-space) tensors,
+            not as log-probabilities. Only for exact inside computations (e.g. discrete RBNs/PCFGs) are they proper
+            probabilities; for particle-based (neural) RBNs, they are stochastic estimates.
 
         Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
         if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can

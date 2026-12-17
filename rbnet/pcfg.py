@@ -7,7 +7,8 @@ import pytorch_lightning as pl
 
 from triangularmap import TMap
 
-from rbnet.util import normalize_non_zero, as_detached_tensor, ConstrainedModuleMixin, ConstrainedModuleList, LogProb
+from rbnet.util import normalize_non_zero, as_detached_tensor, ConstrainedModuleMixin, ConstrainedModuleList, LogProb, \
+    log_sum_exp
 from rbnet.base import Cell, Transition, Prior, NonTermVar
 from rbnet.sequential import SequentialRBN, SequentialBinaryTransition, SequentialTerminalTransition
 
@@ -25,19 +26,6 @@ def _format_log_prob(log_p, precision=None):
         exponent += 1
         mantissa = np.format_float_positional(1., precision=precision, trim='-')
     return f"{mantissa}e{exponent:+03d}"
-
-
-def _logsumexp(t, dim):
-    """logsumexp that gives -inf (with zero, not NaN, gradient) where all entries are -inf (zero probability)"""
-    if isinstance(dim, int):
-        dim = (dim,)
-    all_zero = torch.isneginf(t).all(dim=dim, keepdim=True)
-    safe = torch.where(all_zero, torch.zeros_like(t), t)
-    out = torch.logsumexp(safe, dim=dim, keepdim=True)
-    out = torch.where(all_zero, torch.full_like(out, -math.inf), out)
-    for d in sorted((d % t.dim() for d in dim), reverse=True):
-        out = out.squeeze(d)
-    return out
 
 
 class PCFG(SequentialRBN):
@@ -270,7 +258,7 @@ class DiscreteNonTermVar(NonTermVar):
             dim = (dim,)
         if log_weights is not None:
             components = torch.as_tensor(log_weights) + components
-        return _logsumexp(components, dim=dim)
+        return log_sum_exp(components, dim=dim)
 
     def zero_log_scale(self, value):
         """One scale per value, so that :meth:`~rbnet.base.RBN.marginals` returns marginals for each value."""
@@ -310,8 +298,8 @@ class DiscretePrior(Prior, ConstrainedModuleMixin):
         self.prior_distributions = ConstrainedModuleList([prob_rep(p=p) for p in prior_weights])
 
     def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
-        return _logsumexp(self.structural_distribution.log_p + torch.stack(
-            [_logsumexp(p.log_p + c[root_location], dim=0) for p, c in zip(self.prior_distributions, inside_chart)]
+        return log_sum_exp(self.structural_distribution.log_p + torch.stack(
+            [log_sum_exp(p.log_p + c[root_location], dim=0) for p, c in zip(self.prior_distributions, inside_chart)]
         ), dim=0)
 
 
@@ -351,7 +339,7 @@ class DiscreteBinaryNonTerminalTransition(SequentialBinaryTransition, Constraine
             # place, which would otherwise invalidate the values saved for the backward pass)
             left_inside = inside_chart[self.left_idx][start, split].clone()
             right_inside = inside_chart[self.right_idx][split, end].clone()
-            inside_marginals.append(_logsumexp(self.transition_probabilities.log_p
+            inside_marginals.append(log_sum_exp(self.transition_probabilities.log_p
                                                + left_inside[:, None, None] + right_inside[None, :, None], dim=(0, 1)))
         return inside_marginals
 

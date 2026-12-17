@@ -57,7 +57,8 @@ class SequentialRBN(RBN, torch.nn.Module):
 
     def marginal_chart(self, marginals, var_idx=0):
         """
-        Arrange marginals from :meth:`~rbnet.base.RBN.marginals` for one variable in a dense chart.
+        Arrange marginals from :meth:`~rbnet.base.RBN.marginals` for one variable in a dense chart (linear space; for
+        approximate models, values may lie outside :math:`[0, 1]`, see :meth:`~rbnet.base.RBN.marginals`).
 
         :param marginals: dict returned by :meth:`~rbnet.base.RBN.marginals`
         :param var_idx: index of the variable

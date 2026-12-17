@@ -548,9 +548,12 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
 
         The two methods agree whenever no approximation is involved, but generally differ otherwise: the gradient is
         the exact derivative of the approximate log-likelihood (which accounts for how moment matching shifts means
-        and covariances), while the explicit pass approximates the outside probabilities themselves. With the
-        gradient method, marginals are not guaranteed to lie in :math:`[0, 1]` (negative values give ``nan``
-        log-probabilities); the linear-space values are stored as :attr:`node_probs` for both methods.
+        and covariances), while the explicit pass approximates the outside probabilities themselves.
+
+        .. warning::
+            Both methods are approximations, and with ``method="gradient"`` the marginals are **not guaranteed to lie
+            in** :math:`[0, 1]`: negative values give ``nan`` log-probabilities. The linear-space values (which keep
+            negative values) are stored as :attr:`node_probs` for both methods.
 
         As for the inside probabilities, outside probabilities are approximated by scaled Gaussians
         :math:`\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},
