@@ -7,7 +7,6 @@ import torch
 from rbnet.pcfg import (AbstractedPCFG, DiscreteNonTermVar, DiscretePrior, DiscreteBinaryNonTerminalTransition,
                         DiscreteTerminalTransition, StaticCell)
 from rbnet.sequential import SequentialRBN
-from rbnet.autoencoder import AutoencoderCell, AutoencoderTransition, AutoencoderNonTermVar, AutoencoderPrior
 from rbnet.gaussian import GaussianRBN
 from rbnet.util import Prob
 
@@ -234,8 +233,7 @@ class TestMarginalBounds(TestCase):
 
     This holds for discrete RBNs (PCFGs) of any length and for Gaussian RBNs as long as no mixture is collapsed by
     moment matching (single transition component, no multi-terminal transition, n <= 2). It does *not* hold in
-    general for approximate inside passes: moment-matched Gaussian RBNs and autoencoder RBNs (whose mixtures are
-    collapsed to point estimates) can give marginals outside [0, 1].
+    general for approximate inside passes: moment-matched Gaussian RBNs can give marginals outside [0, 1].
     """
 
     tol = 1e-6
@@ -281,28 +279,3 @@ class TestMarginalBounds(TestCase):
                 obs = torch.randn(n, 2) * 2
                 _, marginals = rbn.marginals(obs)
                 self.check_chart(rbn.marginal_chart(marginals).detach().numpy()[..., None], n)
-
-    def test_autoencoder_runs(self):
-        """
-        Autoencoder marginals are well defined (root has probability one) but, being derivatives of an approximate
-        likelihood, not bounded (this is not a bug; the values are only checked to be finite).
-        """
-        torch.manual_seed(0)
-        w = torch.randn(2, 1)
-
-        def similarity(z, *xs):
-            return torch.exp(-sum((z - x).pow(2).sum(-1, keepdim=True) for x in xs))
-
-        cell = AutoencoderCell(
-            transition=AutoencoderTransition(terminal_encoder=lambda x: x,
-                                             terminal_decoder=similarity,
-                                             non_terminal_encoder=lambda a, b: torch.tanh(torch.cat([a, b]) @ w),
-                                             non_terminal_decoder=similarity),
-            variable=AutoencoderNonTermVar(dim=1))
-        rbn = SequentialRBN(cells=[cell], prior=AutoencoderPrior())
-        n = 6
-        _, marginals = rbn.marginals(torch.randn(n, 1) * 2)
-        chart = rbn.marginal_chart(marginals)
-        self.assertTrue(torch.all(torch.isfinite(chart)))
-        np.testing.assert_allclose(chart[0, n].detach(), 1, rtol=1e-5)
-

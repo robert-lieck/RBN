@@ -158,7 +158,7 @@ class RBN(ABC):
         For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
         of the *approximate* log-likelihood, which is generally not identical to the result of an approximate outside
         pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in :math:`[0, 1]`; with
-        approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.
+        approximations (e.g. moment-matched Gaussian RBNs) they may fall outside this interval.
 
         Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
         if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
