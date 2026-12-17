@@ -55,7 +55,8 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Gaussian RBNs</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#model">Model</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#building-blocks">Building blocks</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#further-options">Further options</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#notes">Notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
@@ -116,7 +117,8 @@ replaced by a single Gaussian with matched moments.</p>
 </section>
 <section id="building-blocks">
 <h2>Building blocks<a class="headerlink" href="#building-blocks" title="Link to this heading"></a></h2>
-<p>Each part of the model is one of the generic components from <a class="reference internal" href="_autosummary/rbnet.base.html#module-rbnet.base" title="rbnet.base"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.base</span></code></a>:</p>
+<p>The table shows which class or method implements each part of the model (the components derive from the generic
+building blocks in <a class="reference internal" href="_autosummary/rbnet.base.html#module-rbnet.base" title="rbnet.base"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.base</span></code></a>):</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 40.0%" />
@@ -165,14 +167,13 @@ approximate log-likelihood (<a class="reference internal" href="_autosummary/rbn
 </tbody>
 </table>
 <p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianCell</span></code></a> approximates the mixture over all splitting points, mixture components and
-transitions of a cell by a single moment-matched Gaussian. This is equivalent to approximating sub-mixtures first and
-then combining them, because moment matching a mixture of moment-matched sub-mixtures gives the same result.</p>
+transitions of a cell by a single moment-matched Gaussian.</p>
 <p>The <a class="reference internal" href="auto_examples/plot_gaussian_RBN.html#sphx-glr-auto-examples-plot-gaussian-rbn-py"><span class="std std-ref">Gaussian RBN example</span></a> also works through the hand-computed
 example from Appendix B of the paper (inside values for every span and the marginal likelihood
 <img class="math" src="_images/math/cd2c27e0a466acee70c47988b837ebe0d9e15e6d.svg" alt="p(Y) \approx 4.63 \cdot 10^{-5}"/>).</p>
 </section>
-<section id="further-options">
-<h2>Further options<a class="headerlink" href="#further-options" title="Link to this heading"></a></h2>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p><strong>Log-space:</strong> <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.inside()</span></code></a> returns the marginal <em>log</em>-likelihood.</p></li>
 <li><p><strong>General linear maps:</strong> besides transpositions (<code class="docutils literal notranslate"><span class="pre">left_transpositions</span></code>/<code class="docutils literal notranslate"><span class="pre">right_transpositions</span></code>), arbitrary
@@ -181,6 +182,14 @@ invertible matrices can be passed as <code class="docutils literal notranslate">
 <code class="docutils literal notranslate"><span class="pre">term_idx</span></code>, prior weights) in the same way as the discrete case, although <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a>
 itself builds the single-variable model.</p></li>
 <li><p><strong>Structural probabilities</strong> are parameterised via <a class="reference internal" href="_autosummary/rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-class docutils literal notranslate"><span class="pre">LogProb</span></code></a>.</p></li>
+</ul>
+</section>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Observations are real-valued; categorical observations are not supported.</p></li>
+<li><p>Sequences are processed one at a time, and <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> processes one span at a time, so
+long sequences are comparatively slow.</p></li>
 </ul>
 </section>
 </section>
