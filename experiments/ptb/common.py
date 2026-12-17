@@ -143,7 +143,12 @@ def binarize(spans, n):
 
 def mbr_tree(log_probs, n):
     """Binary tree maximising the sum of (marginal) node probabilities via CKY, given an (n+1, n+1) array."""
-    p = np.exp(np.asarray(log_probs, dtype=np.float64))
+    return max_score_tree(np.exp(np.asarray(log_probs, dtype=np.float64)), n)
+
+
+def max_score_tree(scores, n):
+    """Binary tree (set of spans) maximising the sum of span scores ``scores[s, e]`` via CKY."""
+    p = np.asarray(scores, dtype=np.float64)
     best = np.zeros((n + 1, n + 1))
     split = np.zeros((n + 1, n + 1), dtype=int)
     for span in range(2, n + 1):

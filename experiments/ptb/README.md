@@ -18,7 +18,9 @@ The Penn Treebank is licensed (LDC); neither it nor anything derived from it is 
 | `fast_inside.py` | batched inside pass + max tree, identical to rbnet's (checked to 1e-13, incl. gradients); optional `span_mask` for the exact likelihood of a single tree |
 | `exact.py` | exact likelihood by enumerating all binary trees with a DP that keeps every subtree's component (M = 1, n <= 10); exact MAP and MBR trees |
 | `train.py` | training (approximate or `--exact`) and evaluation; writes `results.json`, checkpoints, example trees |
-| `train_neural.py` | neural RBN (`rbnet.neural`, particle inside pass, batched) on the same data and evaluation; MBR trees from span marginals of the particle ancestry; resumable |
+| `train_neural.py` | neural RBN (`rbnet.neural`, particle inside pass, batched) on the same data and evaluation; MBR trees from span marginals of the particle ancestry; optional contrastive-estimation term (`--contrastive`) and diagnostics (`--supervised`, `--tree-scores`, `--contrastive-eval`); resumable |
+| `corrupt.py` | sentence corruptions (span swap/move/drop/substitution, word swap) and the span transformations of the constituency test |
+| `discriminator.py` | transformer trained from scratch to tell real from corrupted sentences; span scores from transformed sentences; CKY trees |
 | `baselines.py` | right/left-branching, random, greedy adjacent clustering, binary upper bound |
 | `diagnose.py`, `gold_rank.py` | log p(Y, T) of gold vs other trees; percentile of the gold tree among all trees |
 | `mbr_eval.py` | MBR trees from rbnet's (approximate) outside pass |

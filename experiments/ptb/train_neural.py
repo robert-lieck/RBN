@@ -29,6 +29,7 @@ import torch
 from common import (DEV_SECTIONS, TEST_SECTIONS, load_sentences, training_sentences, Projection, BracketScore,
                     mbr_tree, right_branching, left_branching, binarize)
 from train import tree_str, gold_str
+from corrupt import SAME_LENGTH_KINDS, corrupt
 from rbnet.neural import ParticleRBN, ConditionalMixtureDiagGaussian, batched_inside, tree_log_likelihood
 
 
@@ -63,6 +64,53 @@ def gold_tree(sent):
     """Binarized gold tree of a sentence (nested tuples)."""
     n = len(sent["words"])
     return nested_tree(binarize(sent["spans"], n), n)
+
+
+def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool):
+    """
+    ``n_corrupt`` same-length corruptions (kind uniform among ``kinds``) of each sequence ``X[i]``, ``i`` in ``idx``:
+    array ``(len(idx), n_corrupt, n, D)``.
+    """
+    out = []
+    for i in idx:
+        seq = list(X[i])
+        cs, failures = [], 0
+        while len(cs) < n_corrupt:
+            # kinds that are not applicable to a sentence (e.g. a word swap of "w w") fall back to substitution
+            kind = kinds[int(rng.integers(0, len(kinds)))] if failures < 20 else "substitute"
+            c = corrupt(seq, rng, kind, pool, same_length=True)
+            if c is None:
+                failures += 1
+            else:
+                cs.append(np.stack(c))
+        out.append(np.stack(cs))
+    return np.stack(out)
+
+
+@torch.no_grad()
+def contrastive_accuracy(model, X, k, kinds, rng, pool, reps=4, batch_size=16, device="cpu"):
+    """
+    For each corruption kind: fraction of sentences whose estimated log p(Y) (log-mean-exp of ``reps`` passes) is
+    higher than that of a corrupted copy, and the mean difference per word.
+    """
+    set_particles(model, k)
+    res = {}
+    for kind in kinds:
+        wins, diff, words, count = 0, 0., 0, 0
+        for batch in batches_by_length(X, batch_size):
+            n = len(X[batch[0]])
+            if n < 2:
+                continue
+            C = corrupted_copies(X, batch, 1, [kind], rng, pool)[:, 0]
+            Y = torch.as_tensor(np.concatenate([np.stack([X[i] for i in batch]), C]), device=device)
+            ll = torch.logsumexp(torch.stack([batched_inside(model, Y) for _ in range(reps)]), 0) - math.log(reps)
+            real, fake = ll[:len(batch)], ll[len(batch):]
+            wins += int((real > fake).sum())
+            diff += float((real - fake).sum())
+            words += n * len(batch)
+            count += len(batch)
+        res[kind] = dict(real_beats_corrupted=wins / count, ll_diff_per_word=diff / words)
+    return res
 
 
 def set_particles(model, k):
@@ -227,11 +275,22 @@ def main():
                    help="diagnostic: train the decoders on log p(Y, T) of the binarized gold trees (per sentence, "
                         "rbnet.neural.tree_log_likelihood) instead of the marginal log p(Y)")
     p.add_argument("--init-from", default=None, help="initialise the model from a state dict (e.g. a best.pt)")
+    p.add_argument("--contrastive", type=float, default=0.,
+                   help="weight of the contrastive-estimation term log p(Y) - log(p(Y) + sum of p(corrupted Y)) "
+                        "(corruptions keep the length: span swaps/moves, same-length substitutions, word swaps)")
+    p.add_argument("--n-corrupt", type=int, default=2, help="corrupted copies per sentence for --contrastive")
+    p.add_argument("--corrupt-kinds", nargs="*", default=list(SAME_LENGTH_KINDS))
+    p.add_argument("--contrastive-eval", type=int, default=0,
+                   help="final evaluation: real vs corrupted log p(Y) per corruption kind on this many dev sentences")
     p.add_argument("--tree-scores", type=int, default=0,
                    help="final evaluation: log p(Y, T) of gold vs predicted trees on this many dev sentences")
     args = p.parse_args()
     if args.latent_dim is None:
         args.latent_dim = args.dim + 4
+    if args.contrastive and args.supervised:
+        p.error("--contrastive applies to unsupervised training")
+    if not set(args.corrupt_kinds) <= set(SAME_LENGTH_KINDS):
+        p.error(f"--corrupt-kinds must be among {SAME_LENGTH_KINDS}")
     if args.residual_encoders and args.encoder_components == 1:
         p.error("--residual-encoders applies to mixture encoders (--encoder-components > 1)")
     if args.encoder_components > 1 and args.encoder_objective != "sleep":
@@ -299,17 +358,27 @@ def main():
                 group["lr"] = args.lr_final + 0.5 * (args.lr - args.lr_final) * (1 + math.cos(math.pi * frac))
         model.train()
         set_particles(model, args.k_train)
-        total, words = 0., 0
+        total, words, total_ce, ce_wins = 0., 0, 0., 0
         for batch in batches_by_length(Xtr, args.batch_size, rng):
             Y = torch.as_tensor(np.stack([Xtr[i] for i in batch]), device=device)
             opt.zero_grad()
+            ce = None
             if args.supervised:
                 ll = torch.stack([tree_log_likelihood(model, Y[j], Ttr[i]) for j, i in enumerate(batch)])
+            elif args.contrastive:
+                C = corrupted_copies(Xtr, batch, args.n_corrupt, args.corrupt_kinds, rng, Xtr)
+                ll_all = batched_inside(model, torch.cat([Y, torch.as_tensor(C, device=device).flatten(0, 1)]))
+                ll, ll_c = ll_all[:len(batch)], ll_all[len(batch):].view(len(batch), args.n_corrupt)
+                # contrastive estimation: log-probability of the real sentence within {real} + its corruptions
+                ce = ll - torch.logsumexp(torch.cat([ll[:, None], ll_c], 1), 1)
+                total_ce += float(ce.sum())
+                ce_wins += int((ll[:, None] > ll_c).all(1).sum())
             else:
                 ll = batched_inside(model, Y)
             # average over sentences of the per-word log-likelihood, normalised by a full batch (smaller left-over
             # batches get proportionally smaller weight)
-            loss = -ll.sum() / args.batch_size / Y.shape[1]
+            objective = ll if ce is None else ll + args.contrastive * ce
+            loss = -objective.sum() / args.batch_size / Y.shape[1]
             loss.backward()
             if args.encoder_objective != "iwae":
                 if args.encoder_objective == "sleep":
@@ -324,6 +393,8 @@ def main():
         res, _ = evaluate(model, dev, Xdev, args.k_eval, args.eval_reps, args.batch_size, device)
         history.append(dict(epoch=epoch, train_ll_per_word=total / words, epoch_time_s=train_time,
                             lr=opt.param_groups[0]["lr"],
+                            **(dict(train_ce=total_ce / len(Xtr), train_ce_real_beats_all=ce_wins / len(Xtr))
+                               if args.contrastive else {}),
                             time_h=(time.time() - t0) / 3600, **{f"dev_{k}": v for k, v in res.items()}))
         print(json.dumps(history[-1]), flush=True)
         if res["ll_per_word"] > best[0]:
@@ -353,6 +424,11 @@ def main():
         res, trees = evaluate(model, ss, XX, args.k_eval, args.eval_reps, args.batch_size, device)
         final[name] = res
         print(name, json.dumps(res), flush=True)
+        if name == "dev" and args.contrastive_eval:
+            final["dev_contrastive"] = contrastive_accuracy(
+                model, XX[:args.contrastive_eval], args.k_eval, list(SAME_LENGTH_KINDS),
+                np.random.default_rng(args.seed + 2), Xtr, args.eval_reps, args.batch_size, device)
+            print("dev contrastive", json.dumps(final["dev_contrastive"]), flush=True)
         if name == "dev" and args.tree_scores:
             final["dev_tree_scores"] = tree_scores(model, ss[:args.tree_scores], XX[:args.tree_scores],
                                                    trees[:args.tree_scores], args.k_eval, args.eval_reps, device)

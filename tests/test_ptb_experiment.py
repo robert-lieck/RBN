@@ -179,3 +179,48 @@ class TestPTBExperiment(TestCase):
             self.assertTrue(torch.allclose(marg[b], ref, atol=1e-10))
             # every root particle explains each word exactly once
             self.assertTrue(torch.allclose(marg[b].diagonal(1), torch.ones(n, dtype=marg.dtype)))
+
+    def test_corruptions(self):
+        """corruptions differ from the original; same-length kinds keep the length; span transforms are as specified"""
+        import numpy as np
+        from corrupt import KINDS, SAME_LENGTH_KINDS, corrupt, span_transforms, move
+        rng = np.random.default_rng(0)
+        pool = [[f"p{k}_{i}" for i in range(int(rng.integers(1, 12)))] for k in range(20)]
+        for n in range(1, 12):
+            seq = [f"w{i}" for i in range(n)]
+            for kind in KINDS:
+                for _ in range(20):
+                    c = corrupt(seq, rng, kind, pool, same_length=kind in SAME_LENGTH_KINDS)
+                    if c is None:
+                        self.assertTrue(n < 2 or kind == "substitute")
+                        continue
+                    self.assertNotEqual(c, seq)
+                    if kind in SAME_LENGTH_KINDS:
+                        self.assertEqual(len(c), n)
+                    if kind in ("swap", "move", "word_swap"):
+                        self.assertEqual(sorted(c), sorted(seq))
+                    if kind == "drop":
+                        self.assertTrue(0 < len(c) < n)
+        seq = list("abcdef")
+        self.assertEqual(move(seq, 2, 4, 0), list("cdabef"))
+        self.assertEqual(move(seq, 2, 4, 4), list("abefcd"))
+        trans, swaps = span_transforms(seq, 2, 4, rng, pool=None)
+        self.assertEqual(trans, [list("cdabef"), list("abefcd"), list("abef")])
+        self.assertEqual(swaps, [list("abdcef")])
+        # embedding vectors work as items too
+        vecs = [np.full(3, float(i)) for i in range(5)]
+        c = corrupt(vecs, rng, "move", None)
+        self.assertEqual(len(c), 5)
+
+    def test_max_score_tree(self):
+        """CKY over span scores finds the best binary tree (brute force over all trees)"""
+        import numpy as np
+        from common import max_score_tree
+        from rbnet.neural import enumerate_trees, tree_spans
+        rng = np.random.default_rng(0)
+        for n in range(1, 7):
+            S = rng.normal(size=(n + 1, n + 1))
+            best = max(sum(S[s] for s in tree_spans(t) | {(0, n)} if s[1] - s[0] > 1) for t in enumerate_trees(0, n))
+            tree = max_score_tree(S, n)
+            self.assertEqual(len(tree), 2 * n - 1)
+            self.assertAlmostEqual(sum(S[s] for s in tree if s[1] - s[0] > 1), best)
