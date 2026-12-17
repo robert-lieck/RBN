@@ -51,6 +51,32 @@ class TranspositionMixture(torch.nn.Module):
         return MixtureSameFamily(mix, Independent(Normal(means, torch.full_like(means, self.std)), 1))
 
 
+class MaxStd(torch.nn.Module):
+    """
+    Wrap a conditional Gaussian or Gaussian-mixture module and softly bound its standard deviations by ``max_std``
+    (``max_std * tanh(std / max_std)``: close to ``std`` for small values, never above ``max_std``, and with a non-zero
+    gradient everywhere, so a large std can still shrink). The wrapper adds a ``module.`` level to state dict keys.
+    """
+
+    def __init__(self, module, max_std):
+        super().__init__()
+        if not (max_std > 0 and math.isfinite(max_std)):
+            raise ValueError(f"max_std must be positive and finite (got {max_std})")
+        self.module, self.max_std = module, max_std
+
+    def _bound(self, std):
+        return self.max_std * torch.tanh(std / self.max_std)
+
+    def forward(self, x):
+        dist = self.module(x)
+        if isinstance(dist, MixtureSameFamily):
+            comp = dist.component_distribution.base_dist
+            return type(dist)(dist.mixture_distribution,
+                              Independent(Normal(comp.loc, self._bound(comp.scale)), 1))
+        base = dist.base_dist
+        return Independent(Normal(base.loc, self._bound(base.scale)), 1)
+
+
 def to_nested(tree, start, end):
     """Convert the node dict of :func:`~rbnet.synthetic.sample_sequence` to nested tuples (as sample_tree)."""
     children = tree[(start, end)]
@@ -142,6 +168,8 @@ def main():
     parser.add_argument("--dim", type=int, default=3, help="dimension of the data (and of the true model)")
     parser.add_argument("--hidden", type=int, nargs="+", default=[64, 64], help="hidden layers of the neural RBN")
     parser.add_argument("--decoder-components", type=int, default=2)
+    parser.add_argument("--decoder-max-std", type=float, default=None,
+                        help="softly bound the standard deviations of the binary decoder (latent scale drift test)")
     parser.add_argument("--seed", type=int, default=0, help="data seed")
     parser.add_argument("--model-seed", type=int, default=1)
     parser.add_argument("--device", default="cpu")
@@ -207,6 +235,8 @@ def main():
                                                                       residual=args.residual_encoders and d % D == 0)
     cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2, hidden=hidden,
                                                                     residual=args.residual_encoders)
+    if args.decoder_max_std is not None:
+        cell.binary_transition.decoder = MaxStd(cell.binary_transition.decoder, args.decoder_max_std)
     neural.to(device)
     if args.pretrain_truth_steps and args.latent_dim != args.dim:
         parser.error("--pretrain-truth-steps needs --latent-dim equal to --dim")
@@ -222,7 +252,9 @@ def main():
                                     name="neural RBN", batch_size=args.batch_size, encoder_objective=args.encoder_objective,
                                     lr_final=args.lr_final,
                                     grad_checkpoint=args.grad_checkpoint,
-                                    checkpoint=ckpt("_init_truth.ckpt" if args.pretrain_truth_steps else ".ckpt"))
+                                    checkpoint=ckpt(("_init_truth" if args.pretrain_truth_steps else "")
+                                                    + ("" if args.decoder_max_std is None
+                                                       else f"_maxstd{args.decoder_max_std:g}") + ".ckpt"))
     results["neural_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,
                                                eval_batch_size=args.batch_size)
     print("neural RBN: test LL/obs, tree F1:", results["neural_test"], flush=True)
