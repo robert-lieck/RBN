@@ -56,6 +56,7 @@ PRETRAINED_PARAMS = {
 #: Penalties for the Pelt change point detection with L2 cost (calibrated on 100 sequences per noise level).
 CPD_PENALTIES = {0.01: 1e-2, 0.05: 3.2e-2, 0.1: 1.8e-1, 0.15: 3.2e-1, 0.2: 3.2e-1, 0.25: 5.6e-1}
 
+
 def _sample_tree(rng, noise, dim, prior_mean, prior_std, non_terminal_std, terminal_prob,
                  left_transpositions, right_transpositions, transposition_weights, multi_terminal_lambda, **kwargs):
     """Sample one sequence top-down; returns observations and a nested list representation of the tree."""
@@ -168,4 +169,3 @@ def tree_scores(actual, estimated, n=None):
     precision = true_positives / estimated_positives if estimated_positives else 0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0
     return float(precision), float(recall), float(f1)
-

@@ -34,7 +34,8 @@ replaced by a single Gaussian with matched moments.
 Building blocks
 ---------------
 
-Each part of the model is one of the generic components from :mod:`rbnet.base`:
+The table shows which class or method implements each part of the model (the components derive from the generic
+building blocks in :mod:`rbnet.base`):
 
 .. list-table::
    :header-rows: 1
@@ -70,15 +71,14 @@ Each part of the model is one of the generic components from :mod:`rbnet.base`:
        approximate log-likelihood (:meth:`RBN.marginals() <rbnet.base.RBN.marginals>`)
 
 :class:`~rbnet.gaussian.GaussianCell` approximates the mixture over all splitting points, mixture components and
-transitions of a cell by a single moment-matched Gaussian. This is equivalent to approximating sub-mixtures first and
-then combining them, because moment matching a mixture of moment-matched sub-mixtures gives the same result.
+transitions of a cell by a single moment-matched Gaussian.
 
 The :ref:`Gaussian RBN example <sphx_glr_auto_examples_plot_gaussian_RBN.py>` also works through the hand-computed
 example from Appendix B of the paper (inside values for every span and the marginal likelihood
 :math:`p(Y) \approx 4.63 \cdot 10^{-5}`).
 
-Further options
----------------
+Notes
+-----
 
 - **Log-space:** :meth:`GaussianRBN.inside() <rbnet.base.RBN.inside>` returns the marginal *log*-likelihood.
 - **General linear maps:** besides transpositions (``left_transpositions``/``right_transpositions``), arbitrary
@@ -87,3 +87,10 @@ Further options
   ``term_idx``, prior weights) in the same way as the discrete case, although :class:`~rbnet.gaussian.GaussianRBN`
   itself builds the single-variable model.
 - **Structural probabilities** are parameterised via :class:`~rbnet.util.LogProb`.
+
+Limitations
+-----------
+
+- Observations are real-valued; categorical observations are not supported.
+- Sequences are processed one at a time, and :meth:`~rbnet.base.RBN.inside` processes one span at a time, so
+  long sequences are comparatively slow.
