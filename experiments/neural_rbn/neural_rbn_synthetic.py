@@ -3,7 +3,7 @@ Neural RBN on the synthetic data of the paper
 =============================================
 
 Sequences come from the data-generating model of the paper (:mod:`rbnet.synthetic`, Appendix C.1 of Lieck &
-Rohrmeier 2021): three-dimensional, the left child is transposed (cyclically rolled) with probability 1/2. Here every
+Rohrmeier 2021): three-dimensional by default (``--dim``), the left child is transposed (cyclically rolled) with probability 1/2. Here every
 terminal node generates a single observation (``multi_terminal_lambda=0``) and sequences are shorter than in the paper,
 because the particle RBN has no multi-observation terminal transitions.
 
@@ -62,16 +62,16 @@ def to_nested(tree, start, end):
     return (start, end), to_nested(tree, s, j), to_nested(tree, j, e)
 
 
-def make_data(n, noise, min_len, max_len, rng):
+def make_data(n, noise, min_len, max_len, rng, dim=3):
     data = []
     for _ in range(n):
-        obs, tree = sample_sequence(noise, rng=rng, multi_terminal_lambda=0., min_length=min_len, max_length=max_len)
+        obs, tree = sample_sequence(noise, rng=rng, multi_terminal_lambda=0., min_length=min_len, max_length=max_len,
+                                    dim=dim)
         data.append((torch.tensor(obs, dtype=torch.get_default_dtype()), to_nested(tree, 0, len(obs))))
     return data
 
 
-def ground_truth(noise, n_particles=64, residual=False):
-    dim = 3
+def ground_truth(noise, n_particles=64, residual=False, dim=3):
     return ParticleRBN(dim, dim,
                        terminal_decoder=FunctionGaussian(lambda x: x, noise),
                        terminal_encoder=ConditionalDiagGaussian(dim, dim, hidden=(64, 64), init_std=max(noise, 0.05)),
@@ -83,11 +83,11 @@ def ground_truth(noise, n_particles=64, residual=False):
 def pretrain_from_truth(neural, gt, steps, n_seqs=2000, lr=3e-3, min_len=4, max_len=16, batch=512):
     """
     Initialise a neural RBN near the true model: fit its decoders and encoders by maximum likelihood on latent values
-    and observations sampled from the true model. The neural latent dimension must equal the true one (3).
+    and observations sampled from the true model. The neural latent dimension must equal the true one.
     """
     cell, d = neural._cells[0], neural.dim
-    if d != 3:
-        raise ValueError("initialisation from the true model needs --latent-dim 3")
+    if d != gt.dim:
+        raise ValueError("initialisation from the true model needs --latent-dim equal to --dim")
     device = next(neural.parameters()).device
     gt = gt.cpu()
     pairs_x, pairs_c, term_x, term_y = [], [], [], []
@@ -139,6 +139,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--latent-dim", type=int, default=4)
+    parser.add_argument("--dim", type=int, default=3, help="dimension of the data (and of the true model)")
+    parser.add_argument("--hidden", type=int, nargs="+", default=[64, 64], help="hidden layers of the neural RBN")
     parser.add_argument("--decoder-components", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0, help="data seed")
     parser.add_argument("--model-seed", type=int, default=1)
@@ -163,8 +165,8 @@ def main():
     torch.set_num_threads(args.threads)
     device = torch.device(args.device)
     rng = np.random.default_rng(args.seed)
-    train_data = make_data(args.n_train, args.noise, args.min_len, args.max_len, rng)
-    test_data = make_data(args.n_test, args.noise, args.min_len, args.max_len, rng)
+    train_data = make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)
+    test_data = make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)
     train_data = [(y.to(device), t) for y, t in train_data]
     test_data = [(y.to(device), t) for y, t in test_data]
     results = {"args": vars(args)}
@@ -173,7 +175,7 @@ def main():
         return None if args.out is None else os.path.splitext(args.out)[0] + suffix
 
     # true model as Gaussian RBN (moment matching)
-    gauss = GaussianRBN(dim=3, terminal_log_prob=math.log(TERM_PROB), prior_mean=0., prior_sqrt_cov=1.,
+    gauss = GaussianRBN(dim=args.dim, terminal_log_prob=math.log(TERM_PROB), prior_mean=0., prior_sqrt_cov=1.,
                         term_trans_sqrt_cov=args.noise, non_term_sqrt_cov=NON_TERM_STD,
                         left_transpositions=LEFT, right_transpositions=RIGHT, log_mixture_weights=(0., 0.),
                         reg=0.).to(device)
@@ -182,7 +184,7 @@ def main():
 
     torch.manual_seed(args.model_seed)
     if not args.skip_ground_truth:
-        gt = ground_truth(args.noise, args.k_train, residual=args.residual_encoders).to(device)
+        gt = ground_truth(args.noise, args.k_train, residual=args.residual_encoders, dim=args.dim).to(device)
         results["gt_train"] = train(gt, [y for y, _ in train_data],
                                     args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3),
                                     args.lr, args.k_train, name="GT encoders", batch_size=args.batch_size,
@@ -194,20 +196,22 @@ def main():
 
     torch.manual_seed(args.model_seed)  # independent of whether the ground truth was trained
     d = args.latent_dim
-    neural = ParticleRBN.neural(dim=d, obs_dim=3, hidden=(64, 64), init_std=0.5, n_particles=args.k_train,
+    D, hidden = args.dim, tuple(args.hidden)
+    neural = ParticleRBN.neural(dim=d, obs_dim=D, hidden=hidden, init_std=0.5, n_particles=args.k_train,
                                 terminal_prob=TERM_PROB)
     cell = neural._cells[0]
     if args.decoder_components > 1:
-        cell.binary_transition.decoder = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components)
+        cell.binary_transition.decoder = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components, hidden=hidden)
     # the terminal encoder only gets a skip path if the latent dimension is a multiple of the observation dimension
-    cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(3, d, 2,
-                                                                      residual=args.residual_encoders and d % 3 == 0)
-    cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2, residual=args.residual_encoders)
+    cell.terminal_transition.encoder = ConditionalMixtureDiagGaussian(D, d, 2, hidden=hidden,
+                                                                      residual=args.residual_encoders and d % D == 0)
+    cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2, hidden=hidden,
+                                                                    residual=args.residual_encoders)
     neural.to(device)
-    if args.pretrain_truth_steps and args.latent_dim != 3:
-        parser.error("--pretrain-truth-steps needs --latent-dim 3")
+    if args.pretrain_truth_steps and args.latent_dim != args.dim:
+        parser.error("--pretrain-truth-steps needs --latent-dim equal to --dim")
     if args.pretrain_truth_steps:
-        pretrain_from_truth(neural, ground_truth(args.noise), args.pretrain_truth_steps,
+        pretrain_from_truth(neural, ground_truth(args.noise, dim=args.dim), args.pretrain_truth_steps,
                             min_len=args.min_len, max_len=args.max_len)
         results["neural_init_test"] = evaluate_particle(neural, test_data, args.k_eval, batched=True,
                                                         eval_batch_size=args.batch_size)
