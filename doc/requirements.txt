@@ -6,4 +6,3 @@ autoclasstoc
 sphinx-gallery
 matplotlib
 ruptures
-pandas

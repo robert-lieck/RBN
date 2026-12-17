@@ -9,12 +9,8 @@ Synthetic data and evaluation of tree induction from the paper (`Lieck & Rohrmei
 - :func:`hierarchical_clustering` and :func:`cpd_hc_tree` implement the HC/CPD baseline.
 - :func:`tree_scores` computes precision, recall, and F1 score of an estimated tree (or of marginal node
   probabilities) w.r.t. the ground-truth tree.
-- :func:`load_paper_data` loads the original data sets and results from the ``NeurIPS_2021_with_data`` branch.
 """
 import math
-import os
-import pickle
-import urllib.request
 
 import numpy as np
 
@@ -59,8 +55,6 @@ PRETRAINED_PARAMS = {
 
 #: Penalties for the Pelt change point detection with L2 cost (calibrated on 100 sequences per noise level).
 CPD_PENALTIES = {0.01: 1e-2, 0.05: 3.2e-2, 0.1: 1.8e-1, 0.15: 3.2e-1, 0.2: 3.2e-1, 0.25: 5.6e-1}
-
-PAPER_DATA_URL = "https://raw.githubusercontent.com/robert-lieck/RBN/NeurIPS_2021_with_data/src/"
 
 
 def _sample_tree(rng, noise, dim, prior_mean, prior_std, non_terminal_std, terminal_prob,
@@ -175,30 +169,3 @@ def tree_scores(actual, estimated, n=None):
     precision = true_positives / estimated_positives if estimated_positives else 0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0
     return float(precision), float(recall), float(f1)
-
-
-def load_paper_data(name="data_l50_n500_m5.pkl", cache_dir=None):
-    """
-    Download (and cache) a file from the ``src`` folder of the ``NeurIPS_2021_with_data`` branch. For instance,
-    ``data_l50_n500_m5.pkl`` is a list of 500 test sequences per noise level, each entry of the form
-    ``((observations, tree, values, change_points), data_kwargs)``; ``RBN_scores_l50_n500_m5.pkl`` and
-    ``CPD_scores_l50_n500_m5.pkl`` contain the per-sequence results reported in the paper (as pandas data frames).
-
-    .. warning::
-        The files are Python pickles, and unpickling runs arbitrary code. Only use this with the official repository
-        URL in :data:`PAPER_DATA_URL`.
-    """
-    cache_dir = os.path.join(os.path.expanduser("~"), ".cache", "rbnet") if cache_dir is None else cache_dir
-    os.makedirs(cache_dir, exist_ok=True)
-    path = os.path.join(cache_dir, name)
-    if not os.path.exists(path):
-        # download to a temporary file and rename, so an interrupted download does not leave a corrupt cache entry
-        tmp_path = path + f".{os.getpid()}.part"
-        try:
-            urllib.request.urlretrieve(PAPER_DATA_URL + name, tmp_path)
-            os.replace(tmp_path, path)
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
-    with open(path, "rb") as file:
-        return pickle.load(file)
