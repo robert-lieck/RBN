@@ -1,0 +1,6 @@
+rbnet.synthetic.tree\_scores
+============================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autofunction:: tree_scores
