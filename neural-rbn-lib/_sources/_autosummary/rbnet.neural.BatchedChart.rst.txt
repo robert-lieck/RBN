@@ -1,0 +1,11 @@
+rbnet.neural.BatchedChart
+=========================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: BatchedChart
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

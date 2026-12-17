@@ -1,0 +1,39 @@
+﻿rbnet
+=====
+
+.. automodule:: rbnet
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :template: custom-module-template.rst
+   :recursive:
+
+   base
+   gaussian
+   multivariate_normal
+   neural
+   pcfg
+   sequential
+   synthetic
+   util
+

@@ -1,0 +1,11 @@
+rbnet.util.Probability
+======================
+
+.. currentmodule:: rbnet.util
+
+.. autoclass:: Probability
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

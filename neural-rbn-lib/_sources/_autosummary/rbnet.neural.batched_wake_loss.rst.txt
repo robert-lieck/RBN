@@ -1,0 +1,6 @@
+rbnet.neural.batched\_wake\_loss
+================================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: batched_wake_loss

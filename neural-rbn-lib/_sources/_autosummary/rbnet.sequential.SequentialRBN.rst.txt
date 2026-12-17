@@ -1,0 +1,11 @@
+rbnet.sequential.SequentialRBN
+==============================
+
+.. currentmodule:: rbnet.sequential
+
+.. autoclass:: SequentialRBN
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

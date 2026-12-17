@@ -1,0 +1,11 @@
+rbnet.neural.ParticleTerminalTransition
+=======================================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ParticleTerminalTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

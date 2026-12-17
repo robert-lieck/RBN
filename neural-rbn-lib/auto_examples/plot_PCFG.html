@@ -1,0 +1,414 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abstracted PCFGs &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Synthetic data: tree induction (paper Figure 8)" href="plot_synthetic_data.html" />
+    <link rel="prev" title="Discrete RBN" href="plot_discrete_RBN.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Abstracted PCFGs</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#minimal-example">Minimal Example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#defining-the-pcfg">Defining the PCFG</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parsing-sentences">Parsing Sentences</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#training-parameters">Training Parameters</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="plot_synthetic_data.html">Synthetic data: tree induction (paper Figure 8)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="index.html">Gallery and Examples</a></li>
+      <li class="breadcrumb-item active">Abstracted PCFGs</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-auto-examples-plot-pcfg-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="abstracted-pcfgs">
+<span id="sphx-glr-auto-examples-plot-pcfg-py"></span><h1>Abstracted PCFGs<a class="headerlink" href="#abstracted-pcfgs" title="Link to this heading"></a></h1>
+<p>This is an example of defining a simple discrete RBN equivalent to a PCFG using the <a class="reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractedPCFG</span></code></a> class.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="nn">pcfg</span></a><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">AbstractedPCFG</span></a><span class="w">
+</span></pre></div></div>
+<section id="minimal-example">
+<h2>Minimal Example<a class="headerlink" href="#minimal-example" title="Link to this heading"></a></h2>
+<p>We start with a minimal example (also used in <a class="reference internal" href="plot_discrete_RBN.html"><span class="doc">Discrete RBN</span></a>):</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">AbstractedPCFG</span></a><span class="p">(</span><span class="n">non_terminals</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">SAB</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">terminals</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">ab</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">S</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">rules</span><span class="o">=</span><span class="p">[</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">S --&gt; A B</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">S --&gt; B A</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span>  <span class="c1"># prior + first transition</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">A --&gt; B A</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">B --&gt; A B</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span>  <span class="c1"># non-terminal transitions</span><span class="w">
+</span>    <span class="p">(</span><span class="s2">&quot;</span><span class="s2">A --&gt; a</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;</span><span class="s2">B --&gt; b</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>       <span class="c1"># terminal transition</span><span class="w">
+</span><span class="p">]</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">aaaa</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">bbbb</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">aaab</span><span class="s2">&quot;</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-sequential sphx-glr-backref-type-py-property reference internal" href="../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.inside_chart" title="rbnet.sequential.SequentialRBN.inside_chart"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside_chart</span></a><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0., dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+tensor(0.0078, dtype=torch.float64, grad_fn=&lt;SumBackward0&gt;)
+                                                                   ╱╲
+                                                                  ╱  ╲
+                                                                 ╱    ╲
+                                                                ╱      ╲
+                                                               ╱        ╲
+                                                              ╱          ╲
+                                                             ╱            ╲
+                                                            ╱              ╲
+                                                           ╱                ╲
+                                                          ╱                  ╲
+                                                         ╱                    ╲
+                                                        ╱                      ╲
+                                                       ╱                        ╲
+                                                      ╱                          ╲
+                                                     ╱                            ╲
+                                                    ╱                              ╲
+                                                   ╱ [0.0078125 0.        0.0078125]╲
+                                                  ╱╲                                ╱╲
+                                                 ╱  ╲                              ╱  ╲
+                                                ╱    ╲                            ╱    ╲
+                                               ╱      ╲                          ╱      ╲
+                                              ╱        ╲                        ╱        ╲
+                                             ╱          ╲                      ╱          ╲
+                                            ╱            ╲                    ╱            ╲
+                                           ╱              ╲                  ╱              ╲
+                                          ╱                ╲                ╱                ╲
+                                         ╱                  ╲              ╱                  ╲
+                                        ╱                    ╲            ╱                    ╲
+                                       ╱                      ╲          ╱                      ╲
+                                      ╱                        ╲        ╱                        ╲
+                                     ╱                          ╲      ╱                          ╲
+                                    ╱                            ╲    ╱                            ╲
+                                   ╱                              ╲  ╱                              ╲
+                                  ╱                      [0. 0. 0.]╲╱       [0.03125 0.      0.03125]╲
+                                 ╱╲                                ╱╲                                ╱╲
+                                ╱  ╲                              ╱  ╲                              ╱  ╲
+                               ╱    ╲                            ╱    ╲                            ╱    ╲
+                              ╱      ╲                          ╱      ╲                          ╱      ╲
+                             ╱        ╲                        ╱        ╲                        ╱        ╲
+                            ╱          ╲                      ╱          ╲                      ╱          ╲
+                           ╱            ╲                    ╱            ╲                    ╱            ╲
+                          ╱              ╲                  ╱              ╲                  ╱              ╲
+                         ╱                ╲                ╱                ╲                ╱                ╲
+                        ╱                  ╲              ╱                  ╲              ╱                  ╲
+                       ╱                    ╲            ╱                    ╲            ╱                    ╲
+                      ╱                      ╲          ╱                      ╲          ╱                      ╲
+                     ╱                        ╲        ╱                        ╲        ╱                        ╲
+                    ╱                          ╲      ╱                          ╲      ╱                          ╲
+                   ╱                            ╲    ╱                            ╲    ╱                            ╲
+                  ╱                              ╲  ╱                              ╲  ╱                              ╲
+                 ╱                      [0. 0. 0.]╲╱                      [0. 0. 0.]╲╱             [0.125 0.    0.125]╲
+                ╱╲                                ╱╲                                ╱╲                                ╱╲
+               ╱  ╲                              ╱  ╲                              ╱  ╲                              ╱  ╲
+              ╱    ╲                            ╱    ╲                            ╱    ╲                            ╱    ╲
+             ╱      ╲                          ╱      ╲                          ╱      ╲                          ╱      ╲
+            ╱        ╲                        ╱        ╲                        ╱        ╲                        ╱        ╲
+           ╱          ╲                      ╱          ╲                      ╱          ╲                      ╱          ╲
+          ╱            ╲                    ╱            ╲                    ╱            ╲                    ╱            ╲
+         ╱              ╲                  ╱              ╲                  ╱              ╲                  ╱              ╲
+        ╱                ╲                ╱                ╲                ╱                ╲                ╱                ╲
+       ╱                  ╲              ╱                  ╲              ╱                  ╲              ╱                  ╲
+      ╱                    ╲            ╱                    ╲            ╱                    ╲            ╱                    ╲
+     ╱                      ╲          ╱                      ╲          ╱                      ╲          ╱                      ╲
+    ╱                        ╲        ╱                        ╲        ╱                        ╲        ╱                        ╲
+   ╱                          ╲      ╱                          ╲      ╱                          ╲      ╱                          ╲
+  ╱                            ╲    ╱                            ╲    ╱                            ╲    ╱                            ╲
+ ╱                              ╲  ╱                              ╲  ╱                              ╲  ╱                              ╲
+╱                   [0.  0.5 0. ]╲╱                   [0.  0.5 0. ]╲╱                   [0.  0.5 0. ]╲╱                   [0.  0.  0.5]╲
+</pre></div>
+</div>
+</section>
+<section id="defining-the-pcfg">
+<h2>Defining the PCFG<a class="headerlink" href="#defining-the-pcfg" title="Link to this heading"></a></h2>
+<p>First we define a number of words (terminal symbols) of different categories that sentences can be composed of:</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">subjects</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">I</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">You</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">We</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">They</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">verbs</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">run</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">drink</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">sleep</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">adverb_non_gradable</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">a-lot</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">alone</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">adverb_gradable</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">fast</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">slowly</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">quickly</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">grade</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">very</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">veeery</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">really</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">verb_qualifier</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">rarely</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">do-not</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">never</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;</span><span class="s2">always</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">terminals</span> <span class="o">=</span> <span class="n">subjects</span> <span class="o">+</span> <span class="n">verbs</span> <span class="o">+</span> <span class="n">adverb_non_gradable</span> <span class="o">+</span> <span class="n">adverb_gradable</span> <span class="o">+</span> <span class="n">grade</span> <span class="o">+</span> <span class="n">verb_qualifier</span><span class="w">
+</span></pre></div></div>
+<p>Then we define some non-terminal symbols (a start symbol and one symbol for each category of words used above):</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">non_terminals</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;</span><span class="s2">start</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">subject</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">verb</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">gradable_adverb</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">non_gradable_adverb</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">verb_qualifier</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>                 <span class="s2">&quot;</span><span class="s2">grade</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span></pre></div></div>
+<p>Finally, we define the rules and give them a weight (for simplicity we use a weight of 1 everywhere):</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">non_terminal_rules</span> <span class="o">=</span> <span class="p">[</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">start --&gt; subject verb</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                      <span class="p">(</span><span class="s2">&quot;</span><span class="s2">verb --&gt; verb_qualifier verb</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                      <span class="p">(</span><span class="s2">&quot;</span><span class="s2">verb --&gt; verb gradable_adverb</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                      <span class="p">(</span><span class="s2">&quot;</span><span class="s2">verb --&gt; verb non_gradable_adverb</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                      <span class="p">(</span><span class="s2">&quot;</span><span class="s2">gradable_adverb --&gt; grade gradable_adverb</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>                      <span class="p">(</span><span class="s2">&quot;</span><span class="s2">grade --&gt; grade grade</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span><span class="n">terminal_rules</span> <span class="o">=</span> <span class="p">[</span><span class="p">]</span><span class="w">
+</span><span class="k">for</span> <span class="n">non_terminal_symbol</span><span class="p">,</span> <span class="n">corresponding_list_of_terminal_symbols</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="w">
+</span>        <span class="n">non_terminals</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="p">]</span><span class="p">,</span>  <span class="c1"># skip the start symbol</span><span class="w">
+</span>        <span class="p">[</span><span class="n">subjects</span><span class="p">,</span> <span class="n">verbs</span><span class="p">,</span> <span class="n">adverb_gradable</span><span class="p">,</span> <span class="n">adverb_non_gradable</span><span class="p">,</span> <span class="n">verb_qualifier</span><span class="p">,</span> <span class="n">grade</span><span class="p">]</span><span class="w">
+</span><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="k">for</span> <span class="n">terminal_symbol</span> <span class="ow">in</span> <span class="n">corresponding_list_of_terminal_symbols</span><span class="p">:</span><span class="w">
+</span>        <span class="n">terminal_rules</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">non_terminal_symbol</span><span class="si">}</span><span class="s2"> --&gt; </span><span class="si">{</span><span class="n">terminal_symbol</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<p>Now we can define our PCFG by providing it with the terminals, non-terminals, rules, and start symbol.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">AbstractedPCFG</span></a><span class="p">(</span><span class="n">terminals</span><span class="o">=</span><span class="n">terminals</span><span class="p">,</span><span class="w">
+</span>                      <span class="n">non_terminals</span><span class="o">=</span><span class="n">non_terminals</span><span class="p">,</span><span class="w">
+</span>                      <span class="n">rules</span><span class="o">=</span><span class="n">non_terminal_rules</span> <span class="o">+</span> <span class="n">terminal_rules</span><span class="p">,</span><span class="w">
+</span>                      <span class="n">start</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">start</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+</section>
+<section id="parsing-sentences">
+<h2>Parsing Sentences<a class="headerlink" href="#parsing-sentences" title="Link to this heading"></a></h2>
+<p>Let’s test the grammar by computing the marginal likelihood of some grammatical sentences
+(which should be greater than zero) and for some un-grammatical ones (which should have zero marginal likelihood)</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="n">grammatical_sentences</span> <span class="o">=</span> <span class="p">[</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">I run</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">You never run</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">We run very veeery slowly</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">They always run alone</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">I never sleep really very quickly</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">You do-not drink very quickly</span><span class="s2">&quot;</span><span class="p">]</span><span class="w">
+</span><span class="n">ungrammatical_sentences</span> <span class="o">=</span> <span class="p">[</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">I You</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>    <span class="s2">&quot;</span><span class="s2">run fast</span><span class="s2">&quot;</span><span class="w">
+</span><span class="p">]</span><span class="w">
+</span><span class="k">for</span> <span class="n">sentence</span> <span class="ow">in</span> <span class="n">grammatical_sentences</span> <span class="o">+</span> <span class="n">ungrammatical_sentences</span><span class="p">:</span><span class="w">
+</span>    <span class="n">marginal_likelihood</span> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="n">sentence</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">sentence</span><span class="si">}</span><span class="s2"> --&gt; </span><span class="si">{</span><span class="n">marginal_likelihood</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>I run --&gt; 0.041666666666666664
+You never run --&gt; 0.001736111111111111
+We run very veeery slowly --&gt; 1.3563368055555555e-05
+They always run alone --&gt; 0.00028935185185185184
+I never sleep really very quickly --&gt; 1.1302806712962962e-06
+You do-not drink very quickly --&gt; 9.04224537037037e-06
+I You --&gt; 0.0
+run fast --&gt; 0.0
+</pre></div>
+</div>
+<p>We can also print a simple textual visualisation of the parse chart, which shows
+<code class="docutils literal notranslate"><span class="pre">non-terminal</span> <span class="pre">symbol|inside</span> <span class="pre">probability</span></code> at each location</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-base sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><span class="n">pcfg</span><span class="o">.</span><span class="n">inside</span></a><span class="p">(</span><span class="n">sequence</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">You never run</span><span class="s2">&quot;</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.pcfg.PCFG.html#rbnet.pcfg.PCFG.map_inside_chart" title="rbnet.pcfg.PCFG.map_inside_chart"><span class="n">pcfg</span><span class="o">.</span><span class="n">map_inside_chart</span></a><span class="p">(</span><span class="n">precision</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">pretty</span><span class="p">(</span><span class="p">)</span><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>/home/runner/.local/lib/python3.14/site-packages/numpy/_core/arrayprint.py:1215: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  return dragon4_scientific(x, precision=precision, unique=unique,
+                                   ╱╲
+                                  ╱  ╲
+                                 ╱    ╲
+                                ╱      ╲
+                               ╱        ╲
+                              ╱          ╲
+                             ╱            ╲
+                            ╱              ╲
+                           ╱                ╲
+                          ╱                  ╲
+                         ╱                    ╲
+                        ╱        start:1.74e-03╲
+                       ╱╲                      ╱╲
+                      ╱  ╲                    ╱  ╲
+                     ╱    ╲                  ╱    ╲
+                    ╱      ╲                ╱      ╲
+                   ╱        ╲              ╱        ╲
+                  ╱          ╲            ╱          ╲
+                 ╱            ╲          ╱            ╲
+                ╱              ╲        ╱              ╲
+               ╱                ╲      ╱                ╲
+              ╱                  ╲    ╱                  ╲
+             ╱                    ╲  ╱                    ╲
+            ╱                    []╲╱         verb:6.94e-03╲
+           ╱╲                      ╱╲                      ╱╲
+          ╱  ╲                    ╱  ╲                    ╱  ╲
+         ╱    ╲                  ╱    ╲                  ╱    ╲
+        ╱      ╲                ╱      ╲                ╱      ╲
+       ╱        ╲              ╱        ╲              ╱        ╲
+      ╱          ╲            ╱          ╲            ╱          ╲
+     ╱            ╲          ╱            ╲          ╱            ╲
+    ╱              ╲        ╱              ╲        ╱              ╲
+   ╱                ╲      ╱                ╲      ╱                ╲
+  ╱                  ╲    ╱                  ╲    ╱                  ╲
+ ╱                    ╲  ╱                    ╲  ╱                    ╲
+╱       subject:2.5e-01╲╱verb_qualifier:2.5e-01╲╱         verb:1.67e-01╲
+</pre></div>
+</div>
+</section>
+<section id="training-parameters">
+<h2>Training Parameters<a class="headerlink" href="#training-parameters" title="Link to this heading"></a></h2>
+<p>For a given dataset of sentences, we can train the model parameters</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">rbnet</span><span class="nn">.</span><span class="nn">util</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><span class="n">SequenceDataModule</span></a><span class="w">
+</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.pcfg.AbstractedPCFG.html#rbnet.pcfg.AbstractedPCFG" title="rbnet.pcfg.AbstractedPCFG"><span class="n">pcfg</span></a><span class="o">.</span><span class="n">auto_tokenise</span> <span class="o">=</span> <span class="kc">False</span><span class="w">
+</span><span class="c1"># pcfg.cells[0].variable.chart_type = &quot;dict&quot;</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><span class="n">data</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule" title="rbnet.util.SequenceDataModule"><span class="n">SequenceDataModule</span></a><span class="p">(</span><span class="p">[</span><a class="sphx-glr-backref-module-rbnet-pcfg sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.pcfg.PCFG.html#rbnet.pcfg.PCFG.tokenise" title="rbnet.pcfg.PCFG.tokenise"><span class="n">pcfg</span><span class="o">.</span><span class="n">tokenise</span></a><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="p">)</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">grammatical_sentences</span><span class="p">]</span><span class="p">,</span> <span class="n">val_split</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">test_split</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-rbnet-util sphx-glr-backref-type-py-method reference internal" href="../_autosummary/rbnet.util.SequenceDataModule.html#rbnet.util.SequenceDataModule.setup" title="rbnet.util.SequenceDataModule.setup"><span class="n">data</span><span class="o">.</span><span class="n">setup</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># for batch in data.train_dataloader():</span><span class="w">
+</span><span class="c1">#     print(batch[0])</span><span class="w">
+</span><span class="c1">#     print(pcfg.inside(batch[0]))</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># for s in grammatical_sentences:</span><span class="w">
+</span><span class="c1">#     s = pcfg.tokenise(s.split())</span><span class="w">
+</span><span class="c1">#     print(s)</span><span class="w">
+</span><span class="c1">#     print(pcfg.inside(s))</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># print(list(pcfg.parameters()))</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># trainer = pl.Trainer(max_epochs=100)</span><span class="w">
+</span><span class="c1"># trainer.fit(pcfg, data.train_dataloader())</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># print(list(pcfg.parameters()))</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>AbstractedPCFG(
+  (_cells): ConstrainedModuleList(
+    (0): DiscreteCell(
+      (transition_probabilities): LogProb()
+      (_transitions): ConstrainedModuleList(
+        (0): DiscreteTerminalTransition(
+          (transition_probabilities): LogProb()
+        )
+        (1): DiscreteBinaryNonTerminalTransition(
+          (transition_probabilities): LogProb()
+        )
+      )
+    )
+  )
+  (_prior): DiscretePrior(
+    (structural_distribution): LogProb()
+    (prior_distributions): ConstrainedModuleList(
+      (0): LogProb()
+    )
+  )
+)
+</pre></div>
+</div>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.074 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-pcfg-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/cfcf0afa49cfde57bfef252aaa21d878/plot_PCFG.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_PCFG.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/c510416e2cc60bc81f8b6069e2a7bcd9/plot_PCFG.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">plot_PCFG.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/1d1f0c31b0ddc3ddf52e6407a575dc93/plot_PCFG.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">plot_PCFG.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="plot_discrete_RBN.html" class="btn btn-neutral float-left" title="Discrete RBN" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="plot_synthetic_data.html" class="btn btn-neutral float-right" title="Synthetic data: tree induction (paper Figure 8)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

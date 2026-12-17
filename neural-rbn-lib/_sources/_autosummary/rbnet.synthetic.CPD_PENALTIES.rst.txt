@@ -1,0 +1,6 @@
+rbnet.synthetic.CPD\_PENALTIES
+==============================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autodata:: CPD_PENALTIES
