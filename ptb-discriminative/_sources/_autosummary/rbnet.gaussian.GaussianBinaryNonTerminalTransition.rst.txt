@@ -1,0 +1,11 @@
+rbnet.gaussian.GaussianBinaryNonTerminalTransition
+==================================================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: GaussianBinaryNonTerminalTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

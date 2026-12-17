@@ -1,0 +1,52 @@
+
+:orphan:
+
+.. _sphx_glr_sg_execution_times:
+
+
+Computation times
+=================
+**00:27.726** total execution time for 6 files **from all galleries**:
+
+.. container::
+
+  .. raw:: html
+
+    <style scoped>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet" />
+    </style>
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" class="init">
+    $(document).ready( function () {
+        $('table.sg-datatable').DataTable({order: [[1, 'desc']]});
+    } );
+    </script>
+
+  .. list-table::
+   :header-rows: 1
+   :class: table table-striped sg-datatable
+
+   * - Example
+     - Time
+     - Mem (MB)
+   * - :ref:`sphx_glr_auto_examples_plot_synthetic_data.py` (``../examples/plot_synthetic_data.py``)
+     - 00:14.101
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_gaussian_RBN.py` (``../examples/plot_gaussian_RBN.py``)
+     - 00:13.316
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_vec_grad.py` (``../examples/plot_vec_grad.py``)
+     - 00:00.189
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_discrete_RBN.py` (``../examples/plot_discrete_RBN.py``)
+     - 00:00.091
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_PCFG.py` (``../examples/plot_PCFG.py``)
+     - 00:00.029
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_synthetic_evaluation.py` (``../examples/synthetic_evaluation.py``)
+     - 00:00.000
+     - 0.0

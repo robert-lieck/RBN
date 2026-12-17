@@ -1,0 +1,201 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural RBNs &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Gallery and Examples" href="auto_examples/index.html" />
+    <link rel="prev" title="Gaussian RBNs" href="gaussian_rbn.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Neural RBNs</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#model">Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#particle-inside-algorithm">Particle inside algorithm</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#keeping-coverage">Keeping coverage</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#batched-inside-pass">Batched inside pass</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Neural RBNs</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="neural-rbns">
+<h1>Neural RBNs<a class="headerlink" href="#neural-rbns" title="Link to this heading"></a></h1>
+<p>This page describes the particle-based inside algorithm in <a class="reference internal" href="_autosummary/rbnet.neural.html#module-rbnet.neural" title="rbnet.neural"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.neural</span></code></a>. It allows RBNs with arbitrary
+transition densities, e.g. small MLPs, instead of the linear-Gaussian transitions of <a class="reference internal" href="gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a>. Inside
+probabilities cannot be computed in closed form for such transitions, so they are approximated by weighted samples
+(particles). The structure (the sum over trees) is still marginalised exactly with the CYK-style inside recursion.
+Only the continuous variables are sampled.</p>
+<section id="model">
+<h2>Model<a class="headerlink" href="#model" title="Link to this heading"></a></h2>
+<p>There is a single continuous non-terminal variable type <img class="math" src="_images/math/37b720dbbafa8c76912e5db44089aa11394c58ee.svg" alt="x \in \mathbb{R}^D"/>. Every node either terminates
+(probability <img class="math" src="_images/math/986281887a4f774830e9b9c0bd23fb3449f76653.svg" alt="p_S(\mathrm{term})"/>) and generates an observation <img class="math" src="_images/math/5af23065ad0827a09653acc687e3be4ddadd244f.svg" alt="y \sim p_T(y \mid x)"/>, or splits into
+two children <img class="math" src="_images/math/c362907603a75c92d97fead9e82be2d1caf1410e.svg" alt="(x_L, x_R) \sim p_N(x_L, x_R \mid x)"/>. The root has prior <img class="math" src="_images/math/58683b58112fd7f11a3d0b589ae7085180dbfba9.svg" alt="p_P(x)"/>. In a neural RBN, the
+<em>decoders</em> <img class="math" src="_images/math/375144497db89b9107fee3e97cde70b8ea25f782.svg" alt="p_T"/> and <img class="math" src="_images/math/0254e6fb4ac4ac4b80944cb6eda75eaaf3ef8686.svg" alt="p_N"/> are diagonal Gaussians whose means (and optionally standard deviations) are
+MLPs (<a class="reference internal" href="_autosummary/rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian" title="rbnet.neural.ConditionalDiagGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConditionalDiagGaussian</span></code></a>). Each decoder is paired with an <em>encoder</em>, an amortised
+proposal in the reverse direction: <img class="math" src="_images/math/3246c3f110d1f1bd6a729f1acf7fdc491f37f011.svg" alt="q_T(x \mid y)"/> and <img class="math" src="_images/math/fe1ea946e71f278b42824b7d5b188c2f24c49c5d.svg" alt="q_N(x \mid x_L, x_R)"/>.</p>
+</section>
+<section id="particle-inside-algorithm">
+<h2>Particle inside algorithm<a class="headerlink" href="#particle-inside-algorithm" title="Link to this heading"></a></h2>
+<p>Each chart cell <img class="math" src="_images/math/3dfbf98440f131a6d6a26cc0da96bf3c9dc1c4aa.svg" alt="(i, k)"/> holds <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> weighted particles that represent the inside probability as a
+(non-normalised) measure, <img class="math" src="_images/math/cab38b0183426ff423bdfe15a61fa6632abe26fe.svg" alt="\beta(x_{i:k})\,dx_{i:k} \approx \sum_m w^{(m)}_{i:k}\,\delta(x_{i:k} - x^{(m)}_{i:k})"/>.
+They are computed bottom-up by backward importance sampling:</p>
+<ol class="arabic">
+<li><p><strong>Terminal cells</strong>: draw <img class="math" src="_images/math/ab8d114db24f9a21ae51fc0b2a772d6d78c75d49.svg" alt="x^{(m)} \sim q_T(x \mid y_{i+1})"/> with
+<img class="math" src="_images/math/8538ede00beaf96679454a0e42faa31628c15448.svg" alt="w^{(m)} = p_S(\mathrm{term})\,p_T(y_{i+1} \mid x^{(m)}) / (K\,q_T(x^{(m)} \mid y_{i+1}))"/>.</p></li>
+<li><p><strong>Non-terminal cells</strong>, for every split point <img class="math" src="_images/math/e3fc28292267f066fee7718c64f4bbfece521f24.svg" alt="j"/>: pair up child particles, propose a parent for each pair and
+weight it:</p>
+<div class="math">
+<p><img src="_images/math/957a2382b78a62c777925f44282a64f898988081.svg" alt="w = p_S(\mathrm{non\text{-}term})\,
+    \frac{p_N(x^{(a)}_{i:j}, x^{(b)}_{j:k} \mid x)}{q_N(x \mid x^{(a)}_{i:j}, x^{(b)}_{j:k})}\,
+    w^{(a)}_{i:j}\,w^{(b)}_{j:k}\,\frac{K_{i:j}K_{j:k}}{P}."/></p>
+</div><p>Instead of all <img class="math" src="_images/math/8c56ed829cfe7d93307bff76321eaa816a5323c4.svg" alt="K^2"/> pairs, <img class="math" src="_images/math/c2aa3dff9bffb099e9dff196fd36aed56ec16baf.svg" alt="P"/> pairs are taken from random matchings (<code class="docutils literal notranslate"><span class="pre">pairs_factor</span></code> matchings of
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> pairs each). Every pair is equally likely to be picked, so the factor <img class="math" src="_images/math/62c3a5e953dcbff6308f556a1f9677564ab31e27.svg" alt="K_{i:j}K_{j:k}/P"/> keeps the
+estimate unbiased. <code class="docutils literal notranslate"><span class="pre">all_pairs=True</span></code> uses all combinations.</p>
+</li>
+<li><p><strong>Sum over split points</strong>: the particle sets of all split points (and both transitions) are pooled. Adding
+measures is exactly the sum in the inside recursion; this is stratified multiple importance sampling.</p></li>
+<li><p><strong>Reduction to K particles</strong> (<a class="reference internal" href="_autosummary/rbnet.neural.resample.html#rbnet.neural.resample" title="rbnet.neural.resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">resample()</span></code></a>), see below.</p></li>
+<li><p><strong>Root</strong>: <img class="math" src="_images/math/ccb7229a67d605d523c8a9f474301c3dd5eff29c.svg" alt="\hat p(Y) = \sum_m w^{(m)}_{0:n}\,p_P(x^{(m)}_{0:n})"/>.</p></li>
+</ol>
+<p><img class="math" src="_images/math/1a301cff3b01b03256ae07c280c404abdd72c05d.svg" alt="\hat p(Y)"/> is an unbiased estimate of the marginal likelihood. So <img class="math" src="_images/math/b9852ab70c6b5fd90fa62dc0ad04664d01437c20.svg" alt="\mathbb{E}[\log \hat p(Y)] \le \log
+p(Y)"/> is an IWAE-style lower bound, and the model is trained end-to-end by maximising <img class="math" src="_images/math/87455b7a93e08a6231f47438b76194a6afe31647.svg" alt="\log\hat p(Y)"/>. Proposals
+are reparameterised. Resampling indices are treated as constants, but gradients still flow through the weights of the
+selected particles. Dropping the score-function terms of these discrete choices makes the gradient a <em>biased</em> estimate
+of the gradient of the bound (as usual for differentiable particle methods). Mixture encoders are not reparameterised,
+so they get no gradient from this objective and have to be trained with the sleep loss.</p>
+<p>Every particle records its split point and the indices of its two child particles. Tracing this ancestry back from a
+root particle (drawn proportional to weight × prior) gives an approximate posterior tree sample
+(<a class="reference internal" href="_autosummary/rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sample_tree()</span></code></a>). For a given tree, <a class="reference internal" href="_autosummary/rbnet.neural.tree_log_likelihood.html#rbnet.neural.tree_log_likelihood" title="rbnet.neural.tree_log_likelihood"><code class="xref py py-func docutils literal notranslate"><span class="pre">tree_log_likelihood()</span></code></a>
+estimates the joint probability <img class="math" src="_images/math/ad7c99dae4255e7143c1ab5fc9c00df1f3373c3f.svg" alt="p(Y, T)"/> with the same scheme restricted to the spans of that tree, e.g. to
+compare how much the model prefers one tree over another.</p>
+<section id="keeping-coverage">
+<h3>Keeping coverage<a class="headerlink" href="#keeping-coverage" title="Link to this heading"></a></h3>
+<p>Exact dynamic programming never loses a partial solution that looks bad locally but later turns out to be the only
+good one. With sampling, two things could be lost:</p>
+<ul class="simple">
+<li><p><strong>Structure: never lost.</strong> Every span still gets its own cell with <img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> particles, however small its inside
+probability is. The reduction step also stratifies over split points: each split point keeps at least
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> particles, and the remaining budget is shared in proportion to (tempered) mass. This needs
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/> to be at least the number of split points (times <code class="docutils literal notranslate"><span class="pre">min_per_group</span></code>); for longer spans with small
+<img class="math" src="_images/math/52ddc0cde6d632f631533173562fe3ca375b1f32.svg" alt="K"/>, stratification is weakened or switched off and split points can be lost.</p></li>
+<li><p><strong>Regions of the continuous space: can be lost.</strong> Within a split point, particles are selected with probability
+<img class="math" src="_images/math/0c57b13bf3d4aacda9526a6a14e32545d5e5d494.svg" alt="\pi_m \propto w_m^\alpha"/> and reweighted by <img class="math" src="_images/math/58e6246e3c3e0c0a70476cddb157fee2c8184b44.svg" alt="w_m/(K_g\pi_m)"/>. <img class="math" src="_images/math/46cd38352da007b0cec87eff4010bff9d2b34d84.svg" alt="\alpha=1"/> is standard
+importance resampling, <img class="math" src="_images/math/56287969ceb4c20803c10625b497c9183cff7992.svg" alt="\alpha&lt;1"/> keeps more low-weight particles alive, and <img class="math" src="_images/math/8448af3bc24e5f454f7dbebb98ee0af1af25e7f3.svg" alt="\alpha=0"/> is uniform
+subsampling. Systematic resampling is used within groups.</p></li>
+</ul>
+<p>All of these choices are unbiased, because they only change <em>which</em> particles are kept, and the weights correct for
+that. They differ in variance.</p>
+</section>
+</section>
+<section id="batched-inside-pass">
+<h2>Batched inside pass<a class="headerlink" href="#batched-inside-pass" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="_autosummary/rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a> computes the same estimator as <code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.inside()</span></code>, vectorised over a batch of sequences of equal length and over all cells and split
+points of a span length. It makes one encoder and one decoder call per span length and uses a vectorised version of
+the stratified, tempered systematic resampling (<a class="reference internal" href="_autosummary/rbnet.neural.batched_resample.html#rbnet.neural.batched_resample" title="rbnet.neural.batched_resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_resample()</span></code></a>).
+<a class="reference internal" href="_autosummary/rbnet.neural.batched_sample_trees.html#rbnet.neural.batched_sample_trees" title="rbnet.neural.batched_sample_trees"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_sample_trees()</span></code></a> traces back trees.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="gaussian_rbn.html" class="btn btn-neutral float-left" title="Gaussian RBNs" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="auto_examples/index.html" class="btn btn-neutral float-right" title="Gallery and Examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

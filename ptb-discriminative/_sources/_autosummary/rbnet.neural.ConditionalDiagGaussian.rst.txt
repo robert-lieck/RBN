@@ -1,0 +1,11 @@
+rbnet.neural.ConditionalDiagGaussian
+====================================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ConditionalDiagGaussian
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

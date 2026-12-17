@@ -1,0 +1,6 @@
+rbnet.neural.batched\_inside
+============================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: batched_inside

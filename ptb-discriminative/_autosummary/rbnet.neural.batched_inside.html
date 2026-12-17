@@ -1,0 +1,167 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.neural.batched_inside &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.neural.batched_resample" href="rbnet.neural.batched_resample.html" />
+    <link rel="prev" title="rbnet.neural" href="rbnet.neural.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="rbnet.neural.html#overview">Overview</a></li>
+<li class="toctree-l4 current"><a class="reference internal" href="rbnet.neural.html#keeping-coverage-when-reducing-particles">Keeping coverage when reducing particles</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.neural.html">rbnet.neural</a></li>
+      <li class="breadcrumb-item active">rbnet.neural.batched_inside</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="rbnet-neural-batched-inside">
+<h1>rbnet.neural.batched_inside<a class="headerlink" href="#rbnet-neural-batched-inside" title="Link to this heading"></a></h1>
+<dl class="py function">
+<dt class="sig sig-object py" id="rbnet.neural.batched_inside">
+<span class="sig-prename descclassname"><span class="pre">rbnet.neural.</span></span><span class="sig-name descname"><span class="pre">batched_inside</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_charts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checkpoint</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#batched_inside"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.batched_inside" title="Link to this definition"></a></dt>
+<dd><p>Batched particle inside pass for a <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a>: same estimator as <code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.inside()</span></code> (terminal
+proposals, random matchings of child particles, pooling over split points, <a class="reference internal" href="rbnet.neural.batched_resample.html#rbnet.neural.batched_resample" title="rbnet.neural.batched_resample"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_resample()</span></code></a>), but
+vectorised over a batch of sequences <em>of equal length</em> and over all cells (and split points) of a span length.
+The cost is one encoder and one decoder call per span length.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a></span>) – <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN" title="rbnet.neural.ParticleRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleRBN</span></code></a> (only uses its modules and settings)</p></li>
+<li><p><strong>Y</strong> – observations of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n,</span> <span class="pre">obs_dim)</span></code> (or <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n)</span></code> for one-dimensional observations); converted to
+the model’s dtype and device</p></li>
+<li><p><strong>return_charts</strong> – also return the list of <a class="reference internal" href="rbnet.neural.BatchedChart.html#rbnet.neural.BatchedChart" title="rbnet.neural.BatchedChart"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchedChart</span></code></a> per span length (index <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">-</span> <span class="pre">1</span></code>)</p></li>
+<li><p><strong>checkpoint</strong> – use gradient checkpointing per span length: intermediate results of a level (the pooled
+particles of all split points and the network activations) are recomputed in the backward pass instead of being
+stored. Only the reduced charts are kept, so memory grows like <img class="math" src="../_images/math/d8a059564f5703504a6a97d5b2b50b206645b996.svg" alt="n^2"/> instead of <img class="math" src="../_images/math/23861a8a450ab18c02edd25123fff9b9d1e6be53.svg" alt="n^3"/>, at the cost of
+a second forward pass. The random number state is restored for the recomputation, so the result is identical,
+provided all kernels are deterministic (a recomputation that selects different particles raises an error).
+Returned charts must not be modified in place before the backward pass.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>estimated log-likelihoods of shape <code class="docutils literal notranslate"><span class="pre">(B,)</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.neural.html" class="btn btn-neutral float-left" title="rbnet.neural" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.neural.batched_resample.html" class="btn btn-neutral float-right" title="rbnet.neural.batched_resample" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
