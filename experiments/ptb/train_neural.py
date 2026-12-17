@@ -66,12 +66,13 @@ def gold_tree(sent):
     return nested_tree(binarize(sent["spans"], n), n)
 
 
-def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool):
+def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool, return_fallbacks=False):
     """
     ``n_corrupt`` same-length corruptions (kind uniform among ``kinds``) of each sequence ``X[i]``, ``i`` in ``idx``:
-    array ``(len(idx), n_corrupt, n, D)``.
+    array ``(len(idx), n_corrupt, n, D)`` (and the number of corruptions that fell back to substitution because no
+    corruption of the requested kinds was possible, if ``return_fallbacks``).
     """
-    out = []
+    out, fallbacks = [], 0
     for i in idx:
         seq = list(X[i])
         cs, failures = [], 0
@@ -83,8 +84,9 @@ def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool):
                 failures += 1
             else:
                 cs.append(np.stack(c))
+                fallbacks += failures >= 20
         out.append(np.stack(cs))
-    return np.stack(out)
+    return (np.stack(out), fallbacks) if return_fallbacks else np.stack(out)
 
 
 @torch.no_grad()
@@ -96,12 +98,14 @@ def contrastive_accuracy(model, X, k, kinds, rng, pool, reps=4, batch_size=16, d
     set_particles(model, k)
     res = {}
     for kind in kinds:
-        wins, diff, words, count = 0, 0., 0, 0
+        wins, diff, words, count, fallbacks = 0, 0., 0, 0, 0
         for batch in batches_by_length(X, batch_size):
             n = len(X[batch[0]])
             if n < 2:
                 continue
-            C = corrupted_copies(X, batch, 1, [kind], rng, pool)[:, 0]
+            C, fb = corrupted_copies(X, batch, 1, [kind], rng, pool, return_fallbacks=True)
+            C = C[:, 0]
+            fallbacks += fb
             Y = torch.as_tensor(np.concatenate([np.stack([X[i] for i in batch]), C]), device=device)
             ll = torch.logsumexp(torch.stack([batched_inside(model, Y) for _ in range(reps)]), 0) - math.log(reps)
             real, fake = ll[:len(batch)], ll[len(batch):]
@@ -109,7 +113,8 @@ def contrastive_accuracy(model, X, k, kinds, rng, pool, reps=4, batch_size=16, d
             diff += float((real - fake).sum())
             words += n * len(batch)
             count += len(batch)
-        res[kind] = dict(real_beats_corrupted=wins / count, ll_diff_per_word=diff / words)
+        res[kind] = dict(real_beats_corrupted=wins / count, ll_diff_per_word=diff / words, n=count,
+                         n_fallback_to_substitute=fallbacks)
     return res
 
 
@@ -330,7 +335,8 @@ def main():
     if os.path.exists(ckpt):
         state = torch.load(ckpt, map_location="cpu")
         changed = {k: (v, vars(args).get(k)) for k, v in state["args"].items()
-                   if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps", "out") and vars(args).get(k) != v}
+                   if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps", "out",
+                                 "contrastive_eval") and vars(args).get(k) != v}
         if changed:
             raise RuntimeError(f"{ckpt} was written with different arguments (saved, now): {changed}")
         model.load_state_dict(state["model"])

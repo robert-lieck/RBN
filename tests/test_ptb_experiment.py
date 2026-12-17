@@ -192,7 +192,7 @@ class TestPTBExperiment(TestCase):
                 for _ in range(20):
                     c = corrupt(seq, rng, kind, pool, same_length=kind in SAME_LENGTH_KINDS)
                     if c is None:
-                        self.assertTrue(n < 2 or kind == "substitute")
+                        self.assertTrue(n < 2)
                         continue
                     self.assertNotEqual(c, seq)
                     if kind in SAME_LENGTH_KINDS:
@@ -201,11 +201,16 @@ class TestPTBExperiment(TestCase):
                         self.assertEqual(sorted(c), sorted(seq))
                     if kind == "drop":
                         self.assertTrue(0 < len(c) < n)
+                    if kind == "substitute":  # part of the original always remains
+                        self.assertTrue(any(w in seq for w in c))
         seq = list("abcdef")
         self.assertEqual(move(seq, 2, 4, 0), list("cdabef"))
         self.assertEqual(move(seq, 2, 4, 4), list("abefcd"))
         trans, swaps = span_transforms(seq, 2, 4, rng, pool=None)
         self.assertEqual(trans, [list("cdabef"), list("abefcd"), list("abef")])
+        # same transforms at the edges (unchanged sentence where the move is the identity)
+        trans, _ = span_transforms(seq, 0, 2, rng, pool=None)
+        self.assertEqual(trans, [seq, list("cdefab"), list("cdef")])
         self.assertEqual(swaps, [list("abdcef")])
         # embedding vectors work as items too
         vecs = [np.full(3, float(i)) for i in range(5)]

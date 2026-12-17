@@ -140,7 +140,8 @@ def main():
     p.add_argument("--emb", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--dim", type=int, default=50, help="PCA dimension of the embeddings (50: full GloVe)")
-    p.add_argument("--train-max-len", type=int, default=40)
+    p.add_argument("--train-max-len", type=int, default=None,
+                   help="maximum length of training sentences (default: all, so that length is no cue at test time)")
     p.add_argument("--kinds", nargs="*", default=list(KINDS))
     p.add_argument("--d-model", type=int, default=128)
     p.add_argument("--layers", type=int, default=3)
@@ -162,7 +163,7 @@ def main():
     t0 = time.time()
 
     train = load_sentences(args.ptb, TRAIN_SECTIONS, 2, args.train_max_len)
-    dev_all = load_sentences(args.ptb, DEV_SECTIONS, 2, args.train_max_len)
+    dev_all = load_sentences(args.ptb, DEV_SECTIONS, 2, args.train_max_len)  # for D's accuracy
     with open(args.emb, "rb") as f:
         emb = pickle.load(f)
     proj = Projection(emb, train, args.dim)

@@ -32,8 +32,8 @@ def corrupt(seq, rng, kind, pool=None, same_length=False):
     - ``swap``: exchange two non-overlapping spans
     - ``move``: move a span to another position
     - ``drop``: delete a span (not the whole sequence)
-    - ``substitute``: replace a span by a span from another sequence of ``pool`` (of the same length if
-      ``same_length``, otherwise of random length)
+    - ``substitute``: replace a span (not the whole sequence) by a span from another sequence of ``pool`` (of the same
+      length if ``same_length``, otherwise of random length)
     - ``word_swap``: exchange two adjacent items
 
     Corruptions that leave the sequence unchanged (e.g. swapping identical words) are retried a few times.
@@ -70,7 +70,9 @@ def corrupt(seq, rng, kind, pool=None, same_length=False):
         elif kind == "substitute":
             if not pool:
                 return None
-            i, j = _random_span(n, rng, max_len=n)
+            if n < 2:
+                return None
+            i, j = _random_span(n, rng)  # at most n - 1 items, so that part of the original remains
             other = pool[int(rng.integers(0, len(pool)))]
             m = len(other)
             length = j - i if same_length else int(rng.integers(1, max(m, 1) + 1))
@@ -93,21 +95,18 @@ def _same(x, y):
 
 def span_transforms(seq, i, j, rng, pool=None, n_substitutes=2):
     """
-    Transformed sentences for scoring span ``[i, j)`` as a constituent (Robert's constituency test): move it to the
-    front, move it to the end, drop it, substitute it by a same-length span from other sentences, and swap its two
-    children at every split point (returned as a separate list, as only the best split counts).
+    Transformed sentences for scoring span ``[i, j)`` (``j - i < n``) as a constituent: move it to the front, move it
+    to the end, drop it, substitute it by same-length spans from other sentences, and swap its two children at every
+    split point (returned as a separate list, as only the best split counts).
 
-    :return: ``(transforms, child_swaps)``, two lists of sequences (transforms that leave the sequence unchanged are
-     omitted)
+    The set of transforms is the same for every span: moving a span that already is at the front (end) to the front
+    (end) returns the unchanged sentence, so that spans at the edges are not scored on fewer transforms.
+
+    :return: ``(transforms, child_swaps)``, two lists of sequences
     """
     n = len(seq)
-    out = []
-    if i > 0:
-        out.append(move(seq, i, j, 0))
-    if j < n:
-        out.append(move(seq, i, j, n - (j - i)))
-    if j - i < n:
-        out.append(seq[:i] + seq[j:])
+    out = [move(seq, i, j, 0), move(seq, i, j, n - (j - i))]
+    out.append(seq[:i] + seq[j:])
     if pool:
         length = j - i
         candidates = [p for p in pool if len(p) >= length]
