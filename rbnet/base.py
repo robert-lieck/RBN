@@ -83,7 +83,7 @@ class RBN(ABC):
     def prior(self):
         """
         Return the prior transition (typically an instance of :class:`Prior`), which has to implement
-        :meth:`Prior.marginal_likelihood`.
+        :meth:`Prior.log_marginal_likelihood`.
 
         :return: prior
         """
@@ -92,9 +92,10 @@ class RBN(ABC):
 
     def inside(self, *args, **kwargs):
         """
-        Compute the inside probabilities and return the marginal data likelihood.
+        Compute the inside probabilities and return the marginal *log*-likelihood :math:`\\log p(\\mathbf{Y})` of the
+        data. All models represent probabilities in log space; use ``inside(...).exp()`` to obtain the likelihood.
 
-        :return: marginal likelihood
+        :return: marginal log-likelihood
         """
         # remember the inputs (so that :meth:`marginals` can repeat the pass if needed) and, if gradients are enabled,
         # record the log-scales for computing marginals (see :meth:`marginals`); scaling by exp(0) leaves all values
@@ -128,13 +129,12 @@ class RBN(ABC):
                                          locations=non_term_loc,
                                          values=inside_mixture)
         # add the prior likelihood for the root location
-        return self.prior.marginal_likelihood(root_location=self.root_location,
-                                              inside_chart=self.inside_chart)
+        return self.log_likelihood()
 
     def log_likelihood(self):
         """
         The marginal log-likelihood of the data from the current inside chart (requires a preceding call to
-        :meth:`inside`); see :meth:`Prior.log_marginal_likelihood`.
+        :meth:`inside`, which returns the same value); see :meth:`Prior.log_marginal_likelihood`.
         """
         return self.prior.log_marginal_likelihood(root_location=self.root_location, inside_chart=self.inside_chart)
 
@@ -275,9 +275,9 @@ class Prior(ABC, torch.nn.Module):
         super().__init__(*args, **kwargs)
 
     @abstractmethod
-    def marginal_likelihood(self, root_location, inside_chart, **kwargs):
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
         r"""
-        Compute the marginal data likelihood
+        Compute the marginal data log-likelihood :math:`\log p(\mathbf{Y})` with
 
             .. math::
                 p(\mathbf{Y}) = \sum_{x\in\mathcal{X}} w_x \int \beta(x_{0:n}) \ p_P(x_{0:n}) \ dx_{0:n},
@@ -285,18 +285,18 @@ class Prior(ABC, torch.nn.Module):
         as described in more detail :ref:`here <marginal likelihood>`.
 
         :param root_location: location of the root variables
-        :param inside_chart: chart of inside probabilities
-        :return: marginal likelihood
+        :param inside_chart: chart of (log) inside probabilities
+        :return: marginal log-likelihood
         """
         raise NotImplementedError
 
-    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+    def marginal_likelihood(self, root_location, inside_chart, **kwargs):
         """
-        The marginal *log*-likelihood. The default takes the log of :meth:`marginal_likelihood`; priors whose
-        :meth:`marginal_likelihood` already returns a log-likelihood (or something other than a probability) have to
-        override this method.
+        The marginal likelihood :math:`p(\\mathbf{Y})`, i.e. the exponential of :meth:`log_marginal_likelihood` (may
+        underflow for long sequences; prefer the log-likelihood).
         """
-        return torch.log(self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs))
+        return torch.exp(self.log_marginal_likelihood(root_location=root_location, inside_chart=inside_chart,
+                                                      **kwargs))
 
 
 class NonTermVar(ABC):

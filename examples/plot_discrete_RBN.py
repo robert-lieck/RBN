@@ -37,6 +37,7 @@ step before moving towards continuous variables.
 from rbnet.pcfg import DiscreteNonTermVar, DiscretePrior, DiscreteBinaryNonTerminalTransition, DiscreteTerminalTransition, StaticCell
 from rbnet.sequential import SequentialRBN
 import numpy as np
+from triangularmap import TMap
 
 # %%
 # Defining Variables and Transitions
@@ -75,16 +76,18 @@ rbn = SequentialRBN(cells=[cell], prior=prior)
 # ^^^^^^^^^^^^^^^^^
 # It is impossible to generate sequences with all zeros or all ones, because children never have the same value and the
 # terminal transition does not change the value. Thus, the marginal likelihood for these sequences, returned by the
-# :meth:`~rbnet.base.RBN.inside` method, is always zero
+# :meth:`~rbnet.base.RBN.inside` method as a log-likelihood (here exponentiated), is always zero
 
-print(rbn.inside(sequence=[[0], [0], [0], [0]]))
-print(rbn.inside(sequence=[[1], [1], [1], [1]]))
+print(rbn.inside(sequence=[[0], [0], [0], [0]]).exp())
+print(rbn.inside(sequence=[[1], [1], [1], [1]]).exp())
 
 # %%
 # For other sequences, we see that the marginal likelihood is non-zero, and we can also inspect the parse chart, which
-# contains the inside probabilities for the values of the non-terminal variable
-print(rbn.inside(sequence=[[0], [0], [0], [1]]))
-print(rbn.inside_chart[0].pretty())
+# contains the inside probabilities for the values of the non-terminal variable. :meth:`~rbnet.base.RBN.inside` returns
+# the marginal *log*-likelihood and the chart holds *log*-probabilities (all probabilities are represented in log space
+# to avoid underflow), so we exponentiate both for display
+print(rbn.inside(sequence=[[0], [0], [0], [1]]).exp())
+print(TMap(rbn.inside_chart[0].arr.detach().exp()).pretty())
 
 # %%
 # Note how
@@ -116,10 +119,10 @@ pcfg = AbstractedPCFG(non_terminals="SAB", terminals="ab", start="S", rules=[
 ])
 
 
-print(pcfg.inside(sequence="aaaa"))
-print(pcfg.inside(sequence="bbbb"))
-print(pcfg.inside(sequence="aaab"))
-print(pcfg.inside_chart[0].pretty())
+print(pcfg.inside(sequence="aaaa").exp())
+print(pcfg.inside(sequence="bbbb").exp())
+print(pcfg.inside(sequence="aaab").exp())
+print(TMap(pcfg.inside_chart[0].arr.detach().exp()).pretty())
 
 # %%
 # Expanded PCFG
@@ -152,16 +155,16 @@ rbn = SequentialRBN(cells=[zero_cell, one_cell], prior=prior)
 print(rbn.inside(sequence=[[0, None],
                            [0, None],
                            [0, None],
-                           [0, None]]))
+                           [0, None]]).exp())
 print(rbn.inside(sequence=[[None, 0],
                            [None, 0],
                            [None, 0],
-                           [None, 0]]))
+                           [None, 0]]).exp())
 
 
 print(rbn.inside(sequence=[[0, None],
                            [0, None],
                            [0, None],
-                           [None, 0]]))
-print(rbn.inside_chart[0].pretty())
-print(rbn.inside_chart[1].pretty())
+                           [None, 0]]).exp())
+print(TMap(rbn.inside_chart[0].arr.detach().exp()).pretty())
+print(TMap(rbn.inside_chart[1].arr.detach().exp()).pretty())

@@ -22,7 +22,7 @@ The building blocks map onto the generic interface as follows (see also :doc:`/g
 - :class:`GaussianPrior` (:class:`~rbnet.base.Prior`): Gaussian prior over the root variable
 - :class:`GaussianRBN` (:class:`~rbnet.sequential.SequentialRBN`): convenience class assembling all of the above
 
-All quantities are kept in log-space. Consequently, :meth:`GaussianRBN.inside` returns the marginal
+All quantities are kept in log-space and, as for every RBN in this package, :meth:`GaussianRBN.inside` returns the marginal
 *log*-likelihood.
 """
 import math
@@ -381,9 +381,9 @@ class GaussianPrior(Prior, ConstrainedModuleMixin):
             weights = torch.ones(len(self.means)) / len(self.means)
         self.structural_distribution = prob_rep(p=as_detached_tensor(weights).to(torch.get_default_dtype()))
 
-    def marginal_likelihood(self, root_location, inside_chart, **kwargs):
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
         """
-        :return: marginal *log*-likelihood
+        :return: marginal log-likelihood
         """
         terms = []
         for log_w, mean, cov, chart in zip(self.structural_distribution.log_p, self.means, self.covs, inside_chart):
@@ -392,10 +392,6 @@ class GaussianPrior(Prior, ConstrainedModuleMixin):
             terms.append(log_w + log_coef + TorchMultivariateNormal(loc=i_mean,
                                                                     covariance_matrix=i_cov + cov()).log_prob(mean))
         return torch.logsumexp(torch.stack(terms), dim=0)
-
-    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
-        """:meth:`marginal_likelihood` already returns the log-likelihood."""
-        return self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs)
 
 
 class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
@@ -619,8 +615,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
                 outside[start, end] = (mix.log_coef, mix.mean, _symmetrise(mix.cov))
         self.outside_chart = [outside]
         # marginal node probabilities
-        log_likelihood = self.prior.marginal_likelihood(root_location=self.root_location,
-                                                        inside_chart=self.inside_chart)
+        log_likelihood = self.log_likelihood()
         self.node_log_probs = torch.full((n + 1, n + 1), -math.inf, **kwargs)
         for start in range(n):
             for end in range(start + 1, n + 1):

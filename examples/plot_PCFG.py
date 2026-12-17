@@ -6,12 +6,16 @@ This is an example of defining a simple discrete RBN equivalent to a PCFG using 
 <rbnet.pcfg.AbstractedPCFG>` class.
 """
 
+from triangularmap import TMap
+
 from rbnet.pcfg import AbstractedPCFG
 
 # %%
 # Minimal Example
 # ---------------
-# We start with a minimal example (also used in :doc:`/auto_examples/plot_discrete_RBN`):
+# We start with a minimal example (also used in :doc:`/auto_examples/plot_discrete_RBN`).
+# :meth:`~rbnet.base.RBN.inside` returns the marginal *log*-likelihood and the parse chart holds log-probabilities, so we
+# exponentiate them for display:
 
 pcfg = AbstractedPCFG(non_terminals="SAB", terminals="ab", start="S", rules=[
     ("S --> A B", 1), ("S --> B A", 1),  # prior + first transition
@@ -19,10 +23,10 @@ pcfg = AbstractedPCFG(non_terminals="SAB", terminals="ab", start="S", rules=[
     ("A --> a", 1), ("B --> b", 1)       # terminal transition
 ])
 
-print(pcfg.inside(sequence="aaaa"))
-print(pcfg.inside(sequence="bbbb"))
-print(pcfg.inside(sequence="aaab"))
-print(pcfg.inside_chart[0].pretty())
+print(pcfg.inside(sequence="aaaa").exp())
+print(pcfg.inside(sequence="bbbb").exp())
+print(pcfg.inside(sequence="aaab").exp())
+print(TMap(pcfg.inside_chart[0].arr.detach().exp()).pretty())
 
 # %%
 # Defining the PCFG
@@ -88,8 +92,8 @@ ungrammatical_sentences = [
     "run fast"
 ]
 for sentence in grammatical_sentences + ungrammatical_sentences:
-    marginal_likelihood = pcfg.inside(sequence=sentence.split())
-    print(f"{sentence} --> {marginal_likelihood}")
+    log_likelihood = pcfg.inside(sequence=sentence.split())
+    print(f"{sentence} --> {log_likelihood.exp()}")
 
 # %%
 # We can also print a simple textual visualisation of the parse chart, which shows

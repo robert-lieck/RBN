@@ -1,7 +1,9 @@
 from unittest import TestCase
 
+import math
 import numpy as np
-from numpy.testing import assert_array_equal
+import torch
+from numpy.testing import assert_array_almost_equal
 
 from rbnet.sequential import SequentialRBN
 from rbnet.pcfg import (AbstractedPCFG, DiscreteNonTermVar, DiscretePrior, DiscreteBinaryNonTerminalTransition,
@@ -27,12 +29,12 @@ class TestPCFG(TestCase):
                               prob_rep=Prob)
         for n, p in pcfg.named_parameters():
             print(n, p)
-        self.assertEqual(pcfg.inside(sequence="aaaa"), 0)
-        self.assertEqual(pcfg.inside(sequence="bbbb"), 0)
-        self.assertEqual(pcfg.inside(sequence="bbba"), 1 / 2 ** 7)
-        self.assertEqual(pcfg.inside(sequence="aaab"), 1 / 2 ** 7)
+        self.assertAlmostEqual(pcfg.inside(sequence="aaaa").exp().item(), 0)
+        self.assertAlmostEqual(pcfg.inside(sequence="bbbb").exp().item(), 0)
+        self.assertAlmostEqual(pcfg.inside(sequence="bbba").exp().item(), 1 / 2 ** 7)
+        self.assertAlmostEqual(pcfg.inside(sequence="aaab").exp().item(), 1 / 2 ** 7)
         # print(pcfg.inside_chart[0].pretty())
-        assert_array_equal(pcfg.inside_chart[0].arr.detach(), self.binary_grammar_chart)
+        assert_array_almost_equal(pcfg.inside_chart[0].arr.exp().detach(), self.binary_grammar_chart)
 
     def test_expanded_pcfg(self):
         # same grammar as above but expanded
@@ -56,26 +58,40 @@ class TestPCFG(TestCase):
         rbn = SequentialRBN(cells=[zero_cell, one_cell], prior=prior)
 
         # aaaa
-        self.assertEqual(rbn.inside(sequence=[[0, None],
+        self.assertAlmostEqual(rbn.inside(sequence=[[0, None],
                                               [0, None],
                                               [0, None],
-                                              [0, None]]), 0)
+                                              [0, None]]).exp().item(), 0)
         # bbbb
-        self.assertEqual(rbn.inside(sequence=[[None, 0],
+        self.assertAlmostEqual(rbn.inside(sequence=[[None, 0],
                                               [None, 0],
                                               [None, 0],
-                                              [None, 0]]), 0)
+                                              [None, 0]]).exp().item(), 0)
         # bbba
-        self.assertEqual(rbn.inside(sequence=[[None, 0],
+        self.assertAlmostEqual(rbn.inside(sequence=[[None, 0],
                                               [None, 0],
                                               [None, 0],
-                                              [0, None]]), 1 / 2 ** 8)
+                                              [0, None]]).exp().item(), 1 / 2 ** 8)
         # aaab
-        self.assertEqual(rbn.inside(sequence=[[0, None],
+        self.assertAlmostEqual(rbn.inside(sequence=[[0, None],
                                               [0, None],
                                               [0, None],
-                                              [None, 0]]), 1 / 2 ** 8)
+                                              [None, 0]]).exp().item(), 1 / 2 ** 8)
         # print(rbn.inside_chart[0].pretty())
         # print(rbn.inside_chart[1].pretty())
-        assert_array_equal(rbn.inside_chart[0].arr[:, 0].detach(), self.binary_grammar_chart[:, 1])
-        assert_array_equal(rbn.inside_chart[1].arr[:, 0].detach(), self.binary_grammar_chart[:, 2])
+        assert_array_almost_equal(rbn.inside_chart[0].arr[:, 0].exp().detach(), self.binary_grammar_chart[:, 1])
+        assert_array_almost_equal(rbn.inside_chart[1].arr[:, 0].exp().detach(), self.binary_grammar_chart[:, 2])
+
+    def test_no_underflow(self):
+        """inside probabilities are kept in log space, so long sequences do not underflow (even in float32)"""
+        terminals = [f"t{i}" for i in range(20)]
+        pcfg = AbstractedPCFG(non_terminals=["S"], terminals=terminals, start="S",
+                              rules=[("S --> S S", 1)] + [(f"S --> {t}", 1) for t in terminals])
+        sequence = [terminals[i % 20] for i in range(40)]
+        log_likelihood_64 = pcfg.inside(sequence=sequence)
+        log_likelihood_32 = pcfg.float().inside(sequence=sequence)
+        self.assertEqual(log_likelihood_32.dtype, torch.float32)
+        # the likelihood itself is far below the smallest float32 number
+        self.assertLess(float(log_likelihood_64), math.log(np.finfo(np.float32).tiny) - 20)
+        self.assertTrue(torch.isfinite(log_likelihood_32))
+        np.testing.assert_allclose(float(log_likelihood_32), float(log_likelihood_64), rtol=1e-5)

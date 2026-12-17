@@ -102,7 +102,7 @@ class TestMarginals(TestCase):
 
         pcfg.init_inside = counting_init_inside
         # with gradients (e.g. training): no new inside pass, and the loss can still be backpropagated
-        log_likelihood = torch.log(pcfg.inside(sequence="abab"))
+        log_likelihood = pcfg.inside(sequence="abab")
         _, marginals = pcfg.marginals()
         self.assertEqual(len(calls), 1)
         for k in expected:
@@ -127,7 +127,7 @@ class TestMarginals(TestCase):
             with self.subTest(prob_rep_name):
                 pcfg = random_pcfg(0)
                 opt = torch.optim.SGD(pcfg.parameters(), lr=0.1)
-                loss = -torch.log(pcfg.inside(sequence=sequence))
+                loss = -pcfg.inside(sequence=sequence)
                 loss.backward()
                 if prob_rep_name == "after optimiser step":
                     opt.step()

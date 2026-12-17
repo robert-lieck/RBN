@@ -535,12 +535,9 @@ class ParticlePrior(Prior):
     def root_log_weights(self, root):
         return root.log_w + self.distribution().log_prob(root.x)
 
-    def marginal_likelihood(self, root_location, inside_chart, **kwargs):
-        """Estimated marginal *log*-likelihood (particle weights are kept in log space)."""
-        return torch.logsumexp(self.root_log_weights(inside_chart[0][root_location]), 0)
-
     def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
-        return self.marginal_likelihood(root_location=root_location, inside_chart=inside_chart, **kwargs)
+        """Estimated marginal log-likelihood (particle weights are kept in log space)."""
+        return torch.logsumexp(self.root_log_weights(inside_chart[0][root_location]), 0)
 
 
 class ParticleRBN(SequentialRBN):

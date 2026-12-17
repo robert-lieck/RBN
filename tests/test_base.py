@@ -34,6 +34,7 @@ class TestStaticCell(TestCase):
         self.assertRaises(NotImplementedError, x.inside_marginals, None, None, None)
         # Prior
         x = self._get_concrete_class(Prior)
+        self.assertRaises(NotImplementedError, x.log_marginal_likelihood, None, None)
         self.assertRaises(NotImplementedError, x.marginal_likelihood, None, None)
         # NonTermVar
         x = self._get_concrete_class(NonTermVar)
@@ -55,7 +56,7 @@ class TestStaticCell(TestCase):
                             prior=DiscretePrior(struc_weights=np.ones(1), prior_weights=[np.ones(2)], prob_rep=Prob))
         # parse a random sequence of length N
         N = 5
-        marginal_likelihood = rbn.inside(sequence=np.random.randint(0, 2, (N, 1)))
+        marginal_likelihood = rbn.inside(sequence=np.random.randint(0, 2, (N, 1))).exp().item()
         self.assertNotEqual(marginal_likelihood, 0)
 
         # check inside probs
@@ -70,7 +71,7 @@ class TestStaticCell(TestCase):
             for start in range(0, N - idx):
                 end = start + idx + 1
                 # print(f"{(start, end)}: {rbnet.inside_chart[0][start, end]}")
-                assert_array_equal(rbn.inside_chart[0][start, end].detach(), np.ones(2) * level_insides[idx])
+                assert_array_almost_equal(rbn.inside_chart[0][start, end].exp().detach(), np.ones(2) * level_insides[idx])
 
         # check marginal (same as inside of root: we have to sum over two symbols,
         # but prior distribution is 0.5 for both)
@@ -102,7 +103,7 @@ class TestStaticCell(TestCase):
                             prior=DiscretePrior(struc_weights=np.ones(2), prior_weights=[np.ones(3), np.ones(4)]))
         # parse a random sequence of length N
         N = 5
-        marginal_likelihood = rbn.inside(sequence=np.random.randint(0, 5, (N, 1))).detach().numpy()
+        marginal_likelihood = rbn.inside(sequence=np.random.randint(0, 5, (N, 1))).exp().detach().numpy()
         self.assertNotEqual(marginal_likelihood, 0)
 
         # check inside probs
@@ -118,7 +119,7 @@ class TestStaticCell(TestCase):
                 end = start + level_idx + 1
                 # print(f"{(start, end)}")
                 for var_idx, card in enumerate([3, 4]):
-                    assert_array_almost_equal(rbn.inside_chart[var_idx][start, end].detach(),
+                    assert_array_almost_equal(rbn.inside_chart[var_idx][start, end].exp().detach(),
                                               np.ones(card) * level_insides[level_idx, var_idx])
 
         # check marginal (sum over inside of root, weighted by prior)
@@ -170,7 +171,7 @@ class TestStaticCell(TestCase):
         # parse sequence of length N
         terminals = [[0], [1], [2], [3]]
         N = len(terminals)
-        marginal_likelihood = rbn.inside(sequence=terminals).detach().numpy()
+        marginal_likelihood = rbn.inside(sequence=terminals).exp().detach().numpy()
         self.assertNotEqual(marginal_likelihood, 0)
 
         # compute non-zero entries of inside prob, assuming there is only one way to generate the given sequence in a
@@ -189,7 +190,7 @@ class TestStaticCell(TestCase):
         for idx in range(N):
             for start in range(0, N - idx):
                 end = start + idx + 1
-                insides = rbn.inside_chart[0][start, end].detach().numpy()
+                insides = rbn.inside_chart[0][start, end].exp().detach().numpy()
                 try:
                     self.assertTrue(np.all(np.logical_or(np.isclose(insides, level_insides[idx]), insides == 0)))
                 except AssertionError:
@@ -216,7 +217,7 @@ class TestStaticCell(TestCase):
         terminals = "ABCDE"
         N = len(terminals)
         term_prob, non_term_prob = pcfg._cells[0].transition_probabilities.p[:, 0]
-        marginal_likelihood = pcfg.inside(sequence=terminals).detach().numpy()
+        marginal_likelihood = pcfg.inside(sequence=terminals).exp().detach().numpy()
         self.assertNotEqual(marginal_likelihood, 0)
 
         # compute non-zero entries of inside prob, assuming there is only one way to generate the given sequence in a
@@ -235,7 +236,7 @@ class TestStaticCell(TestCase):
         for idx in range(N):
             for start in range(0, N - idx):
                 end = start + idx + 1
-                insides = pcfg.inside_chart[0][start, end].detach().numpy()
+                insides = pcfg.inside_chart[0][start, end].exp().detach().numpy()
                 try:
                     self.assertTrue(np.all(np.logical_or(np.isclose(insides, level_insides[idx]), insides == 0)))
                 except AssertionError:
@@ -279,7 +280,7 @@ class TestStaticCell(TestCase):
             "I never sleep really very quickly",
             "You do-not drink very quickly",
         ]:
-            marginal_likelihood = pcfg.inside(sequence=terminals.split())
+            marginal_likelihood = pcfg.inside(sequence=terminals.split()).exp()
             self.assertGreater(marginal_likelihood, 0)
             if verbose:
                 print(pcfg.map_inside_chart().pretty())
@@ -289,7 +290,7 @@ class TestStaticCell(TestCase):
             "I You",
             "run fast"
         ]:
-            marginal_likelihood = pcfg.inside(sequence=terminals.split())
+            marginal_likelihood = pcfg.inside(sequence=terminals.split()).exp()
             self.assertEqual(marginal_likelihood.detach().numpy(), 0)
             if verbose:
                 print(marginal_likelihood, terminals)

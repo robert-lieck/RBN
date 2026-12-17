@@ -1,3 +1,4 @@
+import math
 from typing import Iterable
 
 import numpy as np
@@ -9,6 +10,19 @@ from triangularmap import TMap
 from rbnet.util import normalize_non_zero, as_detached_tensor, ConstrainedModuleMixin, ConstrainedModuleList, LogProb
 from rbnet.base import Cell, Transition, Prior, NonTermVar
 from rbnet.sequential import SequentialRBN, SequentialBinaryTransition, SequentialTerminalTransition
+
+
+def _logsumexp(t, dim):
+    """logsumexp that gives -inf (with zero, not NaN, gradient) where all entries are -inf (zero probability)"""
+    if isinstance(dim, int):
+        dim = (dim,)
+    all_zero = torch.isneginf(t).all(dim=dim, keepdim=True)
+    safe = torch.where(all_zero, torch.zeros_like(t), t)
+    out = torch.logsumexp(safe, dim=dim, keepdim=True)
+    out = torch.where(all_zero, torch.full_like(out, -math.inf), out)
+    for d in sorted((d % t.dim() for d in dim), reverse=True):
+        out = out.squeeze(d)
+    return out
 
 
 class PCFG(SequentialRBN):
@@ -29,10 +43,11 @@ class PCFG(SequentialRBN):
 
     def map_inside_chart(self, precision=None):
         new_arr = []
-        for probs in self.inside_chart[0].arr:
+        for log_probs in self.inside_chart[0].arr.detach():
             field = []
-            for idx, p in enumerate(probs):
-                if p > 0:
+            for idx, log_p in enumerate(log_probs):
+                if log_p > -math.inf:
+                    p = float(log_p.exp())
                     field.append(f"{self._non_terminals[idx]}:{np.format_float_scientific(p, precision=precision)}")
             if len(field) == 1:
                 new_arr.append(field[0])
@@ -218,37 +233,37 @@ class DiscreteNonTermVar(NonTermVar):
         if self.chart_type == "dict":
             return {}
         elif self.chart_type == "TMap":
-            return TMap(torch.zeros((TMap.size_from_n(n), self.cardinality), **self._factory_kwargs))
+            return TMap(torch.full((TMap.size_from_n(n), self.cardinality), -math.inf, **self._factory_kwargs))
         else:
             raise ValueError(f"Unknown chart type '{self.chart_type}'")
 
-    def mixture(self, components, weights=None, dim=0):
+    def mixture(self, components, log_weights=None, dim=0):
         """
-        Compute a mixture distribution over a discrete variable.
+        Compute a mixture over a discrete variable in log space, i.e. :math:`\\log \\sum_c w_c \\exp(\\mbox{component}_c)`.
 
-        :param components: array-like with mixture components along ``dim``
-        :param weights: [optional] weights of the mixture components; must be compatible (broadcastable) to
+        :param components: array-like with log-probabilities of the mixture components along ``dim``
+        :param log_weights: [optional] log-weights of the mixture components; must be compatible (broadcastable) to
          ``components``
         :param dim: integer or tuple of integers indicating the dimensions of ``components`` along which to sum to
          compute the mixture
-        :return: distribution corresponding to the mixture
+        :return: log-probabilities of the mixture
         """
         if len(components) == 0:
-            return torch.zeros(self.cardinality, **self._factory_kwargs)
+            return torch.full((self.cardinality,), -math.inf, **self._factory_kwargs)
         if not torch.is_tensor(components):
             components = torch.stack(components)
         if not isinstance(dim, tuple):
             dim = (dim,)
-        if weights is not None:
-            components = torch.as_tensor(weights) * components
-        return components.sum(dim=dim)
+        if log_weights is not None:
+            components = torch.as_tensor(log_weights) + components
+        return _logsumexp(components, dim=dim)
 
     def zero_log_scale(self, value):
         """One scale per value, so that :meth:`~rbnet.base.RBN.marginals` returns marginals for each value."""
         return torch.zeros_like(value)
 
     def scale(self, value, log_scale):
-        return value * log_scale.exp()
+        return value + log_scale
 
 
 class DiscretePrior(Prior, ConstrainedModuleMixin):
@@ -280,10 +295,10 @@ class DiscretePrior(Prior, ConstrainedModuleMixin):
                              f"{len(prior_weights)} and {len(struc_weights)}")
         self.prior_distributions = ConstrainedModuleList([prob_rep(p=p) for p in prior_weights])
 
-    def marginal_likelihood(self, root_location, inside_chart, **kwargs):
-        return (self.structural_distribution.p * torch.stack(
-            [(p.p * c[root_location]).sum() for p, c in zip(self.prior_distributions, inside_chart)]
-        )).sum()
+    def log_marginal_likelihood(self, root_location, inside_chart, **kwargs):
+        return _logsumexp(self.structural_distribution.log_p + torch.stack(
+            [_logsumexp(p.log_p + c[root_location], dim=0) for p, c in zip(self.prior_distributions, inside_chart)]
+        ), dim=0)
 
 
 class DiscreteBinaryNonTerminalTransition(SequentialBinaryTransition, ConstrainedModuleMixin):
@@ -318,19 +333,19 @@ class DiscreteBinaryNonTerminalTransition(SequentialBinaryTransition, Constraine
     def inside_marginals(self, location, inside_chart, terminal_chart, **kwargs):  # noqa: ARG002 (interface)
         inside_marginals = []
         for start, split, end in self.iterate_inside_splits(location):
-            # get inside probabilities (clone to avoid problems with inplace operations below – not sure why)
+            # get log inside probabilities (clone: chart entries are views into a tensor that is later updated in
+            # place, which would otherwise invalidate the values saved for the backward pass)
             left_inside = inside_chart[self.left_idx][start, split].clone()
             right_inside = inside_chart[self.right_idx][split, end].clone()
-            inside_marginals.append(
-                (self.transition_probabilities.p * left_inside[:, None, None] * right_inside[None, :, None]).sum(dim=(0, 1))
-            )
+            inside_marginals.append(_logsumexp(self.transition_probabilities.log_p
+                                               + left_inside[:, None, None] + right_inside[None, :, None], dim=(0, 1)))
         return inside_marginals
 
 
 
 class DiscreteTerminalTransition(SequentialTerminalTransition, ConstrainedModuleMixin):
     """
-    A binary terminal transition for discrete non-terminal and terminal variables.
+    A terminal transition for discrete non-terminal and terminal variables.
     """
 
     def __init__(self, weights, term_idx=0, prob_rep=LogProb, *args, **kwargs):
@@ -361,7 +376,7 @@ class DiscreteTerminalTransition(SequentialTerminalTransition, ConstrainedModule
                 # no terminal transition to THIS terminal variable possible
                 return []
             else:
-                return self.transition_probabilities.p[var_val, :][None, :]
+                return self.transition_probabilities.log_p[var_val, :][None, :]
         return []
 
 
@@ -400,7 +415,8 @@ class DiscreteCell(Cell, ConstrainedModuleMixin):
     def inside_mixture(self, inside_marginals):
         # iterate over possible transitions
         s = []
-        valid_transitions = np.zeros(shape=self.transition_probabilities.p.shape[0], dtype=bool)
+        log_p = self.transition_probabilities.log_p
+        valid_transitions = np.zeros(shape=log_p.shape[0], dtype=bool)
         for idx, i in enumerate(inside_marginals):
             # if there are possible transitions
             if len(i) > 0:
@@ -408,7 +424,7 @@ class DiscreteCell(Cell, ConstrainedModuleMixin):
                 s.append(self.variable.mixture(components=i))
                 valid_transitions[idx] = True
         # computed weighted mixture over transitions and return
-        return self.variable.mixture(components=s, weights=self.transition_probabilities.p[valid_transitions, :])
+        return self.variable.mixture(components=s, log_weights=log_p[valid_transitions, :])
 
 
 class StaticCell(DiscreteCell):

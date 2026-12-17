@@ -289,7 +289,7 @@ where :math:`p_P(x_{0:n})` is the prior transition that generates a non-terminal
 the same as for normal transitions (:math:`w_x` is the equivalent of the structural distribution), except that some
 things simplify as we do not condition on another non-terminal variable and do not have to consider possible splitting points
 as we are generating only a single new non-terminal variable. Computing marginal likelihoods from the inside probabilities
-at the root node is implemented in :meth:`Prior.marginal_likelihood() <rbnet.base.Prior.marginal_likelihood>`,
+at the root node is implemented in :meth:`Prior.log_marginal_likelihood() <rbnet.base.Prior.log_marginal_likelihood>`,
 which essentially corresponds to combining the :meth:`Transition.inside_marginals() <rbnet.base.Transition.inside_marginals>`
 and :meth:`Cell.inside_mixture() <rbnet.base.Cell.inside_mixture>` methods for the special case of the prior.
 
@@ -301,4 +301,11 @@ to obtain their values at the root node. This is done by the :meth:`RBN.inside()
 It iterates over all inside variables using :meth:`~rbnet.base.RBN.inside_schedule`,
 delegating the marginalisation of variables to :meth:`Transition.inside_marginals() <rbnet.base.Transition.inside_marginals>`
 and computing mixtures to :meth:`Cell.inside_mixture() <rbnet.base.Cell.inside_mixture>`, before returning the
-marginal likelihood computed via :meth:`Prior.marginal_likelihood() <rbnet.base.Prior.marginal_likelihood>`.
+marginal *log*-likelihood :math:`\log p(\mathbf{Y})` computed via
+:meth:`Prior.log_marginal_likelihood() <rbnet.base.Prior.log_marginal_likelihood>`.
+
+All probabilities are represented in log space: inside probabilities in the charts are log-probabilities (or, for
+continuous variables, distributions with log-coefficients or log-weights), and learnable probability distributions are
+:class:`~rbnet.util.Probability` objects (by default :class:`~rbnet.util.LogProb`), which provide both the log-probabilities (``log_p``) and the probabilities
+(``p``). This avoids numerical underflow for long sequences. :meth:`RBN.inside() <rbnet.base.RBN.inside>` therefore
+returns the marginal log-likelihood for every model; ``inside(...).exp()`` gives the likelihood.

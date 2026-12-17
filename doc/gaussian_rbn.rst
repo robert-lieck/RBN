@@ -55,7 +55,7 @@ building blocks in :mod:`rbnet.base`):
    * - Structural distribution (terminate vs. split)
      - :class:`~rbnet.gaussian.GaussianCell` (:meth:`~rbnet.base.Cell.inside_mixture`)
    * - Prior and marginal likelihood
-     - :meth:`GaussianPrior.marginal_likelihood() <rbnet.gaussian.GaussianPrior.marginal_likelihood>`
+     - :meth:`GaussianPrior.log_marginal_likelihood() <rbnet.gaussian.GaussianPrior.log_marginal_likelihood>`
    * - Covariance parameterisation :math:`SS^\top + \mbox{diag}(r)^2`
      - :class:`~rbnet.gaussian.Covariance`
    * - Parsing schedule (bottom-up CYK)
@@ -80,7 +80,7 @@ example from Appendix B of the paper (inside values for every span and the margi
 Notes
 -----
 
-- **Log-space:** :meth:`GaussianRBN.inside() <rbnet.base.RBN.inside>` returns the marginal *log*-likelihood.
+- **Log-space:** as for all models, :meth:`GaussianRBN.inside() <rbnet.base.RBN.inside>` returns the marginal *log*-likelihood.
 - **General linear maps:** besides transpositions (``left_transpositions``/``right_transpositions``), arbitrary
   invertible matrices can be passed as ``left_maps``/``right_maps``.
 - **Multiple variables:** the building blocks support several non-terminal variables (``left_idx``/``right_idx``,
