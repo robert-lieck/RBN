@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 import numpy as np
+import torch
 from numpy.testing import assert_array_equal, assert_array_almost_equal
 
 from rbnet.base import RBN, Transition, Prior, NonTermVar, Cell
@@ -290,7 +291,7 @@ class TestStaticCell(TestCase):
             "I You",
             "run fast"
         ]:
-            marginal_likelihood = pcfg.inside(sequence=terminals.split()).exp()
-            self.assertEqual(marginal_likelihood.detach().numpy(), 0)
+            log_likelihood = pcfg.inside(sequence=terminals.split())
+            self.assertTrue(torch.isneginf(log_likelihood))
             if verbose:
-                print(marginal_likelihood, terminals)
+                print(log_likelihood, terminals)

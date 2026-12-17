@@ -14,7 +14,10 @@ from rbnet.sequential import SequentialRBN, SequentialBinaryTransition, Sequenti
 
 def _format_log_prob(log_p, precision=None):
     """scientific notation of the probability exp(log_p) that does not underflow for very small probabilities"""
-    precision = 12 if precision is None else precision  # 12 digits: hide floating point noise from the log
+    if not math.isfinite(log_p):
+        return str(math.exp(log_p))
+    # default: 6 significant digits (charts are often float32, so more digits would mostly show rounding noise)
+    precision = 5 if precision is None else precision
     log10 = log_p / math.log(10)
     exponent = math.floor(log10)
     mantissa = np.format_float_positional(10 ** (log10 - exponent), precision=precision, trim='-')
