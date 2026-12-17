@@ -1,0 +1,11 @@
+rbnet.neural.ParticleRBN
+========================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ParticleRBN
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

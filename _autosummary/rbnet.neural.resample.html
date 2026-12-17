@@ -1,0 +1,170 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.neural.resample &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.neural.tree_log_likelihood" href="rbnet.neural.tree_log_likelihood.html" />
+    <link rel="prev" title="rbnet.neural.enumerate_trees" href="rbnet.neural.enumerate_trees.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="rbnet.neural.html#overview">Overview</a></li>
+<li class="toctree-l4 current"><a class="reference internal" href="rbnet.neural.html#keeping-coverage-when-reducing-particles">Keeping coverage when reducing particles</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.neural.html">rbnet.neural</a></li>
+      <li class="breadcrumb-item active">rbnet.neural.resample</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="rbnet-neural-resample">
+<h1>rbnet.neural.resample<a class="headerlink" href="#rbnet-neural-resample" title="Link to this heading"></a></h1>
+<dl class="py function">
+<dt class="sig sig-object py" id="rbnet.neural.resample">
+<span class="sig-prename descclassname"><span class="pre">rbnet.neural.</span></span><span class="sig-name descname"><span class="pre">resample</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">particles</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">groups</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_per_group</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">generator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#resample"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.resample" title="Link to this definition"></a></dt>
+<dd><p>Reduce a weighted particle set to (at most) <code class="docutils literal notranslate"><span class="pre">n</span></code> particles in an unbiased way, i.e., such that
+<img class="math" src="../_images/math/aa2e5328cacbcfbbee8b3490ad30dd5eaf111b7c.svg" alt="\mathbb{E}[\sum_m \tilde{w}_m f(\tilde{x}_m)] = \sum_m w_m f(x_m)"/> for any <img class="math" src="../_images/math/5b7752c757e0b691a80ab8227eadb8a8389dc58a.svg" alt="f"/>.</p>
+<p>Particles are stratified by <code class="docutils literal notranslate"><span class="pre">groups</span></code> (e.g. split points); each group <img class="math" src="../_images/math/157ba5711de84b4c715a0478fd8ae440e596d96e.svg" alt="g"/> gets <img class="math" src="../_images/math/71a9323e6d82c23696b5dbc509ccb89fb00450b6.svg" alt="K_g"/> slots (at least
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code>, the rest proportional to the tempered group mass <img class="math" src="../_images/math/f90100ce52672882f275b114f5495c2254e21604.svg" alt="(\sum_{m\in g} w_m)^\alpha"/>). Within a
+group, <img class="math" src="../_images/math/71a9323e6d82c23696b5dbc509ccb89fb00450b6.svg" alt="K_g"/> particles are selected via systematic resampling with probabilities
+<img class="math" src="../_images/math/0c57b13bf3d4aacda9526a6a14e32545d5e5d494.svg" alt="\pi_m \propto w_m^\alpha"/> and get weights <img class="math" src="../_images/math/a1c939fd797c8e203834a69f249b7956b7857e64.svg" alt="w_m / (K_g \pi_m)"/>. Selection probabilities are computed
+from detached weights, so gradients flow through the weights of the selected particles.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>particles</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a></span>) – <a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a> to reduce</p></li>
+<li><p><strong>n</strong> – maximum number of particles to keep</p></li>
+<li><p><strong>groups</strong> – [optional] integer tensor with a group label for each particle</p></li>
+<li><p><strong>alpha</strong> – tempering exponent for selection probabilities (and group allocation)</p></li>
+<li><p><strong>min_per_group</strong> – minimum number of slots per group</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a></span></p>
+</dd>
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>reduced <a class="reference internal" href="rbnet.neural.ParticleSet.html#rbnet.neural.ParticleSet" title="rbnet.neural.ParticleSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParticleSet</span></code></a></p>
+</dd>
+</dl>
+<p>Stratification is only guaranteed if there are at most <code class="docutils literal notranslate"><span class="pre">n</span></code> groups (otherwise it is switched off) and
+<code class="docutils literal notranslate"><span class="pre">min_per_group</span></code> times the number of groups fits into <code class="docutils literal notranslate"><span class="pre">n</span></code> (otherwise each group gets at least one slot).</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.neural.enumerate_trees.html" class="btn btn-neutral float-left" title="rbnet.neural.enumerate_trees" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.neural.tree_log_likelihood.html" class="btn btn-neutral float-right" title="rbnet.neural.tree_log_likelihood" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

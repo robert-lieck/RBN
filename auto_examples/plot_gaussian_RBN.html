@@ -27,7 +27,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Discrete RBN" href="plot_discrete_RBN.html" />
-    <link rel="prev" title="Autoencoder" href="plot_autoencoder.html" /> 
+    <link rel="prev" title="Plot Vector/Gradient Field" href="plot_vec_grad.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -53,9 +53,9 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
-<li class="toctree-l2"><a class="reference internal" href="plot_autoencoder.html">Autoencoder</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Gaussian RBN</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#data">Data</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#defining-the-rbn">Defining the RBN</a></li>
@@ -66,7 +66,6 @@
 <li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_synthetic_data.html">Synthetic data: tree induction (paper Figure 8)</a></li>
-<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
@@ -104,8 +103,7 @@ to download the full example code.</p>
 <section class="sphx-glr-example-title" id="gaussian-rbn">
 <span id="sphx-glr-auto-examples-plot-gaussian-rbn-py"></span><h1>Gaussian RBN<a class="headerlink" href="#gaussian-rbn" title="Link to this heading"></a></h1>
 <p>This example defines the Gaussian RBN from the paper (<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>), computes the marginal likelihood of a sequence, and fits the model parameters
-by gradient descent. See <a class="reference internal" href="../gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a> for how this implementation relates to the general RBN formulation and
-to the original paper code.</p>
+by gradient descent. See <a class="reference internal" href="../gaussian_rbn.html"><span class="doc">Gaussian RBNs</span></a> for how this implementation relates to the general RBN formulation.</p>
 <section id="data">
 <h2>Data<a class="headerlink" href="#data" title="Link to this heading"></a></h2>
 <p>We generate a simple piecewise-constant sequence with some observation noise. Each segment would ideally be
@@ -130,7 +128,7 @@ explained by one latent variable that generates multiple observations.</p>
 <section id="defining-the-rbn">
 <h2>Defining the RBN<a class="headerlink" href="#defining-the-rbn" title="Link to this heading"></a></h2>
 <p><a class="reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> assembles a Gaussian RBN from the generic building blocks in
-<a class="reference internal" href="../_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a>. Its parameters mirror those of the paper code: a Gaussian prior, binary non-terminal
+<a class="reference internal" href="../_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a>. Its parameters define a Gaussian prior, binary non-terminal
 transitions with Gaussian noise (which may also be a mixture, e.g. over transpositions), and terminal transitions that may generate
 multiple observations at once (the number being Poisson distributed).</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span><span class="w">
@@ -163,7 +161,7 @@ transpositions or multi-terminal transitions) with</p>
 <p><img src="../_images/math/61a7ca10f521e7207ab0fc3cfa39fff31a9b5ae3.svg" alt="\mu_P = 0, \quad \Sigma_P = \Sigma_{N_L} = \Sigma_{N_R} = \Sigma_T = 1, \quad p_\mathrm{term} = 1/2"/></p>
 </div><p>and the sequence <img class="math" src="../_images/math/1706a7b299e4251b8b994c2b36bc5687fd6151da.svg" alt="Y = (0, 1, 2, 0)"/>. We set up the same model (<code class="docutils literal notranslate"><span class="pre">reg=0</span></code> switches off the small
 regularisation that is otherwise added to covariances) and print the inside chart next to the values reported in
-the paper (Eqs. 128-150). The same comparison is part of the unit tests (<code class="docutils literal notranslate"><span class="pre">test_paper_appendix_example</span></code>).</p>
+the paper (Eqs. 128-150).</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">paper_rbn</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-rbnet-gaussian sphx-glr-backref-type-py-class reference internal" href="../_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><span class="n">GaussianRBN</span></a><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">terminal_log_prob</span><span class="o">=</span><span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">0.5</span><span class="p">)</span><span class="p">,</span> <span class="n">reg</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span> <span class="n">prior_mean</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span><span class="w">
 </span>                        <span class="n">prior_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">term_trans_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">,</span> <span class="n">non_term_sqrt_cov</span><span class="o">=</span><span class="mf">1.</span><span class="p">)</span><span class="w">
 </span><span class="n">Y</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="p">[</span><span class="p">[</span><span class="mf">0.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">1.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">2.</span><span class="p">]</span><span class="p">,</span> <span class="p">[</span><span class="mf">0.</span><span class="p">]</span><span class="p">]</span><span class="p">)</span><span class="w">
@@ -215,7 +213,7 @@ in linear space, <a class="reference internal" href="../_autosummary/rbnet.util.
 </span><span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">marginal log-likelihood</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
 </span><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="p">)</span><span class="w">
 </span></pre></div></div>
-<img src="../_images/sphx_glr_plot_gaussian_RBN_002.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_002.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/><p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 9.742 seconds)</p>
+<img src="../_images/sphx_glr_plot_gaussian_RBN_002.png" srcset="../_images/sphx_glr_plot_gaussian_RBN_002.png" alt="plot gaussian RBN" class = "sphx-glr-single-img"/><p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 14.484 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-gaussian-rbn-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/82375617b4780d2624542604679242e0/plot_gaussian_RBN.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_gaussian_RBN.ipynb</span></code></a></p>
@@ -235,7 +233,7 @@ in linear space, <a class="reference internal" href="../_autosummary/rbnet.util.
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="plot_autoencoder.html" class="btn btn-neutral float-left" title="Autoencoder" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="plot_vec_grad.html" class="btn btn-neutral float-left" title="Plot Vector/Gradient Field" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="plot_discrete_RBN.html" class="btn btn-neutral float-right" title="Discrete RBN" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

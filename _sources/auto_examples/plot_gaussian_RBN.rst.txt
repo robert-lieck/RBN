@@ -23,17 +23,16 @@ Gaussian RBN
 
 This example defines the Gaussian RBN from the paper (`Lieck & Rohrmeier, 2021
 <https://arxiv.org/abs/2111.01853>`_), computes the marginal likelihood of a sequence, and fits the model parameters
-by gradient descent. See :doc:`/gaussian_rbn` for how this implementation relates to the general RBN formulation and
-to the original paper code.
+by gradient descent. See :doc:`/gaussian_rbn` for how this implementation relates to the general RBN formulation.
 
-.. GENERATED FROM PYTHON SOURCE LINES 12-16
+.. GENERATED FROM PYTHON SOURCE LINES 11-15
 
 Data
 ----
 We generate a simple piecewise-constant sequence with some observation noise. Each segment would ideally be
 explained by one latent variable that generates multiple observations.
 
-.. GENERATED FROM PYTHON SOURCE LINES 16-33
+.. GENERATED FROM PYTHON SOURCE LINES 15-32
 
 .. code-block:: Python
 
@@ -66,16 +65,16 @@ explained by one latent variable that generates multiple observations.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 34-40
+.. GENERATED FROM PYTHON SOURCE LINES 33-39
 
 Defining the RBN
 ----------------
 :class:`~rbnet.gaussian.GaussianRBN` assembles a Gaussian RBN from the generic building blocks in
-:mod:`rbnet.gaussian`. Its parameters mirror those of the paper code: a Gaussian prior, binary non-terminal
+:mod:`rbnet.gaussian`. Its parameters define a Gaussian prior, binary non-terminal
 transitions with Gaussian noise (which may also be a mixture, e.g. over transpositions), and terminal transitions that may generate
 multiple observations at once (the number being Poisson distributed).
 
-.. GENERATED FROM PYTHON SOURCE LINES 40-48
+.. GENERATED FROM PYTHON SOURCE LINES 39-47
 
 .. code-block:: Python
 
@@ -94,11 +93,11 @@ multiple observations at once (the number being Poisson distributed).
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 49-50
+.. GENERATED FROM PYTHON SOURCE LINES 48-49
 
 The :meth:`~rbnet.base.RBN.inside` method returns the marginal log-likelihood of the sequence
 
-.. GENERATED FROM PYTHON SOURCE LINES 50-52
+.. GENERATED FROM PYTHON SOURCE LINES 49-51
 
 .. code-block:: Python
 
@@ -117,12 +116,12 @@ The :meth:`~rbnet.base.RBN.inside` method returns the marginal log-likelihood of
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 53-55
+.. GENERATED FROM PYTHON SOURCE LINES 52-54
 
 The inside chart stores a scaled Gaussian (log-coefficient, mean, covariance) for every span of the sequence.
 The root node at the top of the chart summarises the whole sequence:
 
-.. GENERATED FROM PYTHON SOURCE LINES 55-58
+.. GENERATED FROM PYTHON SOURCE LINES 54-57
 
 .. code-block:: Python
 
@@ -142,7 +141,7 @@ The root node at the top of the chart summarises the whole sequence:
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 59-70
+.. GENERATED FROM PYTHON SOURCE LINES 58-69
 
 Worked example from the paper
 -----------------------------
@@ -154,9 +153,9 @@ transpositions or multi-terminal transitions) with
 
 and the sequence :math:`Y = (0, 1, 2, 0)`. We set up the same model (``reg=0`` switches off the small
 regularisation that is otherwise added to covariances) and print the inside chart next to the values reported in
-the paper (Eqs. 128-150). The same comparison is part of the unit tests (``test_paper_appendix_example``).
+the paper (Eqs. 128-150).
 
-.. GENERATED FROM PYTHON SOURCE LINES 70-90
+.. GENERATED FROM PYTHON SOURCE LINES 69-89
 
 .. code-block:: Python
 
@@ -200,7 +199,7 @@ the paper (Eqs. 128-150). The same comparison is part of the unit tests (``test_
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 91-97
+.. GENERATED FROM PYTHON SOURCE LINES 90-96
 
 Learning
 --------
@@ -209,7 +208,7 @@ Probabilities are normalised inside the computational graph, so ordinary optimis
 ``enforce_constraints`` only keeps the parameters in a canonical range (and is required for probabilities
 in linear space, :class:`~rbnet.util.Prob`, to clip negative weights).
 
-.. GENERATED FROM PYTHON SOURCE LINES 97-112
+.. GENERATED FROM PYTHON SOURCE LINES 96-111
 
 .. code-block:: Python
 
@@ -243,7 +242,7 @@ in linear space, :class:`~rbnet.util.Prob`, to clip negative weights).
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 9.742 seconds)
+   **Total running time of the script:** (0 minutes 14.484 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_gaussian_RBN.py:

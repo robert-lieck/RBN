@@ -26,7 +26,6 @@ rbnet.synthetic
    
       cpd_hc_tree
       hierarchical_clustering
-      load_paper_data
       sample_sequence
       tree_scores
    

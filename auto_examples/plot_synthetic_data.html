@@ -26,7 +26,7 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Synthetic data: quantitative evaluation (paper Figure 6a)" href="synthetic_evaluation.html" />
+    <link rel="next" title="API Summary" href="../api_summary.html" />
     <link rel="prev" title="Abstracted PCFGs" href="plot_PCFG.html" /> 
 </head>
 
@@ -53,9 +53,9 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">Gallery and Examples</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="plot_vec_grad.html">Plot Vector/Gradient Field</a></li>
-<li class="toctree-l2"><a class="reference internal" href="plot_autoencoder.html">Autoencoder</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_gaussian_RBN.html">Gaussian RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_discrete_RBN.html">Discrete RBN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="plot_PCFG.html">Abstracted PCFGs</a></li>
@@ -65,7 +65,6 @@
 <li class="toctree-l3"><a class="reference internal" href="#plotting">Plotting</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="synthetic_evaluation.html">Synthetic data: quantitative evaluation (paper Figure 6a)</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../api_summary.html">API Summary</a></li>
@@ -110,7 +109,6 @@ variable either splits into two children (the left child being <em>transposed</e
 permuted, with probability 1/2) or generates a segment of <img class="math" src="../_images/math/e6fa4cedfbb8d171da78f1dffdcd4b121295d982.svg" alt="1 + \mathrm{Poisson}(5)"/> noisy observations.
 Transpositions are what makes the problem hard for the baseline: two segments can be closely related in the tree but
 far apart in Euclidean space.</p>
-<p>The quantitative evaluation over 3000 sequences (Figure 6a in the paper) is in <a class="reference internal" href="synthetic_evaluation.html"><span class="doc">Synthetic data: quantitative evaluation (paper Figure 6a)</span></a>.</p>
 <section id="sampling-data">
 <h2>Sampling data<a class="headerlink" href="#sampling-data" title="Link to this heading"></a></h2>
 <p><a class="reference internal" href="../_autosummary/rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_sequence()</span></code></a> implements the data-generating model from the paper. We sample one
@@ -228,7 +226,7 @@ segments based on their Euclidean distance and therefore misses parts of the hie
 transpositions. With higher noise, the segmentation itself becomes harder and both methods make more mistakes.
 The marginal node probabilities have high precision but low recall, because probability mass is spread over many
 plausible node locations (see Section 3.1 in the paper for a discussion).</p>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 10.137 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 14.683 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-auto-examples-plot-synthetic-data-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/e7bd3fe57a00d232e4d1a92c4e37ab27/plot_synthetic_data.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">plot_synthetic_data.ipynb</span></code></a></p>
@@ -249,7 +247,7 @@ plausible node locations (see Section 3.1 in the paper for a discussion).</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="plot_PCFG.html" class="btn btn-neutral float-left" title="Abstracted PCFGs" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="synthetic_evaluation.html" class="btn btn-neutral float-right" title="Synthetic data: quantitative evaluation (paper Figure 6a)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="../api_summary.html" class="btn btn-neutral float-right" title="API Summary" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

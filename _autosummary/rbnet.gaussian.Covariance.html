@@ -53,10 +53,10 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
 <li class="toctree-l3 current"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a><ul class="current">
 <li class="toctree-l4"><a class="reference internal" href="rbnet.gaussian.roll_matrices.html">rbnet.gaussian.roll_matrices</a></li>
@@ -71,6 +71,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
@@ -114,7 +115,7 @@
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">rbnet.gaussian.</span></span><span class="sig-name descname"><span class="pre">Covariance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dim</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sqrt_cov</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/gaussian.html#Covariance"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.gaussian.Covariance" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></p>
 <p>A learnable covariance matrix <img class="math" src="../_images/math/b6286af17da45d9648d91b080d75252165460fb1.svg" alt="\Sigma = S S^\top + \mbox{diag}(r)^2"/> parameterised via its square root
-<img class="math" src="../_images/math/b988975be41fd13b4d091c10202ba19374643586.svg" alt="S"/> (as in the paper code). <img class="math" src="../_images/math/b988975be41fd13b4d091c10202ba19374643586.svg" alt="S"/> may be a scalar (isotropic), 1D (diagonal), or 2D (full); the
+<img class="math" src="../_images/math/b988975be41fd13b4d091c10202ba19374643586.svg" alt="S"/>. <img class="math" src="../_images/math/b988975be41fd13b4d091c10202ba19374643586.svg" alt="S"/> may be a scalar (isotropic), 1D (diagonal), or 2D (full); the
 regularisation <img class="math" src="../_images/math/79a3d439d28652c547386f39b555d90d3aaf102d.svg" alt="r"/> (scalar or 1D) is a fixed buffer that keeps <img class="math" src="../_images/math/6edc5c119344e25a06e6ac4cb56f2d5e2f09a2f1.svg" alt="\Sigma"/> from becoming degenerate.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>

@@ -52,6 +52,7 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a></li>
 </ul>
@@ -98,21 +99,23 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="gaussian_rbn.html">Gaussian RBNs</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#model">Model</a></li>
-<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#mapping-to-the-generic-interface">Mapping to the generic interface</a></li>
-<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#differences-and-generalisations">Differences and generalisations</a></li>
-<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#not-yet-ported">Not (yet) ported</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#building-blocks">Building blocks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#notes">Notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gaussian_rbn.html#limitations">Limitations</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="neural_rbn.html">Neural RBNs</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn.html#model">Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn.html#particle-inside-algorithm">Particle inside algorithm</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="neural_rbn.html#keeping-coverage">Keeping coverage</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="neural_rbn.html#batched-inside-pass">Batched inside pass</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="_autosummary/rbnet.html">rbnet</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.autoencoder.html">rbnet.autoencoder</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.autoencoder.AutoencoderCell.html">rbnet.autoencoder.AutoencoderCell</a></li>
-<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.autoencoder.AutoencoderNonTermVar.html">rbnet.autoencoder.AutoencoderNonTermVar</a></li>
-<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.autoencoder.AutoencoderPrior.html">rbnet.autoencoder.AutoencoderPrior</a></li>
-<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.autoencoder.AutoencoderTransition.html">rbnet.autoencoder.AutoencoderTransition</a></li>
-</ul>
-</li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.base.html">rbnet.base</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.base.main.html">rbnet.base.main</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.base.Cell.html">rbnet.base.Cell</a></li>
@@ -141,6 +144,11 @@
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.multivariate_normal.Product.html">rbnet.multivariate_normal.Product</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.neural.html">rbnet.neural</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.neural.html#overview">Overview</a></li>
+<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.neural.html#keeping-coverage-when-reducing-particles">Keeping coverage when reducing particles</a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/rbnet.pcfg.html">rbnet.pcfg</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.pcfg.AbstractedPCFG.html">rbnet.pcfg.AbstractedPCFG</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.pcfg.DiscreteBinaryNonTerminalTransition.html">rbnet.pcfg.DiscreteBinaryNonTerminalTransition</a></li>
@@ -166,7 +174,6 @@
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.CPD_PENALTIES.html">rbnet.synthetic.CPD_PENALTIES</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.cpd_hc_tree.html">rbnet.synthetic.cpd_hc_tree</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.hierarchical_clustering.html">rbnet.synthetic.hierarchical_clustering</a></li>
-<li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.load_paper_data.html">rbnet.synthetic.load_paper_data</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.sample_sequence.html">rbnet.synthetic.sample_sequence</a></li>
 <li class="toctree-l4"><a class="reference internal" href="_autosummary/rbnet.synthetic.tree_scores.html">rbnet.synthetic.tree_scores</a></li>
 </ul>

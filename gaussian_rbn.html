@@ -26,7 +26,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Gallery and Examples" href="auto_examples/index.html" />
+    <link rel="next" title="Neural RBNs" href="neural_rbn.html" />
     <link rel="prev" title="Recursive Bayesian Networks" href="recursive_bayesian_networks.html" /> 
 </head>
 
@@ -54,11 +54,12 @@
 <li class="toctree-l1"><a class="reference internal" href="recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Gaussian RBNs</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#model">Model</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#mapping-to-the-generic-interface">Mapping to the generic interface</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#differences-and-generalisations">Differences and generalisations</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#not-yet-ported">Not (yet) ported</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#building-blocks">Building blocks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#notes">Notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#limitations">Limitations</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api_summary.html">API Summary</a></li>
 </ul>
@@ -88,11 +89,11 @@
              
   <section id="gaussian-rbns">
 <h1>Gaussian RBNs<a class="headerlink" href="#gaussian-rbns" title="Link to this heading"></a></h1>
-<p>This page describes how the Gaussian RBN from the paper
-(<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>) is expressed in terms of the general building blocks
-described in <a class="reference internal" href="recursive_bayesian_networks.html"><span class="doc">Recursive Bayesian Networks</span></a>, and how it relates to the original implementation on the
-<code class="docutils literal notranslate"><span class="pre">NeurIPS_2021_*</span></code> branches (<code class="docutils literal notranslate"><span class="pre">src/rbnbase.py</span></code>, class <code class="docutils literal notranslate"><span class="pre">RBNBase</span></code>). The implementation lives in <a class="reference internal" href="_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a>;
-see <a class="reference internal" href="auto_examples/plot_gaussian_RBN.html"><span class="doc">Gaussian RBN</span></a> for a usage example.</p>
+<p>This page describes the Gaussian RBN from the paper
+(<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>) and how it is expressed in terms of the general
+building blocks described in <a class="reference internal" href="recursive_bayesian_networks.html"><span class="doc">Recursive Bayesian Networks</span></a>. The implementation lives in <a class="reference internal" href="_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a>;
+see <a class="reference internal" href="auto_examples/plot_gaussian_RBN.html"><span class="doc">Gaussian RBN</span></a> for a usage example and <a class="reference internal" href="auto_examples/plot_synthetic_data.html"><span class="doc">Synthetic data: tree induction (paper Figure 8)</span></a> for
+tree induction on synthetic data.</p>
 <section id="model">
 <h2>Model<a class="headerlink" href="#model" title="Link to this heading"></a></h2>
 <p>A Gaussian RBN has a single real-valued non-terminal template variable <img class="math" src="_images/math/9080321b1430ce5000a930d17e4ad00934bff5c7.svg" alt="x\in\mathbb{R}^D"/> and</p>
@@ -115,108 +116,81 @@ all <img class="math" src="_images/math/1236a0d7613de30b966c62e2bdaf538dba0706a4
 exact; the only approximation is that every mixture (over splitting points, mixture components and transitions) is
 replaced by a single Gaussian with matched moments.</p>
 </section>
-<section id="mapping-to-the-generic-interface">
-<h2>Mapping to the generic interface<a class="headerlink" href="#mapping-to-the-generic-interface" title="Link to this heading"></a></h2>
-<p>The paper code computes everything in one monolithic <code class="docutils literal notranslate"><span class="pre">RBNBase.compute_inside</span></code> method. The table below shows where
-each part ended up.</p>
+<section id="building-blocks">
+<h2>Building blocks<a class="headerlink" href="#building-blocks" title="Link to this heading"></a></h2>
+<p>The table shows which class or method implements each part of the model (the components derive from the generic
+building blocks in <a class="reference internal" href="_autosummary/rbnet.base.html#module-rbnet.base" title="rbnet.base"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.base</span></code></a>):</p>
 <table class="docutils align-default">
 <colgroup>
-<col style="width: 30.0%" />
-<col style="width: 35.0%" />
-<col style="width: 35.0%" />
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"><p>Concept</p></th>
-<th class="head"><p>Paper code (<code class="docutils literal notranslate"><span class="pre">RBNBase</span></code>)</p></th>
-<th class="head"><p><a class="reference internal" href="_autosummary/rbnet.gaussian.html#module-rbnet.gaussian" title="rbnet.gaussian"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.gaussian</span></code></a></p></th>
+<th class="head"><p>Implementation</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Non-terminal variable, chart, mixture approximation</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">inside_mean/cov/log_coef</span></code> TMaps, <code class="docutils literal notranslate"><span class="pre">ApproximateMixture</span></code> calls in <code class="docutils literal notranslate"><span class="pre">compute_inside</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianNonTermVar.html#rbnet.gaussian.GaussianNonTermVar" title="rbnet.gaussian.GaussianNonTermVar"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianNonTermVar</span></code></a> (<a class="reference internal" href="_autosummary/rbnet.base.NonTermVar.html#rbnet.base.NonTermVar.get_chart" title="rbnet.base.NonTermVar.get_chart"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_chart()</span></code></a>,
 <a class="reference internal" href="_autosummary/rbnet.base.NonTermVar.html#rbnet.base.NonTermVar.mixture" title="rbnet.base.NonTermVar.mixture"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mixture()</span></code></a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p>Binary non-terminal transition (marginalising children, transpositions)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">else</span></code> branch of the level loop in <code class="docutils literal notranslate"><span class="pre">compute_inside</span></code> (<code class="docutils literal notranslate"><span class="pre">left_T</span></code>, <code class="docutils literal notranslate"><span class="pre">right_T</span></code>, <code class="docutils literal notranslate"><span class="pre">split_*</span></code>)</p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianBinaryNonTerminalTransition.html#rbnet.gaussian.GaussianBinaryNonTerminalTransition.inside_marginals" title="rbnet.gaussian.GaussianBinaryNonTerminalTransition.inside_marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianBinaryNonTerminalTransition.inside_marginals()</span></code></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Terminal transition (single or multi-terminal with Poisson count)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">level</span> <span class="pre">==</span> <span class="pre">1</span></code> branch and <code class="docutils literal notranslate"><span class="pre">multi_terminal</span></code> block (<code class="docutils literal notranslate"><span class="pre">PairwiseProduct</span></code> over observations,
-<code class="docutils literal notranslate"><span class="pre">_n_term_log_prob</span></code>)</p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianTerminalTransition.html#rbnet.gaussian.GaussianTerminalTransition.inside_marginals" title="rbnet.gaussian.GaussianTerminalTransition.inside_marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianTerminalTransition.inside_marginals()</span></code></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Structural distribution (terminate vs. split)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">terminal_log_prob</span></code> and <code class="docutils literal notranslate"><span class="pre">log(1</span> <span class="pre">-</span> <span class="pre">exp(terminal_log_prob))</span></code> added to coefficients</p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianCell</span></code></a> (<a class="reference internal" href="_autosummary/rbnet.base.Cell.html#rbnet.base.Cell.inside_mixture" title="rbnet.base.Cell.inside_mixture"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside_mixture()</span></code></a>)</p></td>
 </tr>
 <tr class="row-even"><td><p>Prior and marginal likelihood</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">PairwiseProduct</span></code> of root inside and prior at the end of <code class="docutils literal notranslate"><span class="pre">compute_inside</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianPrior.html#rbnet.gaussian.GaussianPrior.marginal_likelihood" title="rbnet.gaussian.GaussianPrior.marginal_likelihood"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianPrior.marginal_likelihood()</span></code></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Covariance parameterisation <img class="math" src="_images/math/fdddf439ddf5a0af130397d7d15df5aa89e5bd3a.svg" alt="SS^\top + \mbox{diag}(r)^2"/></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">_create_covariance_matrices</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.Covariance.html#rbnet.gaussian.Covariance" title="rbnet.gaussian.Covariance"><code class="xref py py-class docutils literal notranslate"><span class="pre">Covariance</span></code></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Parsing schedule (bottom-up CYK)</p></td>
-<td><p>level loop, vectorised over all spans of a level via <code class="docutils literal notranslate"><span class="pre">sblock</span></code>/<code class="docutils literal notranslate"><span class="pre">eblock</span></code></p></td>
-<td><p><a class="reference internal" href="_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></a> (one span at a time)</p></td>
+<td><p><a class="reference internal" href="_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></a></p></td>
 </tr>
-<tr class="row-odd"><td><p>Parameters / constructor</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">RBNBase.__init__</span></code></p></td>
-<td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> (same keyword arguments, plus <code class="docutils literal notranslate"><span class="pre">dim</span></code>)</p></td>
+<tr class="row-odd"><td><p>Complete model</p></td>
+<td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Tree estimate</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">_best_split</span></code>/<code class="docutils literal notranslate"><span class="pre">_best_term</span></code> during <code class="docutils literal notranslate"><span class="pre">compute_inside</span></code>, <code class="docutils literal notranslate"><span class="pre">max_tree</span></code></p></td>
-<td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.max_tree" title="rbnet.gaussian.GaussianRBN.max_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.max_tree()</span></code></a> (selects best components top-down
+<td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.max_tree" title="rbnet.gaussian.GaussianRBN.max_tree"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.max_tree()</span></code></a> (selects the best components top-down
 after the inside pass)</p></td>
 </tr>
 <tr class="row-odd"><td><p>Outside probabilities and marginal node probabilities</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">compute_outside(_grad)</span></code>, <code class="docutils literal notranslate"><span class="pre">_outside_product</span></code>, <code class="docutils literal notranslate"><span class="pre">_update_nodes</span></code> (<code class="docutils literal notranslate"><span class="pre">node_log_coef</span></code>)</p></td>
 <td><p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN.outside" title="rbnet.gaussian.GaussianRBN.outside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.outside(method=&quot;explicit&quot;)</span></code></a> (<code class="docutils literal notranslate"><span class="pre">node_log_probs</span></code>,
 <code class="docutils literal notranslate"><span class="pre">outside_chart</span></code>); the default <code class="docutils literal notranslate"><span class="pre">method=&quot;gradient&quot;</span></code> instead computes marginals as derivatives of the
 approximate log-likelihood (<a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">RBN.marginals()</span></code></a>)</p></td>
 </tr>
 </tbody>
 </table>
-<p>Two mixture approximations in the paper code are done in stages (first over transpositions, then over splits, then
-together with the multi-terminal component). Since moment matching of a mixture of moment-matched sub-mixtures gives
-the same result as moment matching the full mixture, <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianCell</span></code></a> performs a single
-approximation over all components; results agree with the paper code up to floating point precision (see
-<code class="docutils literal notranslate"><span class="pre">tests/test_gaussian.py</span></code>).</p>
-<p>The implementation also reproduces the hand-worked example in Appendix B of the paper (inside values for every span
-and the marginal likelihood <img class="math" src="_images/math/cd2c27e0a466acee70c47988b837ebe0d9e15e6d.svg" alt="p(Y) \approx 4.63 \cdot 10^{-5}"/>); see the “Worked example from the paper” section of
-the <a class="reference internal" href="auto_examples/plot_gaussian_RBN.html#sphx-glr-auto-examples-plot-gaussian-rbn-py"><span class="std std-ref">Gaussian RBN example</span></a> and
-<code class="docutils literal notranslate"><span class="pre">test_paper_appendix_example</span></code> in <code class="docutils literal notranslate"><span class="pre">tests/test_gaussian.py</span></code>.</p>
-<p>The quantitative evaluation on synthetic data (Section 3.1 and Appendix C.1 of the paper) is reproduced in
-<a class="reference internal" href="auto_examples/plot_synthetic_data.html"><span class="doc">Synthetic data: tree induction (paper Figure 8)</span></a> (Figure 8) and <a class="reference internal" href="auto_examples/synthetic_evaluation.html"><span class="doc">Synthetic data: quantitative evaluation (paper Figure 6a)</span></a> (Figure 6a), using
-the data model, baseline, and evaluation metrics in <a class="reference internal" href="_autosummary/rbnet.synthetic.html#module-rbnet.synthetic" title="rbnet.synthetic"><code class="xref py py-mod docutils literal notranslate"><span class="pre">rbnet.synthetic</span></code></a>. On the original 3000 test sequences and
-with the parameters trained in the paper, tree estimates, marginal node probabilities, and all scores are identical to
-the results of the paper code.</p>
+<p><a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianCell.html#rbnet.gaussian.GaussianCell" title="rbnet.gaussian.GaussianCell"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianCell</span></code></a> approximates the mixture over all splitting points, mixture components and
+transitions of a cell by a single moment-matched Gaussian.</p>
+<p>The <a class="reference internal" href="auto_examples/plot_gaussian_RBN.html#sphx-glr-auto-examples-plot-gaussian-rbn-py"><span class="std std-ref">Gaussian RBN example</span></a> also works through the hand-computed
+example from Appendix B of the paper (inside values for every span and the marginal likelihood
+<img class="math" src="_images/math/cd2c27e0a466acee70c47988b837ebe0d9e15e6d.svg" alt="p(Y) \approx 4.63 \cdot 10^{-5}"/>).</p>
 </section>
-<section id="differences-and-generalisations">
-<h2>Differences and generalisations<a class="headerlink" href="#differences-and-generalisations" title="Link to this heading"></a></h2>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>Log-space:</strong> <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.inside()</span></code></a> returns the marginal <em>log</em>-likelihood (the paper
-code returns the <em>negative</em> log-likelihood).</p></li>
+<li><p><strong>Log-space:</strong> <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GaussianRBN.inside()</span></code></a> returns the marginal <em>log</em>-likelihood.</p></li>
 <li><p><strong>General linear maps:</strong> besides transpositions (<code class="docutils literal notranslate"><span class="pre">left_transpositions</span></code>/<code class="docutils literal notranslate"><span class="pre">right_transpositions</span></code>), arbitrary
 invertible matrices can be passed as <code class="docutils literal notranslate"><span class="pre">left_maps</span></code>/<code class="docutils literal notranslate"><span class="pre">right_maps</span></code>.</p></li>
 <li><p><strong>Multiple variables:</strong> the building blocks support several non-terminal variables (<code class="docutils literal notranslate"><span class="pre">left_idx</span></code>/<code class="docutils literal notranslate"><span class="pre">right_idx</span></code>,
 <code class="docutils literal notranslate"><span class="pre">term_idx</span></code>, prior weights) in the same way as the discrete case, although <a class="reference internal" href="_autosummary/rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a>
-only builds the single-variable model from the paper.</p></li>
-<li><p><strong>Structural probabilities</strong> are stored via <a class="reference internal" href="_autosummary/rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-class docutils literal notranslate"><span class="pre">LogProb</span></code></a> (a log-softmax over free logits) instead
-of a raw <code class="docutils literal notranslate"><span class="pre">terminal_log_prob</span></code> parameter.</p></li>
+itself builds the single-variable model.</p></li>
+<li><p><strong>Structural probabilities</strong> are parameterised via <a class="reference internal" href="_autosummary/rbnet.util.LogProb.html#rbnet.util.LogProb" title="rbnet.util.LogProb"><code class="xref py py-class docutils literal notranslate"><span class="pre">LogProb</span></code></a>.</p></li>
 </ul>
 </section>
-<section id="not-yet-ported">
-<h2>Not (yet) ported<a class="headerlink" href="#not-yet-ported" title="Link to this heading"></a></h2>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p>greedy approximations (<code class="docutils literal notranslate"><span class="pre">greedy_inside</span></code>, <code class="docutils literal notranslate"><span class="pre">greedy_outside</span></code>)</p></li>
-<li><p>categorical observations via a Laplace-approximated Dirichlet (<code class="docutils literal notranslate"><span class="pre">log_prior_counts</span></code>) and the
-transposition-invariant prior (<code class="docutils literal notranslate"><span class="pre">trans_inv_prior</span></code>)</p></li>
-<li><p>batches of sequences processed in parallel (<code class="docutils literal notranslate"><span class="pre">n_batch</span></code>)</p></li>
-<li><p>vectorisation over all spans of a level: the generic <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> loop currently processes one
-span at a time, which is several times slower than the paper code for longer sequences</p></li>
+<li><p>Observations are real-valued; categorical observations are not supported.</p></li>
+<li><p>Sequences are processed one at a time, and <a class="reference internal" href="_autosummary/rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> processes one span at a time, so
+long sequences are comparatively slow.</p></li>
 </ul>
 </section>
 </section>
@@ -226,7 +200,7 @@ span at a time, which is several times slower than the paper code for longer seq
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="recursive_bayesian_networks.html" class="btn btn-neutral float-left" title="Recursive Bayesian Networks" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="auto_examples/index.html" class="btn btn-neutral float-right" title="Gallery and Examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="neural_rbn.html" class="btn btn-neutral float-right" title="Neural RBNs" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

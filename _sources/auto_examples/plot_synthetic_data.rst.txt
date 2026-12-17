@@ -32,16 +32,14 @@ permuted, with probability 1/2) or generates a segment of :math:`1 + \mathrm{Poi
 Transpositions are what makes the problem hard for the baseline: two segments can be closely related in the tree but
 far apart in Euclidean space.
 
-The quantitative evaluation over 3000 sequences (Figure 6a in the paper) is in :doc:`synthetic_evaluation`.
-
-.. GENERATED FROM PYTHON SOURCE LINES 20-24
+.. GENERATED FROM PYTHON SOURCE LINES 18-22
 
 Sampling data
 -------------
 :func:`~rbnet.synthetic.sample_sequence` implements the data-generating model from the paper. We sample one
 sequence with low noise (standard deviation 0.01) and one with high noise (0.15), as in Figure 8.
 
-.. GENERATED FROM PYTHON SOURCE LINES 24-40
+.. GENERATED FROM PYTHON SOURCE LINES 22-38
 
 .. code-block:: Python
 
@@ -75,7 +73,7 @@ sequence with low noise (standard deviation 0.01) and one with high noise (0.15)
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 41-53
+.. GENERATED FROM PYTHON SOURCE LINES 39-51
 
 Inferring trees
 ---------------
@@ -90,7 +88,7 @@ transition: no transposition, or transposing the left child by one step. After c
 The baseline first segments the sequence with change point detection and then hierarchically merges adjacent
 segments with the closest means (:func:`~rbnet.synthetic.cpd_hc_tree`).
 
-.. GENERATED FROM PYTHON SOURCE LINES 53-69
+.. GENERATED FROM PYTHON SOURCE LINES 51-67
 
 .. code-block:: Python
 
@@ -128,7 +126,7 @@ segments with the closest means (:func:`~rbnet.synthetic.cpd_hc_tree`).
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 70-76
+.. GENERATED FROM PYTHON SOURCE LINES 68-74
 
 Plotting
 --------
@@ -137,7 +135,7 @@ observations they span), so that each node sits above the observations it genera
 marginal node probabilities from the RBN (log scale). Vertical dashed lines in the lower plots show the change
 points found by the baseline.
 
-.. GENERATED FROM PYTHON SOURCE LINES 76-124
+.. GENERATED FROM PYTHON SOURCE LINES 74-122
 
 .. code-block:: Python
 
@@ -201,7 +199,7 @@ points found by the baseline.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 125-130
+.. GENERATED FROM PYTHON SOURCE LINES 123-128
 
 With low noise, the RBN recovers the tree almost perfectly. The baseline segments the sequence well, but merges
 segments based on their Euclidean distance and therefore misses parts of the hierarchical structure created by the
@@ -212,7 +210,7 @@ plausible node locations (see Section 3.1 in the paper for a discussion).
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 10.137 seconds)
+   **Total running time of the script:** (0 minutes 14.683 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_synthetic_data.py:

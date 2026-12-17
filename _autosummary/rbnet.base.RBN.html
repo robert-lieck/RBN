@@ -53,10 +53,10 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="rbnet.autoencoder.html">rbnet.autoencoder</a></li>
 <li class="toctree-l3 current"><a class="reference internal" href="rbnet.base.html">rbnet.base</a><ul class="current">
 <li class="toctree-l4"><a class="reference internal" href="rbnet.base.main.html">rbnet.base.main</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.base.Cell.html">rbnet.base.Cell</a></li>
@@ -68,6 +68,7 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
 <li class="toctree-l3"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a></li>
@@ -266,7 +267,7 @@ variable uses one scale per value and thereby obtains the marginal probability o
 <p>For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
 of the <em>approximate</em> log-likelihood, which is generally not identical to the result of an approximate outside
 pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>; with
-approximations (moment-matched Gaussian RBNs, autoencoder RBNs) they may fall outside this interval.</p>
+approximations (e.g. moment-matched Gaussian RBNs) they may fall outside this interval.</p>
 <p>Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
 if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
 still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was
