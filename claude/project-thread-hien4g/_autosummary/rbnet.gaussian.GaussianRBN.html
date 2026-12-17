@@ -225,7 +225,7 @@ and non-terminal transitions (see <a class="reference internal" href="rbnet.gaus
 <td><p>For the specified variable, update the chart for inside probabilities with given values at given locations.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.marginal_chart" title="rbnet.sequential.SequentialRBN.marginal_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">marginal_chart</span></code></a>(marginals[, var_idx])</p></td>
-<td><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart.</p></td>
+<td><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart (linear space; for approximate models, values may lie outside <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>, see <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -614,9 +614,14 @@ outside chart is stored as <code class="xref py py-attr docutils literal notrans
 </dl>
 <p>The two methods agree whenever no approximation is involved, but generally differ otherwise: the gradient is
 the exact derivative of the approximate log-likelihood (which accounts for how moment matching shifts means
-and covariances), while the explicit pass approximates the outside probabilities themselves. With the
-gradient method, marginals are not guaranteed to lie in <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/> (negative values give <code class="docutils literal notranslate"><span class="pre">nan</span></code>
-log-probabilities); the linear-space values are stored as <code class="xref py py-attr docutils literal notranslate"><span class="pre">node_probs</span></code> for both methods.</p>
+and covariances), while the explicit pass approximates the outside probabilities themselves.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Whenever moment matching is involved, both methods are approximations and the marginals are <strong>not
+guaranteed to lie in</strong> <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>: with either method they may exceed one, and with
+<code class="docutils literal notranslate"><span class="pre">method=&quot;gradient&quot;</span></code> they can also be negative (giving <code class="docutils literal notranslate"><span class="pre">nan</span></code> log-probabilities). The linear-space values
+(which keep negative values) are stored as <code class="xref py py-attr docutils literal notranslate"><span class="pre">node_probs</span></code> for both methods.</p>
+</div>
 <p>As for the inside probabilities, outside probabilities are approximated by scaled Gaussians
 <img class="math" src="../_images/math/71ff6824e66f928dd4a7757ffca09d973722bdd4.svg" alt="\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},
 \Sigma^{(\alpha)}_{i:k})"/>, which are computed top-down: the outside probability of the parent is multiplied

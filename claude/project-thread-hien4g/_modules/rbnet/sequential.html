@@ -155,7 +155,8 @@
 <a class="viewcode-back" href="../../_autosummary/rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN.marginal_chart">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">marginal_chart</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">marginals</span><span class="p">,</span> <span class="n">var_idx</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Arrange marginals from :meth:`~rbnet.base.RBN.marginals` for one variable in a dense chart.</span>
+<span class="sd">        Arrange marginals from :meth:`~rbnet.base.RBN.marginals` for one variable in a dense chart (linear space; for</span>
+<span class="sd">        approximate models, values may lie outside :math:`[0, 1]`, see :meth:`~rbnet.base.RBN.marginals`).</span>
 
 <span class="sd">        :param marginals: dict returned by :meth:`~rbnet.base.RBN.marginals`</span>
 <span class="sd">        :param var_idx: index of the variable</span>

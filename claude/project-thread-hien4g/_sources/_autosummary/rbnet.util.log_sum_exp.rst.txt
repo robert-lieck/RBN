@@ -1,0 +1,6 @@
+rbnet.util.log\_sum\_exp
+========================
+
+.. currentmodule:: rbnet.util
+
+.. autofunction:: log_sum_exp

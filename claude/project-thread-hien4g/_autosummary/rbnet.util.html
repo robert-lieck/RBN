@@ -67,7 +67,9 @@
 <li class="toctree-l3 current"><a class="current reference internal" href="#">rbnet.util</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.as_detached_tensor.html">rbnet.util.as_detached_tensor</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.ensure_is_floating_point.html">rbnet.util.ensure_is_floating_point</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.util.log1mexp.html">rbnet.util.log1mexp</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.log_normalize.html">rbnet.util.log_normalize</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.util.log_sum_exp.html">rbnet.util.log_sum_exp</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.normalize_non_zero.html">rbnet.util.normalize_non_zero</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.plot_grad.html">rbnet.util.plot_grad</a></li>
 <li class="toctree-l4"><a class="reference internal" href="rbnet.util.plot_vec.html">rbnet.util.plot_vec</a></li>
@@ -122,8 +124,14 @@
 <tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.ensure_is_floating_point.html#rbnet.util.ensure_is_floating_point" title="rbnet.util.ensure_is_floating_point"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ensure_is_floating_point</span></code></a>(t[, msg])</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.log_normalize.html#rbnet.util.log_normalize" title="rbnet.util.log_normalize"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_normalize</span></code></a>(t, *args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.log1mexp.html#rbnet.util.log1mexp" title="rbnet.util.log1mexp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log1mexp</span></code></a>(log_p)</p></td>
+<td><p><img class="math" src="../_images/math/34aff0699e2c8aac61250126628bea78cf1203c1.svg" alt="\log(1 - p)"/> from <img class="math" src="../_images/math/c7244b6bfd20d3992514eecf1a9b2a65125f8736.svg" alt="\log p"/>, numerically stable for <img class="math" src="../_images/math/141bbefb74014fc5e43499901bf78607ae335583.svg" alt="p"/> close to 0 and to 1.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.log_normalize.html#rbnet.util.log_normalize" title="rbnet.util.log_normalize"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_normalize</span></code></a>(t, *args, **kwargs)</p></td>
 <td><p>Normalise tensor <code class="docutils literal notranslate"><span class="pre">t</span></code> in log representation by computing <img class="math" src="../_images/math/eb70b5f604d4e354bc8f916353e9e18bc10a7e21.svg" alt="t - \log \sum \exp t"/> using PyTorch logsumexp.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.util.log_sum_exp.html#rbnet.util.log_sum_exp" title="rbnet.util.log_sum_exp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">log_sum_exp</span></code></a>(t, dim)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">torch.logsumexp</span></code> for log-probabilities that may be exactly zero: where all entries are <code class="docutils literal notranslate"><span class="pre">-inf</span></code>, the result is <code class="docutils literal notranslate"><span class="pre">-inf</span></code> with zero (instead of NaN) gradient.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="rbnet.util.normalize_non_zero.html#rbnet.util.normalize_non_zero" title="rbnet.util.normalize_non_zero"><code class="xref py py-obj docutils literal notranslate"><span class="pre">normalize_non_zero</span></code></a>(a[, axis, ...])</p></td>
 <td><p>For the given ND array (NumPy or PyTorch), normalise each 1D array obtained by indexing the 'axis' dimension if the sum along the other dimensions (for that entry) is non-zero.</p></td>

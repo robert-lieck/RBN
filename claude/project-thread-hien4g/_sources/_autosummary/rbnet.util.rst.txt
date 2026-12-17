@@ -16,7 +16,9 @@ rbnet.util
    
       as_detached_tensor
       ensure_is_floating_point
+      log1mexp
       log_normalize
+      log_sum_exp
       normalize_non_zero
       plot_grad
       plot_vec

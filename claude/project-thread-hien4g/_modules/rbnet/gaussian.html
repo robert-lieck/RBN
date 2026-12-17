@@ -697,9 +697,13 @@
 
 <span class="sd">        The two methods agree whenever no approximation is involved, but generally differ otherwise: the gradient is</span>
 <span class="sd">        the exact derivative of the approximate log-likelihood (which accounts for how moment matching shifts means</span>
-<span class="sd">        and covariances), while the explicit pass approximates the outside probabilities themselves. With the</span>
-<span class="sd">        gradient method, marginals are not guaranteed to lie in :math:`[0, 1]` (negative values give ``nan``</span>
-<span class="sd">        log-probabilities); the linear-space values are stored as :attr:`node_probs` for both methods.</span>
+<span class="sd">        and covariances), while the explicit pass approximates the outside probabilities themselves.</span>
+
+<span class="sd">        .. warning::</span>
+<span class="sd">            Whenever moment matching is involved, both methods are approximations and the marginals are **not</span>
+<span class="sd">            guaranteed to lie in** :math:`[0, 1]`: with either method they may exceed one, and with</span>
+<span class="sd">            ``method=&quot;gradient&quot;`` they can also be negative (giving ``nan`` log-probabilities). The linear-space values</span>
+<span class="sd">            (which keep negative values) are stored as :attr:`node_probs` for both methods.</span>
 
 <span class="sd">        As for the inside probabilities, outside probabilities are approximated by scaled Gaussians</span>
 <span class="sd">        :math:`\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},</span>

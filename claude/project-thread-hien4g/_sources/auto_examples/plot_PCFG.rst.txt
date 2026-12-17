@@ -283,7 +283,7 @@ Let's test the grammar by computing the marginal likelihood of some grammatical 
 
     I run --> 0.04166666666666668
     You never run --> 0.0017361111111111106
-    We run very veeery slowly --> 1.3563368055555555e-05
+    We run very veeery slowly --> 1.3563368055555556e-05
     They always run alone --> 0.0002893518518518517
     I never sleep really very quickly --> 1.1302806712962967e-06
     You do-not drink very quickly --> 9.04224537037036e-06
@@ -424,7 +424,7 @@ For a given dataset of sentences, we can train the model parameters
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.094 seconds)
+   **Total running time of the script:** (0 minutes 0.102 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_PCFG.py:

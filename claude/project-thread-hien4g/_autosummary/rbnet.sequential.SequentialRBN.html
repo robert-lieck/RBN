@@ -176,7 +176,7 @@
 <td><p>For the specified variable, update the chart for inside probabilities with given values at given locations.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#rbnet.sequential.SequentialRBN.marginal_chart" title="rbnet.sequential.SequentialRBN.marginal_chart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">marginal_chart</span></code></a>(marginals[, var_idx])</p></td>
-<td><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart.</p></td>
+<td><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart (linear space; for approximate models, values may lie outside <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>, see <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -532,7 +532,8 @@ BEFORE the non-terminals they depend on (<img class="math" src="../_images/math/
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.sequential.SequentialRBN.marginal_chart">
 <span class="sig-name descname"><span class="pre">marginal_chart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">marginals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">var_idx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/sequential.html#SequentialRBN.marginal_chart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.sequential.SequentialRBN.marginal_chart" title="Link to this definition"></a></dt>
-<dd><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart.</p>
+<dd><p>Arrange marginals from <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a> for one variable in a dense chart (linear space; for
+approximate models, values may lie outside <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>, see <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.marginals" title="rbnet.base.RBN.marginals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">marginals()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

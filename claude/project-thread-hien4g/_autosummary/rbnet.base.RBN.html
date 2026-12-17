@@ -267,10 +267,14 @@ once, the derivative</p>
 </div><p>is the marginal probability that the variable exists at that location, without any explicit outside pass.
 Variables can define the shape of <img class="math" src="../_images/math/e79bb2041e5150e44640a97f8e1aa7542f9b941a.svg" alt="s_{i:k}"/> (see <a class="reference internal" href="rbnet.base.NonTermVar.html#rbnet.base.NonTermVar.zero_log_scale" title="rbnet.base.NonTermVar.zero_log_scale"><code class="xref py py-meth docutils literal notranslate"><span class="pre">NonTermVar.zero_log_scale()</span></code></a>), e.g. a discrete
 variable uses one scale per value and thereby obtains the marginal probability of each value.</p>
-<p>For approximate inside computations (e.g. moment matching for Gaussian RBNs) this is the exact derivative
-of the <em>approximate</em> log-likelihood, which is generally not identical to the result of an approximate outside
-pass. Where the inside pass is exact (e.g. discrete RBNs/PCFGs), the marginals lie in <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/>; with
-approximations (e.g. moment-matched Gaussian RBNs) they may fall outside this interval.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>For approximate inside computations (e.g. moment-matched Gaussian RBNs), the marginals are the exact
+derivatives of the <em>approximate</em> log-likelihood. They are <strong>not guaranteed to lie in</strong> <img class="math" src="../_images/math/8027137b3073a7f5ca4e45ba2d030dcff154eca4.svg" alt="[0, 1]"/> and
+can be slightly negative or larger than one. They are therefore returned as plain (linear-space) tensors,
+not as log-probabilities. Only for exact inside computations (e.g. discrete RBNs/PCFGs) are they proper
+probabilities; for particle-based (neural) RBNs, they are stochastic estimates.</p>
+</div>
 <p>Called without arguments, the marginals are computed from the preceding inside pass, which is not repeated
 if it was run with gradients enabled (e.g. during training; the graph is retained, so the training loss can
 still be backpropagated afterwards). It is repeated once with gradients enabled and the same inputs if it was

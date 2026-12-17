@@ -1,0 +1,6 @@
+rbnet.util.log1mexp
+===================
+
+.. currentmodule:: rbnet.util
+
+.. autofunction:: log1mexp
