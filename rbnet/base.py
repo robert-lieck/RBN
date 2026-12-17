@@ -94,6 +94,8 @@ class RBN(ABC):
         """
         Compute the inside probabilities and return the marginal *log*-likelihood :math:`\\log p(\\mathbf{Y})` of the
         data. All models represent probabilities in log space; use ``inside(...).exp()`` to obtain the likelihood.
+        Data with zero probability under the model gives ``-inf`` (and zero gradients, i.e. it does not contribute to
+        training).
 
         :return: marginal log-likelihood
         """
@@ -342,7 +344,8 @@ class NonTermVar(ABC):
     def scale(self, value, log_scale):
         r"""
         Multiply the inside probability ``value`` of this variable by :math:`\exp(\mbox{log\_scale})` (see
-        :meth:`RBN.marginals`). Has to be implemented by derived classes to support computing marginals.
+        :meth:`RBN.marginals`); for values represented in log space, this means adding ``log_scale``. Has to be
+        implemented by derived classes to support computing marginals.
         """
         raise NotImplementedError(f"{type(self).__name__} does not implement 'scale', which is required for computing "
                                   f"marginals via gradients")

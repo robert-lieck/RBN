@@ -29,8 +29,8 @@ class TestPCFG(TestCase):
                               prob_rep=Prob)
         for n, p in pcfg.named_parameters():
             print(n, p)
-        self.assertAlmostEqual(pcfg.inside(sequence="aaaa").exp().item(), 0)
-        self.assertAlmostEqual(pcfg.inside(sequence="bbbb").exp().item(), 0)
+        self.assertTrue(torch.isneginf(pcfg.inside(sequence="aaaa")))
+        self.assertTrue(torch.isneginf(pcfg.inside(sequence="bbbb")))
         self.assertAlmostEqual(pcfg.inside(sequence="bbba").exp().item(), 1 / 2 ** 7)
         self.assertAlmostEqual(pcfg.inside(sequence="aaab").exp().item(), 1 / 2 ** 7)
         # print(pcfg.inside_chart[0].pretty())
@@ -58,25 +58,25 @@ class TestPCFG(TestCase):
         rbn = SequentialRBN(cells=[zero_cell, one_cell], prior=prior)
 
         # aaaa
-        self.assertAlmostEqual(rbn.inside(sequence=[[0, None],
-                                              [0, None],
-                                              [0, None],
-                                              [0, None]]).exp().item(), 0)
+        self.assertTrue(torch.isneginf(rbn.inside(sequence=[[0, None],
+                                                           [0, None],
+                                                           [0, None],
+                                                           [0, None]])))
         # bbbb
-        self.assertAlmostEqual(rbn.inside(sequence=[[None, 0],
-                                              [None, 0],
-                                              [None, 0],
-                                              [None, 0]]).exp().item(), 0)
+        self.assertTrue(torch.isneginf(rbn.inside(sequence=[[None, 0],
+                                                           [None, 0],
+                                                           [None, 0],
+                                                           [None, 0]])))
         # bbba
         self.assertAlmostEqual(rbn.inside(sequence=[[None, 0],
-                                              [None, 0],
-                                              [None, 0],
-                                              [0, None]]).exp().item(), 1 / 2 ** 8)
+                                                   [None, 0],
+                                                   [None, 0],
+                                                   [0, None]]).exp().item(), 1 / 2 ** 8)
         # aaab
         self.assertAlmostEqual(rbn.inside(sequence=[[0, None],
-                                              [0, None],
-                                              [0, None],
-                                              [None, 0]]).exp().item(), 1 / 2 ** 8)
+                                                   [0, None],
+                                                   [0, None],
+                                                   [None, 0]]).exp().item(), 1 / 2 ** 8)
         # print(rbn.inside_chart[0].pretty())
         # print(rbn.inside_chart[1].pretty())
         assert_array_almost_equal(rbn.inside_chart[0].arr[:, 0].exp().detach(), self.binary_grammar_chart[:, 1])

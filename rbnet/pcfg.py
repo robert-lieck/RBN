@@ -12,6 +12,18 @@ from rbnet.base import Cell, Transition, Prior, NonTermVar
 from rbnet.sequential import SequentialRBN, SequentialBinaryTransition, SequentialTerminalTransition
 
 
+def _format_log_prob(log_p, precision=None):
+    """scientific notation of the probability exp(log_p) that does not underflow for very small probabilities"""
+    precision = 12 if precision is None else precision  # 12 digits: hide floating point noise from the log
+    log10 = log_p / math.log(10)
+    exponent = math.floor(log10)
+    mantissa = np.format_float_positional(10 ** (log10 - exponent), precision=precision, trim='-')
+    if float(mantissa) >= 10:  # rounding up to 10
+        exponent += 1
+        mantissa = np.format_float_positional(1., precision=precision, trim='-')
+    return f"{mantissa}e{exponent:+03d}"
+
+
 def _logsumexp(t, dim):
     """logsumexp that gives -inf (with zero, not NaN, gradient) where all entries are -inf (zero probability)"""
     if isinstance(dim, int):
@@ -47,8 +59,7 @@ class PCFG(SequentialRBN):
             field = []
             for idx, log_p in enumerate(log_probs):
                 if log_p > -math.inf:
-                    p = float(log_p.exp())
-                    field.append(f"{self._non_terminals[idx]}:{np.format_float_scientific(p, precision=precision)}")
+                    field.append(f"{self._non_terminals[idx]}:{_format_log_prob(float(log_p), precision=precision)}")
             if len(field) == 1:
                 new_arr.append(field[0])
             else:
