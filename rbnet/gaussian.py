@@ -11,8 +11,7 @@ mixture components of transitions, and different transitions of a cell) is appro
 moment matching (:class:`~rbnet.multivariate_normal.ApproximateMixture`). This is exactly the approximation used in
 the paper.
 
-The building blocks map onto the generic interface as follows (see :doc:`/gaussian_rbn` for a detailed mapping to the
-original paper code):
+The building blocks map onto the generic interface as follows (see also :doc:`/gaussian_rbn`):
 
 - :class:`GaussianNonTermVar` (:class:`~rbnet.base.NonTermVar`): chart of scaled Gaussians, moment-matched mixtures
 - :class:`GaussianBinaryNonTerminalTransition` (:class:`~rbnet.base.Transition`): linear-Gaussian binary split
@@ -21,8 +20,7 @@ original paper code):
   generating multiple terminals with a Poisson-distributed count
 - :class:`GaussianCell` (:class:`~rbnet.base.Cell`): static structural distribution over transitions
 - :class:`GaussianPrior` (:class:`~rbnet.base.Prior`): Gaussian prior over the root variable
-- :class:`GaussianRBN` (:class:`~rbnet.sequential.SequentialRBN`): convenience class assembling all of the above with
-  the same parameters as the paper code
+- :class:`GaussianRBN` (:class:`~rbnet.sequential.SequentialRBN`): convenience class assembling all of the above
 
 All quantities are kept in log-space. Consequently, :meth:`GaussianRBN.inside` returns the marginal
 *log*-likelihood.
@@ -54,7 +52,7 @@ class ScaledGaussian(NamedTuple):
 class Covariance(torch.nn.Module):
     r"""
     A learnable covariance matrix :math:`\Sigma = S S^\top + \mbox{diag}(r)^2` parameterised via its square root
-    :math:`S` (as in the paper code). :math:`S` may be a scalar (isotropic), 1D (diagonal), or 2D (full); the
+    :math:`S`. :math:`S` may be a scalar (isotropic), 1D (diagonal), or 2D (full); the
     regularisation :math:`r` (scalar or 1D) is a fixed buffer that keeps :math:`\Sigma` from becoming degenerate.
     """
 
@@ -404,8 +402,7 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
     """
     The Gaussian RBN from the paper: a single real-valued non-terminal variable with a Gaussian prior, a binary
     linear-Gaussian transition (optionally a mixture, e.g. over transpositions), and a Gaussian terminal transition
-    (optionally generating multiple observations at once). The parameters mirror those of ``RBNBase`` in the paper code
-    (``NeurIPS_2021_*`` branches), so models can be ported one-to-one.
+    (optionally generating multiple observations at once).
 
     :meth:`inside` takes a sequence of shape ``(n, dim)`` (or ``(n,)`` for ``dim=1``) and returns the marginal
     log-likelihood.

@@ -4,8 +4,7 @@ Gaussian RBN
 
 This example defines the Gaussian RBN from the paper (`Lieck & Rohrmeier, 2021
 <https://arxiv.org/abs/2111.01853>`_), computes the marginal likelihood of a sequence, and fits the model parameters
-by gradient descent. See :doc:`/gaussian_rbn` for how this implementation relates to the general RBN formulation and
-to the original paper code.
+by gradient descent. See :doc:`/gaussian_rbn` for how this implementation relates to the general RBN formulation.
 """
 
 # %%
@@ -34,7 +33,7 @@ plt.show()
 # Defining the RBN
 # ----------------
 # :class:`~rbnet.gaussian.GaussianRBN` assembles a Gaussian RBN from the generic building blocks in
-# :mod:`rbnet.gaussian`. Its parameters mirror those of the paper code: a Gaussian prior, binary non-terminal
+# :mod:`rbnet.gaussian`. Its parameters define a Gaussian prior, binary non-terminal
 # transitions with Gaussian noise (which may also be a mixture, e.g. over transpositions), and terminal transitions that may generate
 # multiple observations at once (the number being Poisson distributed).
 
@@ -66,7 +65,7 @@ print(f"root: log-coef={log_coef.item():.2f}, mean={mean.item():.2f}, var={cov.i
 #
 # and the sequence :math:`Y = (0, 1, 2, 0)`. We set up the same model (``reg=0`` switches off the small
 # regularisation that is otherwise added to covariances) and print the inside chart next to the values reported in
-# the paper (Eqs. 128-150). The same comparison is part of the unit tests (``test_paper_appendix_example``).
+# the paper (Eqs. 128-150).
 
 paper_rbn = GaussianRBN(dim=1, terminal_log_prob=math.log(0.5), reg=0., prior_mean=0.,
                         prior_sqrt_cov=1., term_trans_sqrt_cov=1., non_term_sqrt_cov=1.)

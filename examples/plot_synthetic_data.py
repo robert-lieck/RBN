@@ -12,8 +12,6 @@ variable either splits into two children (the left child being *transposed*, i.e
 permuted, with probability 1/2) or generates a segment of :math:`1 + \\mathrm{Poisson}(5)` noisy observations.
 Transpositions are what makes the problem hard for the baseline: two segments can be closely related in the tree but
 far apart in Euclidean space.
-
-The quantitative evaluation over 3000 sequences (Figure 6a in the paper) is in :doc:`synthetic_evaluation`.
 """
 
 # %%
