@@ -206,12 +206,14 @@ class TestPTBExperiment(TestCase):
         seq = list("abcdef")
         self.assertEqual(move(seq, 2, 4, 0), list("cdabef"))
         self.assertEqual(move(seq, 2, 4, 4), list("abefcd"))
-        trans, swaps = span_transforms(seq, 2, 4, rng, pool=None)
-        self.assertEqual(trans, [list("cdabef"), list("abefcd"), list("abef")])
-        # same transforms at the edges (unchanged sentence where the move is the identity)
-        trans, _ = span_transforms(seq, 0, 2, rng, pool=None)
-        self.assertEqual(trans, [seq, list("cdefab"), list("cdef")])
-        self.assertEqual(swaps, [list("abdcef")])
+        self.assertEqual(span_transforms(seq, 2, 4, rng, pool=None),
+                         dict(front=[list("cdabef")], end=[list("abefcd")], drop=[list("abef")], swap=[list("abdcef")]))
+        # spans at the edges: no identity moves
+        self.assertEqual(span_transforms(seq, 0, 3, rng, pool=None),
+                         dict(end=[list("defabc")], drop=[list("def")], swap=[list("bcadef"), list("cabdef")]))
+        subs = span_transforms(seq, 1, 3, rng, pool=[list("xyz")], n_substitutes=3)["substitute"]
+        self.assertEqual(len(subs), 3)
+        self.assertTrue(all(len(t) == 6 and t[0] == "a" and t[3:] == list("def") for t in subs))
         # embedding vectors work as items too
         vecs = [np.full(3, float(i)) for i in range(5)]
         c = corrupt(vecs, rng, "move", None)

@@ -95,24 +95,30 @@ def _same(x, y):
 
 def span_transforms(seq, i, j, rng, pool=None, n_substitutes=2):
     """
-    Transformed sentences for scoring span ``[i, j)`` (``j - i < n``) as a constituent: move it to the front, move it
-    to the end, drop it, substitute it by same-length spans from other sentences, and swap its two children at every
-    split point (returned as a separate list, as only the best split counts).
+    Transformed sentences for scoring span ``[i, j)`` (``j - i < n``) as a constituent, by kind: ``front`` (move it to
+    the front; omitted if it already is at the front), ``end`` (move it to the end; omitted if it already ends the
+    sentence), ``drop``, ``substitute`` (same-length spans from other sentences of ``pool``) and ``swap`` (swap its
+    two children, one sentence per split point).
 
-    The set of transforms is the same for every span: moving a span that already is at the front (end) to the front
-    (end) returns the unchanged sentence, so that spans at the edges are not scored on fewer transforms.
-
-    :return: ``(transforms, child_swaps)``, two lists of sequences
+    :return: dict ``kind -> list of sequences`` (kinds that do not apply are missing)
     """
     n = len(seq)
-    out = [move(seq, i, j, 0), move(seq, i, j, n - (j - i))]
-    out.append(seq[:i] + seq[j:])
+    out = {}
+    if i > 0:
+        out["front"] = [move(seq, i, j, 0)]
+    if j < n:
+        out["end"] = [move(seq, i, j, n - (j - i))]
+    out["drop"] = [seq[:i] + seq[j:]]
     if pool:
         length = j - i
         candidates = [p for p in pool if len(p) >= length]
+        subs = []
         for _ in range(n_substitutes if candidates else 0):
             other = candidates[int(rng.integers(0, len(candidates)))]
             s = int(rng.integers(0, len(other) - length + 1))
-            out.append(seq[:i] + list(other[s:s + length]) + seq[j:])
-    swaps = [seq[:i] + seq[k:j] + seq[i:k] + seq[j:] for k in range(i + 1, j)]
-    return out, swaps
+            subs.append(seq[:i] + list(other[s:s + length]) + seq[j:])
+        if subs:
+            out["substitute"] = subs
+    if j - i > 1:
+        out["swap"] = [seq[:i] + seq[k:j] + seq[i:k] + seq[j:] for k in range(i + 1, j)]
+    return out

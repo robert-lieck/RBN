@@ -73,8 +73,11 @@ def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool, return_fallbacks=False
     corruption of the requested kinds was possible, if ``return_fallbacks``).
     """
     out, fallbacks = [], 0
+    kinds_requested_substitute = {"substitute"} & set(kinds)
     for i in idx:
         seq = list(X[i])
+        if len(seq) < 2:
+            raise ValueError("sentences of length 1 cannot be corrupted")
         cs, failures = [], 0
         while len(cs) < n_corrupt:
             # kinds that are not applicable to a sentence (e.g. a word swap of "w w") fall back to substitution
@@ -84,7 +87,7 @@ def corrupted_copies(X, idx, n_corrupt, kinds, rng, pool, return_fallbacks=False
                 failures += 1
             else:
                 cs.append(np.stack(c))
-                fallbacks += failures >= 20
+                fallbacks += failures >= 20 and kind not in kinds_requested_substitute
         out.append(np.stack(cs))
     return (np.stack(out), fallbacks) if return_fallbacks else np.stack(out)
 
@@ -292,6 +295,8 @@ def main():
     args = p.parse_args()
     if args.latent_dim is None:
         args.latent_dim = args.dim + 4
+    if args.contrastive and args.min_len < 2:
+        p.error("--contrastive needs --min-len >= 2 (length-1 sentences cannot be corrupted)")
     if args.contrastive and args.supervised:
         p.error("--contrastive applies to unsupervised training")
     if not set(args.corrupt_kinds) <= set(SAME_LENGTH_KINDS):

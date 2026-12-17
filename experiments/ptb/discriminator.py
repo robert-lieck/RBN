@@ -3,9 +3,9 @@ Discriminative constituency test (no RBN): train a small transformer from scratc
 corrupted ones (:mod:`corrupt`), score each span by how well-formed the sentence stays when the span is transformed,
 and parse with CKY on these span scores.
 
-Span score of ``(i, j)``: mean over transforms of D's probability that the transformed sentence is real (move the span
-to the front, to the end, drop it, substitute same-length spans from other sentences, and swap its children at the
-best split), minus the mean of the same quantity over all spans of the same length in the sentence. The tree is the
+Span score of ``(i, j)``: D's probability that the transformed sentence is real, for each kind of transform (move the
+span to the front, to the end, drop it, substitute same-length spans from other sentences, swap its children at the
+best split), centred per kind over all spans of the same length in the sentence, then averaged over kinds. The tree is the
 binary tree maximising the sum of span scores (CKY).
 
 Example::
@@ -93,31 +93,38 @@ def make_batch(sents, rng, pool, kinds):
 
 
 def span_scores(D, seq, rng, pool, dim, device, n_substitutes=2):
-    """(n+1, n+1) array of length-normalised span scores for non-trivial spans (0 elsewhere)."""
+    """
+    (n+1, n+1) array of span scores for non-trivial spans (0 elsewhere). For each transform kind, the span's value is
+    D's mean P(real) over its transformed sentences (``swap``: the best split), centred over all spans of the same
+    length to which the kind applies; the span score is the mean of its centred values. Centring per kind keeps spans
+    at the sentence edges (which have no ``front`` or ``end`` transform) comparable with interior spans.
+    """
     n = len(seq)
     spans = [(i, i + length) for length in range(2, n) for i in range(n - length + 1)]
     if not spans:
         return np.zeros((n + 1, n + 1))
     seqs, owner = [], []
     for k, (i, j) in enumerate(spans):
-        trans, swaps = span_transforms(seq, i, j, rng, pool, n_substitutes)
-        seqs += trans + swaps
-        owner += [(k, 0)] * len(trans) + [(k, 1)] * len(swaps)
+        for kind, ts in span_transforms(seq, i, j, rng, pool, n_substitutes).items():
+            seqs += ts
+            owner += [(k, kind)] * len(ts)
     p = predict(D, seqs, dim, device)
-    raw = np.zeros(len(spans))
-    vals = [[[], []] for _ in spans]
-    for (k, kind), v in zip(owner, p):
-        vals[k][kind].append(v)
-    for k in range(len(spans)):
-        parts = vals[k][0] + ([max(vals[k][1])] if vals[k][1] else [])   # child swap: best split only
-        raw[k] = np.mean(parts)
+    vals = {}
+    for key, v in zip(owner, p):
+        vals.setdefault(key, []).append(v)
+    value = {key: (max(v) if key[1] == "swap" else float(np.mean(v))) for key, v in vals.items()}
+    lengths = [j - i for i, j in spans]
+    centred = {}
+    for kind in {kind for _, kind in value}:
+        for length in set(lengths):
+            keys = [(k, kind) for k in range(len(spans)) if lengths[k] == length and (k, kind) in value]
+            if keys:
+                m = np.mean([value[key] for key in keys])
+                for key in keys:
+                    centred[key] = value[key] - m
     S = np.zeros((n + 1, n + 1))
-    lengths = np.array([j - i for i, j in spans])
-    for length in np.unique(lengths):
-        m = lengths == length
-        raw[m] -= raw[m].mean()
-    for (i, j), v in zip(spans, raw):
-        S[i, j] = v
+    for k, (i, j) in enumerate(spans):
+        S[i, j] = np.mean([v for (kk, _), v in centred.items() if kk == k])
     return S
 
 
