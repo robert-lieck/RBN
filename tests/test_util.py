@@ -204,3 +204,7 @@ class TestLogHelpers(TestCase):
         from rbnet.util import log1mexp
         p = torch.tensor([0., 1e-30, 0.3, 0.9, 1 - 1e-12, 1.], dtype=torch.float64)
         torch.testing.assert_close(log1mexp(p.log()), torch.log1p(-p))
+        # finite gradients on both sides of the branch point, also close to p = 1
+        log_p = torch.tensor([-1e-12, -0.5, -0.8, -50.], dtype=torch.float64, requires_grad=True)
+        log1mexp(log_p).sum().backward()
+        torch.testing.assert_close(log_p.grad, -1 / torch.expm1(-log_p.detach()))

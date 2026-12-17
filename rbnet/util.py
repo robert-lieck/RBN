@@ -446,7 +446,9 @@ def log1mexp(log_p):
     r"""
     :math:`\log(1 - p)` from :math:`\log p`, numerically stable for :math:`p` close to 0 and to 1.
     """
-    return torch.where(log_p > -math.log(2), torch.log(-torch.expm1(log_p)), torch.log1p(-torch.exp(log_p)))
+    c = -math.log(2)  # clamp both branches so that the unused one gives no NaN gradient
+    return torch.where(log_p > c, torch.log(-torch.expm1(log_p.clamp(min=c))),
+                       torch.log1p(-torch.exp(log_p.clamp(max=c))))
 
 
 def plot_vec(func, x_min=0, y_min=0, x_max=1, y_max=1, nx=10, ny=10):

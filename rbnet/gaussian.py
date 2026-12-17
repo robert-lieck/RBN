@@ -551,9 +551,10 @@ class GaussianRBN(SequentialRBN, ConstrainedModuleMixin):
         and covariances), while the explicit pass approximates the outside probabilities themselves.
 
         .. warning::
-            Both methods are approximations, and with ``method="gradient"`` the marginals are **not guaranteed to lie
-            in** :math:`[0, 1]`: negative values give ``nan`` log-probabilities. The linear-space values (which keep
-            negative values) are stored as :attr:`node_probs` for both methods.
+            Whenever moment matching is involved, both methods are approximations and the marginals are **not
+            guaranteed to lie in** :math:`[0, 1]`: with either method they may exceed one, and with
+            ``method="gradient"`` they can also be negative (giving ``nan`` log-probabilities). The linear-space values
+            (which keep negative values) are stored as :attr:`node_probs` for both methods.
 
         As for the inside probabilities, outside probabilities are approximated by scaled Gaussians
         :math:`\alpha(x_{i:k}) \approx c^{(\alpha)}_{i:k} \mathcal{N}(x_{i:k}; \mu^{(\alpha)}_{i:k},

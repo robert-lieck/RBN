@@ -340,7 +340,7 @@ class DiscreteBinaryNonTerminalTransition(SequentialBinaryTransition, Constraine
             left_inside = inside_chart[self.left_idx][start, split].clone()
             right_inside = inside_chart[self.right_idx][split, end].clone()
             inside_marginals.append(log_sum_exp(self.transition_probabilities.log_p
-                                               + left_inside[:, None, None] + right_inside[None, :, None], dim=(0, 1)))
+                                                + left_inside[:, None, None] + right_inside[None, :, None], dim=(0, 1)))
         return inside_marginals
 
 
