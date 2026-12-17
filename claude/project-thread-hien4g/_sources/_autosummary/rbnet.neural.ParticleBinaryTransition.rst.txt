@@ -1,0 +1,11 @@
+rbnet.neural.ParticleBinaryTransition
+=====================================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ParticleBinaryTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

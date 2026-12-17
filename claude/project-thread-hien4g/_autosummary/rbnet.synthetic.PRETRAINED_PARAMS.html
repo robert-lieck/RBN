@@ -1,0 +1,152 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.synthetic.PRETRAINED_PARAMS &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.synthetic.CPD_PENALTIES" href="rbnet.synthetic.CPD_PENALTIES.html" />
+    <link rel="prev" title="rbnet.synthetic.DATA_PARAMS" href="rbnet.synthetic.DATA_PARAMS.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="rbnet.synthetic.html">rbnet.synthetic</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.NOISE_LEVELS.html">rbnet.synthetic.NOISE_LEVELS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.DATA_PARAMS.html">rbnet.synthetic.DATA_PARAMS</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">rbnet.synthetic.PRETRAINED_PARAMS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.CPD_PENALTIES.html">rbnet.synthetic.CPD_PENALTIES</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.cpd_hc_tree.html">rbnet.synthetic.cpd_hc_tree</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.hierarchical_clustering.html">rbnet.synthetic.hierarchical_clustering</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.sample_sequence.html">rbnet.synthetic.sample_sequence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.tree_scores.html">rbnet.synthetic.tree_scores</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.synthetic.html">rbnet.synthetic</a></li>
+      <li class="breadcrumb-item active">rbnet.synthetic.PRETRAINED_PARAMS</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="rbnet-synthetic-pretrained-params">
+<h1>rbnet.synthetic.PRETRAINED_PARAMS<a class="headerlink" href="#rbnet-synthetic-pretrained-params" title="Link to this heading"></a></h1>
+<dl class="py data">
+<dt class="sig sig-object py" id="rbnet.synthetic.PRETRAINED_PARAMS">
+<span class="sig-prename descclassname"><span class="pre">rbnet.synthetic.</span></span><span class="sig-name descname"><span class="pre">PRETRAINED_PARAMS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{0.01:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[0.03780382,</span> <span class="pre">-0.03780382],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">5.00530539228235,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">0.103497713804245,</span> <span class="pre">'prior_mean':</span> <span class="pre">0.007442277856171131,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">0.8436552882194519,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">-0.001687273383140564,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.63204116},</span> <span class="pre">0.05:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[0.03307785,</span> <span class="pre">-0.03307785],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">5.031387117346463,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">-0.1028837338089943,</span> <span class="pre">'prior_mean':</span> <span class="pre">-0.007745358161628246,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">1.0408804416656494,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">0.04814087226986885,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.63135666},</span> <span class="pre">0.1:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[-0.02768178,</span> <span class="pre">0.02768178],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">4.958527340252313,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">0.09550739824771881,</span> <span class="pre">'prior_mean':</span> <span class="pre">0.5250821709632874,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">0.8863024115562439,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">0.09903469681739807,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.6337793},</span> <span class="pre">0.15:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[-0.0497127,</span> <span class="pre">0.0497127],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">6.378214673834312,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">0.10323083400726318,</span> <span class="pre">'prior_mean':</span> <span class="pre">-0.16925080120563507,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">1.0164692401885986,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">0.1511688530445099,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.62174577},</span> <span class="pre">0.2:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[-0.17434898,</span> <span class="pre">0.17434898],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">5.273876871559483,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">0.10538198798894882,</span> <span class="pre">'prior_mean':</span> <span class="pre">-0.14549808204174042,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">0.9265695214271545,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">0.2024099975824356,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.6340247},</span> <span class="pre">0.25:</span> <span class="pre">{'left_transpositions':</span> <span class="pre">(0,</span> <span class="pre">1),</span> <span class="pre">'log_mixture_weights':</span> <span class="pre">[-0.3180804,</span> <span class="pre">0.3180804],</span> <span class="pre">'multi_terminal_lambda':</span> <span class="pre">5.123067695591797,</span> <span class="pre">'non_term_sqrt_cov':</span> <span class="pre">0.11163070797920227,</span> <span class="pre">'prior_mean':</span> <span class="pre">0.06523402780294418,</span> <span class="pre">'prior_sqrt_cov':</span> <span class="pre">1.0010186433792114,</span> <span class="pre">'right_transpositions':</span> <span class="pre">(0,</span> <span class="pre">0),</span> <span class="pre">'term_trans_sqrt_cov':</span> <span class="pre">0.24559417366981506,</span> <span class="pre">'terminal_log_prob':</span> <span class="pre">-0.6319719}}</span></span><a class="headerlink" href="#rbnet.synthetic.PRETRAINED_PARAMS" title="Link to this definition"></a></dt>
+<dd><p>Parameters of the RBNs trained in the paper (on 10 sequences per noise level); use as
+<code class="docutils literal notranslate"><span class="pre">GaussianRBN(dim=3,</span> <span class="pre">**PRETRAINED_PARAMS[noise])</span></code>.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.synthetic.DATA_PARAMS.html" class="btn btn-neutral float-left" title="rbnet.synthetic.DATA_PARAMS" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.synthetic.CPD_PENALTIES.html" class="btn btn-neutral float-right" title="rbnet.synthetic.CPD_PENALTIES" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

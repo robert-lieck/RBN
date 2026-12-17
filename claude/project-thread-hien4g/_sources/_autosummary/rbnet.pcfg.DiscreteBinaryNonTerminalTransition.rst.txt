@@ -1,0 +1,11 @@
+rbnet.pcfg.DiscreteBinaryNonTerminalTransition
+==============================================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: DiscreteBinaryNonTerminalTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
