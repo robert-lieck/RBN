@@ -287,6 +287,10 @@ def main():
                    help="weight of the contrastive-estimation term log p(Y) - log(p(Y) + sum of p(corrupted Y)) "
                         "(corruptions keep the length: span swaps/moves, same-length substitutions, word swaps)")
     p.add_argument("--n-corrupt", type=int, default=2, help="corrupted copies per sentence for --contrastive")
+    p.add_argument("--contrastive-loss", choices=("ce", "margin"), default="ce",
+                   help="ce: contrastive estimation on per-sentence totals (above); margin: minimise the per-word hinge "
+                        "mean_c max(0, m - (log p(Y) - log p(Y_c)) / n), so no single corruption dominates")
+    p.add_argument("--margin", type=float, default=0.5, help="margin m in nats per word for --contrastive-loss margin")
     p.add_argument("--corrupt-kinds", nargs="*", default=list(SAME_LENGTH_KINDS))
     p.add_argument("--contrastive-eval", type=int, default=0,
                    help="final evaluation: real vs corrupted log p(Y) per corruption kind on this many dev sentences")
@@ -339,7 +343,9 @@ def main():
     history, first, best = [], 1, (-math.inf, 0)
     if os.path.exists(ckpt):
         state = torch.load(ckpt, map_location="cpu")
-        changed = {k: (v, vars(args).get(k)) for k, v in state["args"].items()
+        # arguments added after a checkpoint was written count as having had their default value
+        saved = {k: p.get_default(k) for k in ("contrastive_loss", "margin")} | state["args"]
+        changed = {k: (v, vars(args).get(k)) for k, v in saved.items()
                    if k not in ("epochs", "time_limit", "tree_scores", "k_eval", "eval_reps", "out",
                                  "contrastive_eval") and vars(args).get(k) != v}
         if changed:
@@ -380,9 +386,16 @@ def main():
                 C = corrupted_copies(Xtr, batch, args.n_corrupt, args.corrupt_kinds, rng, Xtr)
                 ll_all = batched_inside(model, torch.cat([Y, torch.as_tensor(C, device=device).flatten(0, 1)]))
                 ll, ll_c = ll_all[:len(batch)], ll_all[len(batch):].view(len(batch), args.n_corrupt)
-                # contrastive estimation: log-probability of the real sentence within {real} + its corruptions
-                ce = ll - torch.logsumexp(torch.cat([ll[:, None], ll_c], 1), 1)
-                total_ce += float(ce.sum())
+                if args.contrastive_loss == "ce":
+                    # contrastive estimation: log-probability of the real sentence within {real} + its corruptions
+                    ce = ll - torch.logsumexp(torch.cat([ll[:, None], ll_c], 1), 1)
+                else:
+                    # per-word hinge, scaled by n so that the per-word normalisation of the loss below leaves it
+                    # per word
+                    n = Y.shape[1]
+                    hinge = torch.relu(args.margin - (ll[:, None] - ll_c) / n).mean(1)
+                    ce = -n * hinge
+                total_ce += float(ce.sum()) if args.contrastive_loss == "ce" else float(hinge.sum())
                 ce_wins += int((ll[:, None] > ll_c).all(1).sum())
             else:
                 ll = batched_inside(model, Y)
@@ -404,7 +417,8 @@ def main():
         res, _ = evaluate(model, dev, Xdev, args.k_eval, args.eval_reps, args.batch_size, device)
         history.append(dict(epoch=epoch, train_ll_per_word=total / words, epoch_time_s=train_time,
                             lr=opt.param_groups[0]["lr"],
-                            **(dict(train_ce=total_ce / len(Xtr), train_ce_real_beats_all=ce_wins / len(Xtr))
+                            **(dict(**{"train_ce" if args.contrastive_loss == "ce" else "train_margin_hinge_per_word":
+                                         total_ce / len(Xtr)}, train_ce_real_beats_all=ce_wins / len(Xtr))
                                if args.contrastive else {}),
                             time_h=(time.time() - t0) / 3600, **{f"dev_{k}": v for k, v in res.items()}))
         print(json.dumps(history[-1]), flush=True)
