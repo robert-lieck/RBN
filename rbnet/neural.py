@@ -363,6 +363,9 @@ class SpanGuide(torch.nn.Module):
     the boundaries themselves (its context), and a mixture density network maps this representation to a distribution
     over the span's latent value. It is trained with :meth:`ParticleRBN.sleep_loss` (on spans of trees sampled from
     the model), so it approximates the posterior marginal of each node under the model.
+
+    With ``model.guide_context = True``, the span representation is also appended to the input of the binary encoder,
+    which then proposes :math:`q(x_{i:k} \mid x_{i:j}, x_{j:k}, Y)` (its ``in_dim`` must be ``2 * dim + 4 * rnn_hidden``).
     """
 
     def __init__(self, obs_dim, dim, rnn_hidden=64, n_components=2, hidden=(64, 64), num_layers=1):
@@ -389,9 +392,13 @@ class SpanGuide(torch.nn.Module):
         :param end: end indices (shape ``(C,)``)
         :return: distribution with batch shape ``(B, C)``
         """
+        return self.head(self.span_features(context, start, end))
+
+    @staticmethod
+    def span_features(context, start, end):
+        """Span representations of shape ``(B, C, 4 * rnn_hidden)`` (content and context, see class description)."""
         f, b = context
-        features = torch.cat([f[:, end] - f[:, start], b[:, start] - b[:, end], f[:, start], b[:, end]], -1)
-        return self.head(features)
+        return torch.cat([f[:, end] - f[:, start], b[:, start] - b[:, end], f[:, start], b[:, end]], -1)
 
     def level(self, context, length):
         """Distributions for all spans of one length, batch shape ``(B, n - length + 1)``."""
@@ -721,6 +728,8 @@ class ParticleRBN(SequentialRBN):
         cell = self._cells[0]
         guide = getattr(self, "guide", None)
         guide_loss, n_guide = 0., 0
+        guide_context = guide is not None and getattr(self, "guide_context", False)
+        bin_spans, bin_ctx = [], []
         term_in, term_out, bin_in, bin_out = [], [], [], []
         for _ in range(n_samples):
             y, tree, latents = self.sample(min_len=min_len, max_len=max_len)
@@ -733,11 +742,17 @@ class ParticleRBN(SequentialRBN):
                 left, right = walk(node[1]), walk(node[2])
                 bin_in.append(torch.cat([latents[left], latents[right]]))
                 bin_out.append(latents[node[0]])
+                bin_spans.append(node[0])
                 return node[0]
 
+            n_bin_before = len(bin_spans)
             walk(tree)
             if guide is not None:
                 context = guide.encode(y[None])
+                if guide_context and len(bin_spans) > n_bin_before:
+                    sp = bin_spans[n_bin_before:]
+                    bin_ctx.append(guide.span_features(context, torch.tensor([a for a, _ in sp], device=y.device),
+                                                       torch.tensor([b for _, b in sp], device=y.device))[0])
                 spans = list(latents)
                 start = torch.tensor([sp[0] for sp in spans], device=y.device)
                 end = torch.tensor([sp[1] for sp in spans], device=y.device)
@@ -746,7 +761,10 @@ class ParticleRBN(SequentialRBN):
                 n_guide += len(spans)
         loss = -cell.terminal_transition.encoder(torch.stack(term_in)).log_prob(torch.stack(term_out)).sum()
         if bin_in:
-            loss = loss - cell.binary_transition.encoder(torch.stack(bin_in)).log_prob(torch.stack(bin_out)).sum()
+            enc_in = torch.stack(bin_in)
+            if guide_context:
+                enc_in = torch.cat([enc_in, torch.cat(bin_ctx)], -1)
+            loss = loss - cell.binary_transition.encoder(enc_in).log_prob(torch.stack(bin_out)).sum()
         loss = loss / (len(term_in) + len(bin_in))
         if guide is not None:
             loss = loss + guide_loss / n_guide
@@ -1039,11 +1057,12 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
     guide = getattr(model, "guide", None)
     if guide is not None:
         guide_prob = float(getattr(model, "guide_prob", 0.5))
-        if not 0 < guide_prob <= 1:
-            raise ValueError(f"guide_prob must be in (0, 1] (got {guide_prob})")
+        if not 0 <= guide_prob <= 1 or (guide_prob == 0 and not getattr(model, "guide_context", False)):
+            raise ValueError(f"guide_prob must be in (0, 1], or in [0, 1] with guide_context (got {guide_prob})")
         context = guide.encode(Y)
+    guide_context = guide is not None and getattr(model, "guide_context", False)
     q = term.encoder(Y)                                                      # batch (B, n)
-    if guide is None:
+    if guide is None or guide_prob == 0:
         x = q.rsample((term.n_particles,))                                   # (Kt, B, n, D)
         log_q = _proposal_log_prob(q, x)
     else:
@@ -1074,8 +1093,13 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
         P = a.shape[-1]
         children = torch.cat([xl.gather(3, a[..., None].expand(-1, -1, -1, -1, D)),
                               xr.gather(3, b[..., None].expand(-1, -1, -1, -1, D))], -1)       # (B, S, C, P, 2D)
-        q = binary.encoder(children)
-        if guide is None:
+        if guide_context:
+            start = torch.arange(C, device=dev)
+            feats = guide.span_features(context, start, start + length)              # (B, C, F)
+            q = binary.encoder(torch.cat([children, feats[:, None, :, None].expand(B, S, C, P, -1)], -1))
+        else:
+            q = binary.encoder(children)
+        if guide is None or guide_prob == 0:
             x = q.rsample()                                                  # (B, S, C, P, D)
             log_q = _proposal_log_prob(q, x)
         else:

@@ -153,9 +153,19 @@ def pretrain_from_truth(neural, gt, steps, n_seqs=2000, lr=3e-3, min_len=4, max_
 
 def add_guide(model, args):
     """Attach a :class:`~rbnet.neural.SpanGuide` (sequence-level proposal) to the model if requested."""
-    if args.guide:
+    if args.guide or args.guide_context:
         model.guide = SpanGuide(args.dim, model.dim, rnn_hidden=args.guide_hidden, hidden=tuple(args.hidden))
-        model.guide_prob = args.guide_prob
+        model.guide_prob = args.guide_prob if args.guide else 0.
+    if args.guide_context:
+        # binary encoder that also sees the span representation; its skip path averages the children only
+        d, F = model.dim, 4 * args.guide_hidden
+        enc = ConditionalMixtureDiagGaussian(2 * d + F, d, 2, hidden=tuple(args.hidden))
+        if args.residual_encoders:
+            enc.skip = torch.cat([ConditionalDiagGaussian._skip_matrix(2 * d, d), torch.zeros(d, F)], 1)
+        model._cells[0].binary_transition.encoder = enc
+        model.guide_context = True
+    if args.pairs_factor > 1:
+        model._cells[0].binary_transition.pairs_factor = args.pairs_factor
 
 
 def main():
@@ -194,6 +204,10 @@ def main():
                         help="add a per-span guide q(x | Y) (bidirectional LSTM) as a proposal, mixed with the encoders")
     parser.add_argument("--guide-prob", type=float, default=0.5, help="probability of proposing from the guide")
     parser.add_argument("--guide-hidden", type=int, default=64, help="LSTM size of the guide")
+    parser.add_argument("--guide-context", action="store_true",
+                        help="feed the guide's span representation into the binary encoder (without --guide: the "
+                             "guide is only used for this, not sampled from)")
+    parser.add_argument("--pairs-factor", type=int, default=1, help="child pairs per particle and split point")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()

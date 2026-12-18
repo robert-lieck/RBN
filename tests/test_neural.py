@@ -356,3 +356,23 @@ class TestSpanGuide(TestCase):
         model.sleep_loss(n_samples=3, max_len=5).backward()
         for name, p in model.guide.named_parameters():
             self.assertIsNotNone(p.grad, name)
+
+    def test_guide_context_encoder(self):
+        from rbnet.neural import SpanGuide, ConditionalMixtureDiagGaussian, batched_inside
+        torch.manual_seed(3)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        model = ParticleRBN.linear_gaussian(2, n_particles=128, **stds)
+        Y = torch.stack([model.sample(4, 4)[0] for _ in range(3)])
+        exact = torch.stack([exact_linear_gaussian_log_likelihood(y, **stds) for y in Y])
+        model.guide = SpanGuide(2, 2, rnn_hidden=4, hidden=(8,))
+        model.guide_prob, model.guide_context = 0., True
+        enc = ConditionalMixtureDiagGaussian(4 + 16, 2, 2, hidden=(8,))
+        enc.skip = torch.cat([torch.tensor([[0.5, 0., 0.5, 0.], [0., 0.5, 0., 0.5]]), torch.zeros(2, 16)], 1)
+        model._cells[0].binary_transition.encoder = enc
+        with torch.no_grad():
+            est = torch.stack([batched_inside(model, Y) for _ in range(40)])
+        self.assertTrue(torch.allclose(torch.logsumexp(est, 0) - math.log(40), exact, atol=0.25),
+                        torch.logsumexp(est, 0) - math.log(40) - exact)
+        model.sleep_loss(n_samples=3, min_len=3, max_len=5).backward()
+        self.assertIsNotNone(enc.net[0].weight.grad)
+        self.assertIsNotNone(model.guide.rnn.weight_ih_l0.grad)
