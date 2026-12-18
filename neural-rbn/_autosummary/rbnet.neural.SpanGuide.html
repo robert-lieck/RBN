@@ -114,6 +114,8 @@ by the differences of the forward and backward states at its boundaries (its con
 the boundaries themselves (its context), and a mixture density network maps this representation to a distribution
 over the span’s latent value. It is trained with <a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sleep_loss" title="rbnet.neural.ParticleRBN.sleep_loss"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.sleep_loss()</span></code></a> (on spans of trees sampled from
 the model), so it approximates the posterior marginal of each node under the model.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">model.guide_context</span> <span class="pre">=</span> <span class="pre">True</span></code>, the span representation is also appended to the input of the binary encoder,
+which then proposes <img class="math" src="../_images/math/2f21ed8b07b0f06476a1275925117a6d7ee3e540.svg" alt="q(x_{i:k} \mid x_{i:j}, x_{j:k}, Y)"/> (its <code class="docutils literal notranslate"><span class="pre">in_dim</span></code> must be <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">dim</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">*</span> <span class="pre">rnn_hidden</span></code>).</p>
 <p>Initialize internal Module state, shared by both nn.Module and ScriptModule.</p>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Public Data Attributes:</p>
@@ -144,7 +146,10 @@ the model), so it approximates the posterior marginal of each node under the mod
 <tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.SpanGuide.span_distribution" title="rbnet.neural.SpanGuide.span_distribution"><code class="xref py py-obj docutils literal notranslate"><span class="pre">span_distribution</span></code></a>(context, start, end)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.SpanGuide.level" title="rbnet.neural.SpanGuide.level"><code class="xref py py-obj docutils literal notranslate"><span class="pre">level</span></code></a>(context, length)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.SpanGuide.span_features" title="rbnet.neural.SpanGuide.span_features"><code class="xref py py-obj docutils literal notranslate"><span class="pre">span_features</span></code></a>(context, start, end)</p></td>
+<td><p>Span representations of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">4</span> <span class="pre">*</span> <span class="pre">rnn_hidden)</span></code> (content and context, see class description).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.SpanGuide.level" title="rbnet.neural.SpanGuide.level"><code class="xref py py-obj docutils literal notranslate"><span class="pre">level</span></code></a>(context, length)</p></td>
 <td><p>Distributions for all spans of one length, batch shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">n</span> <span class="pre">-</span> <span class="pre">length</span> <span class="pre">+</span> <span class="pre">1)</span></code>.</p></td>
 </tr>
 </tbody>
@@ -429,6 +434,12 @@ the model), so it approximates the posterior marginal of each node under the mod
 <dd class="field-even"><p>distribution with batch shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C)</span></code></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.neural.SpanGuide.span_features">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">span_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">context</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#SpanGuide.span_features"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.SpanGuide.span_features" title="Link to this definition"></a></dt>
+<dd><p>Span representations of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">4</span> <span class="pre">*</span> <span class="pre">rnn_hidden)</span></code> (content and context, see class description).</p>
 </dd></dl>
 
 </dd></dl>
