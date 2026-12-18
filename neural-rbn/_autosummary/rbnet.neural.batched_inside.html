@@ -129,6 +129,11 @@ Returned charts must not be modified in place before the backward pass.</p></li>
 <dd class="field-even"><p>estimated log-likelihoods of shape <code class="docutils literal notranslate"><span class="pre">(B,)</span></code></p>
 </dd>
 </dl>
+<p>If the model has a <a class="reference internal" href="rbnet.neural.SpanGuide.html#rbnet.neural.SpanGuide" title="rbnet.neural.SpanGuide"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpanGuide</span></code></a> as attribute <code class="docutils literal notranslate"><span class="pre">guide</span></code>, particles are drawn from the defensive mixture
+<img class="math" src="../_images/math/29a80436c61474d95c40c1792e8dc4a7d85be1c6.svg" alt="(1 - \alpha)\,q + \alpha\,q_{\text{guide}}"/> of the encoder and the guide, with
+<img class="math" src="../_images/math/2f5aa019312e1bbc969deab8dca8b00f76025404.svg" alt="\alpha"/> = <code class="docutils literal notranslate"><span class="pre">model.guide_prob</span></code> (default 0.5), and weighted with the mixture density. The estimator stays
+unbiased; samples and proposal densities then carry no gradient (encoders and guide are trained with
+<a class="reference internal" href="rbnet.neural.ParticleRBN.html#rbnet.neural.ParticleRBN.sleep_loss" title="rbnet.neural.ParticleRBN.sleep_loss"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ParticleRBN.sleep_loss()</span></code></a>).</p>
 </dd></dl>
 
 </section>

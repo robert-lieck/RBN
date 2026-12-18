@@ -222,6 +222,9 @@ for by the weights.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="rbnet.neural.SignFlipGaussian.html#rbnet.neural.SignFlipGaussian" title="rbnet.neural.SignFlipGaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SignFlipGaussian</span></code></a>(dim, std, flip_prob[, ...])</p></td>
 <td><p>Observation model (or proposal) with a discrete ambiguity: with probability <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">-</span> <span class="pre">flip_prob</span></code> the output is <img class="math" src="../_images/math/8e484b43b7cc6b8178353cc4119e2cd5a3b76de4.svg" alt="\mathcal{N}(c, \sigma^2)"/>, otherwise <img class="math" src="../_images/math/2096d1d3a07c9bffcd8c6e71daa6da6c61077428.svg" alt="\mathcal{N}(F c, \sigma^2)"/> where <img class="math" src="../_images/math/df00656702b70b4b6f7ffbf6a9aa9a334bab1914.svg" alt="F"/> flips the sign of <code class="docutils literal notranslate"><span class="pre">flip_dims</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.neural.SpanGuide.html#rbnet.neural.SpanGuide" title="rbnet.neural.SpanGuide"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpanGuide</span></code></a>(obs_dim, dim[, rnn_hidden, ...])</p></td>
+<td><p>Amortised per-span posterior guide <img class="math" src="../_images/math/9215bc26f7ca83ecf25bcf655f397e1615cadbc2.svg" alt="q(x_{i:j} \mid Y)"/>, used as an additional proposal in <a class="reference internal" href="rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a> (attach it as <code class="docutils literal notranslate"><span class="pre">model.guide</span></code>).</p></td>
+</tr>
 </tbody>
 </table>
 </section>

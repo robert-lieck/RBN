@@ -1,0 +1,11 @@
+rbnet.neural.SpanGuide
+======================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: SpanGuide
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

@@ -576,8 +576,9 @@ is drawn proportional to its weight times the prior. This is an approximate post
 <dd><p>Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and
 latent values from the generative model (decoders and prior) and return the average negative log-likelihood of
 the true parents under the encoders, <img class="math" src="../_images/math/4aa0446b387c3ff56f049912ebfe9d8a1e145bfb.svg" alt="-\log q_T(x \mid y)"/> for terminal transitions and
-<img class="math" src="../_images/math/f3fad1c51bef65790cd03bf9f90e0ebf2d864e2f.svg" alt="-\log q_N(x \mid x_L, x_R)"/> for non-terminal transitions. Only encoder parameters receive gradients
-(samples are drawn without gradients).</p>
+<img class="math" src="../_images/math/f3fad1c51bef65790cd03bf9f90e0ebf2d864e2f.svg" alt="-\log q_N(x \mid x_L, x_R)"/> for non-terminal transitions. If the model has a <a class="reference internal" href="rbnet.neural.SpanGuide.html#rbnet.neural.SpanGuide" title="rbnet.neural.SpanGuide"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpanGuide</span></code></a> as
+attribute <code class="docutils literal notranslate"><span class="pre">guide</span></code>, its loss <img class="math" src="../_images/math/0d339c6599e002f4dc24829960e1259261e718b2.svg" alt="-\log q(x_{i:j} \mid Y)"/> (averaged over all nodes) is added. Only encoder
+and guide parameters receive gradients (samples are drawn without gradients).</p>
 </dd></dl>
 
 <dl class="py method">

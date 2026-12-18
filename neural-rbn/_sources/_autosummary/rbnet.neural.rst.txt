@@ -46,6 +46,7 @@ rbnet.neural
       ParticleSet
       ParticleTerminalTransition
       SignFlipGaussian
+      SpanGuide
    
    
 
