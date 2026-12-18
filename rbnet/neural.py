@@ -607,6 +607,11 @@ class ParticleRBN(SequentialRBN):
         super().__init__(cells=[cell], prior=ParticlePrior(dim) if prior is None else prior)
         self.dim, self.obs_dim = dim, obs_dim
 
+    def inside(self, *args, **kwargs):
+        """As :meth:`rbnet.base.RBN.inside` (does not use a :class:`SpanGuide`; see :func:`batched_inside`)."""
+        _check_no_guide_context(self, "ParticleRBN.inside")
+        return super().inside(*args, **kwargs)
+
     @classmethod
     def neural(cls, dim, obs_dim=None, hidden=(64, 64), state_dependent_std=False, init_std=1.,
                decoder_init_std=None, **kwargs):
@@ -998,6 +1003,11 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
     return out._replace(log_w=out.log_w - sel_log_pi - k_g.log())
 
 
+def _check_no_guide_context(model, name):
+    if getattr(model, "guide", None) is not None and getattr(model, "guide_context", False):
+        raise NotImplementedError(f"{name} does not support guide_context (use batched_inside)")
+
+
 def _defensive_mixture(x_q, log_q, x_g, log_g, guide_prob):
     """
     Sample from the defensive mixture ``(1 - guide_prob) q + guide_prob g``, given samples ``x_q`` and ``x_g`` of
@@ -1095,7 +1105,8 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
                               xr.gather(3, b[..., None].expand(-1, -1, -1, -1, D))], -1)       # (B, S, C, P, 2D)
         if guide_context:
             start = torch.arange(C, device=dev)
-            feats = guide.span_features(context, start, start + length)              # (B, C, F)
+            # detached: the guide is trained with sleep_loss only, not through the importance weights
+            feats = guide.span_features(context, start, start + length).detach()     # (B, C, F)
             q = binary.encoder(torch.cat([children, feats[:, None, :, None].expand(B, S, C, P, -1)], -1))
         else:
             q = binary.encoder(children)
@@ -1176,6 +1187,7 @@ def tree_log_likelihood(model: "ParticleRBN", Y, tree):
      node is ``((start, end), left, right)``
     :return: scalar tensor
     """
+    _check_no_guide_context(model, "tree_log_likelihood")
     cell = model._cells[0]
     var, term, binary = cell.variable, cell.terminal_transition, cell.binary_transition
     if binary.all_pairs:
@@ -1277,6 +1289,7 @@ def batched_wake_loss(model: "ParticleRBN", Y, charts):
     :param charts: list of :class:`BatchedChart` returned by :func:`batched_inside` with ``return_charts=True``
     :return: scalar loss (average over cells with at least one non-zero weight)
     """
+    _check_no_guide_context(model, "batched_wake_loss")
     cell = model._cells[0]
     kwargs = model._factory_kwargs()
     Y = (Y.to(**kwargs) if torch.is_tensor(Y) else torch.as_tensor(np.asarray(Y, dtype=np.float64)).to(**kwargs))

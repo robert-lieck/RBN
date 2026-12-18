@@ -213,6 +213,10 @@ def main():
     args = parser.parse_args()
     if args.encoder_objective != "sleep" and args.batch_size <= 1:
         parser.error("--encoder-objective wake/wake-sleep needs --batch-size > 1")
+    if (args.guide or args.guide_context) and (args.encoder_objective == "wake" or args.batch_size <= 1):
+        parser.error("--guide/--guide-context need sleep-phase training (sleep or wake-sleep) and --batch-size > 1")
+    if args.guide_context and (args.pretrain_truth_steps or args.encoder_objective != "sleep"):
+        parser.error("--guide-context does not support --pretrain-truth-steps or wake-phase encoder training")
     if args.quick:
         args.n_train, args.n_test, args.epochs, args.k_eval, args.k_train = 32, 8, 1, 64, 16
     torch.set_num_threads(args.threads)
@@ -239,6 +243,7 @@ def main():
     if not args.skip_ground_truth:
         gt = ground_truth(args.noise, args.k_train, residual=args.residual_encoders, dim=args.dim).to(device)
         add_guide(gt, args)
+        gt.to(device)
         results["gt_train"] = train(gt, [y for y, _ in train_data],
                                     args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3),
                                     args.lr, args.k_train, name="GT encoders", batch_size=args.batch_size,
