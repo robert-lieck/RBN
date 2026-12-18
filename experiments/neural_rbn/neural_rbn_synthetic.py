@@ -28,7 +28,7 @@ import torch
 from torch.distributions import Categorical, Independent, MixtureSameFamily, Normal
 
 from rbnet.gaussian import GaussianRBN
-from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
+from rbnet.neural import ParticleRBN, ConditionalDiagGaussian, ConditionalMixtureDiagGaussian, SpanGuide
 from rbnet.synthetic import sample_sequence
 
 from neural_rbn_toy import FunctionGaussian, train, evaluate_particle, evaluate_gaussian
@@ -151,6 +151,13 @@ def pretrain_from_truth(neural, gt, steps, n_seqs=2000, lr=3e-3, min_len=4, max_
             print(f"[pretrain from truth] step {step}: loss {loss.item():.3f}", flush=True)
 
 
+def add_guide(model, args):
+    """Attach a :class:`~rbnet.neural.SpanGuide` (sequence-level proposal) to the model if requested."""
+    if args.guide:
+        model.guide = SpanGuide(args.dim, model.dim, rnn_hidden=args.guide_hidden, hidden=tuple(args.hidden))
+        model.guide_prob = args.guide_prob
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--noise", type=float, default=0.1)
@@ -183,6 +190,10 @@ def main():
     parser.add_argument("--encoder-objective", default="sleep", choices=["sleep", "wake", "wake-sleep"])
     parser.add_argument("--no-residual-encoders", dest="residual_encoders", action="store_false",
                         help="mixture encoder means without the skip path from the (averaged) input")
+    parser.add_argument("--guide", action="store_true",
+                        help="add a per-span guide q(x | Y) (bidirectional LSTM) as a proposal, mixed with the encoders")
+    parser.add_argument("--guide-prob", type=float, default=0.5, help="probability of proposing from the guide")
+    parser.add_argument("--guide-hidden", type=int, default=64, help="LSTM size of the guide")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
@@ -213,6 +224,7 @@ def main():
     torch.manual_seed(args.model_seed)
     if not args.skip_ground_truth:
         gt = ground_truth(args.noise, args.k_train, residual=args.residual_encoders, dim=args.dim).to(device)
+        add_guide(gt, args)
         results["gt_train"] = train(gt, [y for y, _ in train_data],
                                     args.gt_epochs if args.gt_epochs is not None else max(1, args.epochs // 3),
                                     args.lr, args.k_train, name="GT encoders", batch_size=args.batch_size,
@@ -235,6 +247,7 @@ def main():
                                                                       residual=args.residual_encoders and d % D == 0)
     cell.binary_transition.encoder = ConditionalMixtureDiagGaussian(2 * d, d, 2, hidden=hidden,
                                                                     residual=args.residual_encoders)
+    add_guide(neural, args)
     if args.decoder_max_std is not None:
         cell.binary_transition.decoder = MaxStd(cell.binary_transition.decoder, args.decoder_max_std)
     neural.to(device)

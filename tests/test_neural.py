@@ -328,3 +328,31 @@ class TestBatched(TestCase):
         loss2.backward()
         self.assertTrue(torch.isfinite(loss2))
         self.assertTrue(all(torch.isfinite(p.grad).all() for p in cell.binary_transition.encoder.parameters()))
+
+
+class TestSpanGuide(TestCase):
+
+    def test_guided_inside_unbiased(self):
+        from rbnet.neural import SpanGuide, batched_inside
+        torch.manual_seed(1)
+        stds = dict(term_std=0.3, left_std=0.5, right_std=0.4)
+        model = ParticleRBN.linear_gaussian(2, n_particles=128, **stds)
+        Y = torch.stack([model.sample(5, 5)[0] for _ in range(4)])
+        exact = torch.stack([exact_linear_gaussian_log_likelihood(y, **stds) for y in Y])
+        model.guide = SpanGuide(2, 2, rnn_hidden=8, hidden=(8,))
+        model.guide_prob = 0.3
+        with torch.no_grad():
+            est = torch.stack([batched_inside(model, Y) for _ in range(40)])
+        self.assertTrue(torch.allclose(torch.logsumexp(est, 0) - math.log(40), exact, atol=0.2),
+                        torch.logsumexp(est, 0) - math.log(40) - exact)
+        model.guide_prob = 0.
+        self.assertRaises(ValueError, batched_inside, model, Y)
+
+    def test_guide_sleep_loss(self):
+        from rbnet.neural import SpanGuide
+        torch.manual_seed(0)
+        model = ParticleRBN.neural(dim=2, hidden=(8,), n_particles=8)
+        model.guide = SpanGuide(2, 2, rnn_hidden=4, hidden=(4,))
+        model.sleep_loss(n_samples=3, max_len=5).backward()
+        for name, p in model.guide.named_parameters():
+            self.assertIsNotNone(p.grad, name)

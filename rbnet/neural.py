@@ -354,6 +354,52 @@ def _proposal_log_prob(q, x):
     return log_q if getattr(q, "reparameterised", True) else log_q.detach()
 
 
+class SpanGuide(torch.nn.Module):
+    r"""
+    Amortised per-span posterior guide :math:`q(x_{i:j} \mid Y)`, used as an additional proposal in
+    :func:`batched_inside` (attach it as ``model.guide``). Unlike the encoders, which propose a node from its children
+    only, the guide sees the whole sequence: a bidirectional LSTM reads :math:`Y`, a span :math:`i{:}j` is represented
+    by the differences of the forward and backward states at its boundaries (its content) together with the states at
+    the boundaries themselves (its context), and a mixture density network maps this representation to a distribution
+    over the span's latent value. It is trained with :meth:`ParticleRBN.sleep_loss` (on spans of trees sampled from
+    the model), so it approximates the posterior marginal of each node under the model.
+    """
+
+    def __init__(self, obs_dim, dim, rnn_hidden=64, n_components=2, hidden=(64, 64), num_layers=1):
+        super().__init__()
+        self.rnn_hidden = rnn_hidden
+        self.rnn = torch.nn.LSTM(obs_dim, rnn_hidden, num_layers=num_layers, batch_first=True, bidirectional=True)
+        self.head = ConditionalMixtureDiagGaussian(4 * rnn_hidden, dim, n_components, hidden=hidden)
+
+    def encode(self, Y):
+        """
+        :param Y: observations of shape ``(B, n, obs_dim)``
+        :return: context ``(f, b)``: forward states ``f[:, k]`` after the first ``k`` observations and backward states
+         ``b[:, k]`` of observations ``k, ..., n - 1`` (both of shape ``(B, n + 1, rnn_hidden)``, zero at the ends)
+        """
+        h, _ = self.rnn(Y)
+        H = self.rnn_hidden
+        zeros = h.new_zeros(h.shape[0], 1, H)
+        return torch.cat([zeros, h[..., :H]], 1), torch.cat([h[..., H:], zeros], 1)
+
+    def span_distribution(self, context, start, end):
+        """
+        :param context: as returned by :meth:`encode`
+        :param start: start indices (long tensor of shape ``(C,)``)
+        :param end: end indices (shape ``(C,)``)
+        :return: distribution with batch shape ``(B, C)``
+        """
+        f, b = context
+        features = torch.cat([f[:, end] - f[:, start], b[:, start] - b[:, end], f[:, start], b[:, end]], -1)
+        return self.head(features)
+
+    def level(self, context, length):
+        """Distributions for all spans of one length, batch shape ``(B, n - length + 1)``."""
+        n = context[0].shape[1] - 1
+        start = torch.arange(n - length + 1, device=context[0].device)
+        return self.span_distribution(context, start, start + length)
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 # RBN components
 # ----------------------------------------------------------------------------------------------------------------------
@@ -668,10 +714,13 @@ class ParticleRBN(SequentialRBN):
         Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and
         latent values from the generative model (decoders and prior) and return the average negative log-likelihood of
         the true parents under the encoders, :math:`-\log q_T(x \mid y)` for terminal transitions and
-        :math:`-\log q_N(x \mid x_L, x_R)` for non-terminal transitions. Only encoder parameters receive gradients
-        (samples are drawn without gradients).
+        :math:`-\log q_N(x \mid x_L, x_R)` for non-terminal transitions. If the model has a :class:`SpanGuide` as
+        attribute ``guide``, its loss :math:`-\log q(x_{i:j} \mid Y)` (averaged over all nodes) is added. Only encoder
+        and guide parameters receive gradients (samples are drawn without gradients).
         """
         cell = self._cells[0]
+        guide = getattr(self, "guide", None)
+        guide_loss, n_guide = 0., 0
         term_in, term_out, bin_in, bin_out = [], [], [], []
         for _ in range(n_samples):
             y, tree, latents = self.sample(min_len=min_len, max_len=max_len)
@@ -687,10 +736,21 @@ class ParticleRBN(SequentialRBN):
                 return node[0]
 
             walk(tree)
+            if guide is not None:
+                context = guide.encode(y[None])
+                spans = list(latents)
+                start = torch.tensor([sp[0] for sp in spans], device=y.device)
+                end = torch.tensor([sp[1] for sp in spans], device=y.device)
+                guide_loss = guide_loss - guide.span_distribution(context, start, end).log_prob(
+                    torch.stack([latents[sp] for sp in spans])[None]).sum()
+                n_guide += len(spans)
         loss = -cell.terminal_transition.encoder(torch.stack(term_in)).log_prob(torch.stack(term_out)).sum()
         if bin_in:
             loss = loss - cell.binary_transition.encoder(torch.stack(bin_in)).log_prob(torch.stack(bin_out)).sum()
-        return loss / (len(term_in) + len(bin_in))
+        loss = loss / (len(term_in) + len(bin_in))
+        if guide is not None:
+            loss = loss + guide_loss / n_guide
+        return loss
 
     @torch.no_grad()
     def sample_tree(self, generator=None):
@@ -920,6 +980,20 @@ def batched_resample(pool: BatchedChart, K, alpha=1., min_per_group=1, n_groups=
     return out._replace(log_w=out.log_w - sel_log_pi - k_g.log())
 
 
+def _defensive_mixture(x_q, log_q, x_g, log_g, guide_prob):
+    """
+    Sample from the defensive mixture ``(1 - guide_prob) q + guide_prob g``, given samples ``x_q`` and ``x_g`` of
+    the same shape from both components and functions ``log_q``, ``log_g`` returning their log-densities. Returns
+    the samples and their mixture log-density (both detached: the guide is trained separately).
+    """
+    use_guide = torch.rand(x_q.shape[:-1], device=x_q.device) < guide_prob
+    x = torch.where(use_guide[..., None], x_g, x_q).detach()
+    log_mix = math.log(guide_prob) + log_g(x)
+    if guide_prob < 1:
+        log_mix = torch.logaddexp(math.log1p(-guide_prob) + log_q(x), log_mix)
+    return x, log_mix.detach()
+
+
 def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=False):
     r"""
     Batched particle inside pass for a :class:`ParticleRBN`: same estimator as :meth:`ParticleRBN.inside` (terminal
@@ -938,6 +1012,12 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
      provided all kernels are deterministic (a recomputation that selects different particles raises an error).
      Returned charts must not be modified in place before the backward pass.
     :return: estimated log-likelihoods of shape ``(B,)``
+
+    If the model has a :class:`SpanGuide` as attribute ``guide``, particles are drawn from the defensive mixture
+    :math:`(1 - \alpha)\,q + \alpha\,q_{\text{guide}}` of the encoder and the guide, with
+    :math:`\alpha` = ``model.guide_prob`` (default 0.5), and weighted with the mixture density. The estimator stays
+    unbiased; samples and proposal densities then carry no gradient (encoders and guide are trained with
+    :meth:`ParticleRBN.sleep_loss`).
     """
     cell = model._cells[0]
     var, term, binary = cell.variable, cell.terminal_transition, cell.binary_transition
@@ -956,9 +1036,21 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
     log_p_term = torch.nn.functional.logsigmoid(cell.terminal_logit)
     log_p_non_term = torch.nn.functional.logsigmoid(-cell.terminal_logit)
     # level 1: terminal proposals
+    guide = getattr(model, "guide", None)
+    if guide is not None:
+        guide_prob = float(getattr(model, "guide_prob", 0.5))
+        if not 0 < guide_prob <= 1:
+            raise ValueError(f"guide_prob must be in (0, 1] (got {guide_prob})")
+        context = guide.encode(Y)
     q = term.encoder(Y)                                                      # batch (B, n)
-    x = q.rsample((term.n_particles,))                                       # (Kt, B, n, D)
-    log_w = (term.decoder(x).log_prob(Y.expand(term.n_particles, -1, -1, -1)) - _proposal_log_prob(q, x)
+    if guide is None:
+        x = q.rsample((term.n_particles,))                                   # (Kt, B, n, D)
+        log_q = _proposal_log_prob(q, x)
+    else:
+        g = guide.level(context, 1)                                          # batch (B, n)
+        x, log_q = _defensive_mixture(q.sample((term.n_particles,)), q.log_prob,
+                                      g.sample((term.n_particles,)), g.log_prob, guide_prob)
+    log_w = (term.decoder(x).log_prob(Y.expand(term.n_particles, -1, -1, -1)) - log_q
              - math.log(term.n_particles) + log_p_term)
     x, log_w = x.permute(1, 2, 0, 3), log_w.permute(1, 2, 0)                 # (B, n, Kt, D)
     minus_one = torch.full(log_w.shape, -1, dtype=torch.long, device=dev)
@@ -983,8 +1075,16 @@ def batched_inside(model: "ParticleRBN", Y, return_charts=False, checkpoint=Fals
         children = torch.cat([xl.gather(3, a[..., None].expand(-1, -1, -1, -1, D)),
                               xr.gather(3, b[..., None].expand(-1, -1, -1, -1, D))], -1)       # (B, S, C, P, 2D)
         q = binary.encoder(children)
-        x = q.rsample()                                                      # (B, S, C, P, D)
-        log_w = (binary.decoder(x).log_prob(children) - _proposal_log_prob(q, x)
+        if guide is None:
+            x = q.rsample()                                                  # (B, S, C, P, D)
+            log_q = _proposal_log_prob(q, x)
+        else:
+            g = guide.level(context, length)                                 # batch (B, C)
+            # guide samples drawn as (S, P, B, C, D) and moved to the layout (B, S, C, P, D)
+            x, log_q = _defensive_mixture(
+                q.sample(), q.log_prob, g.sample((S, P)).permute(2, 0, 3, 1, 4),
+                lambda v: g.log_prob(v.permute(1, 3, 0, 2, 4)).permute(2, 0, 3, 1), guide_prob)
+        log_w = (binary.decoder(x).log_prob(children) - log_q
                  + wl.gather(3, a) + wr.gather(3, b) + math.log(Kl * Kr / P) + log_p_non_term)
         split = (torch.arange(C, device=dev)[None, :] + torch.arange(1, length, device=dev)[:, None])  # (S, C)
         split = split[None, :, :, None].expand(B, S, C, P)

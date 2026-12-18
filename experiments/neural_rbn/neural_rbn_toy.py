@@ -145,7 +145,8 @@ def train(model, data, epochs, lr, k_train, log_every=1, name="", params=None, p
                 ll = ll.sum()
             n_obs = sum(len(s) for s in batch)
             loss = -ll / n_obs
-            loss.backward()
+            if loss.requires_grad:  # not the case if nothing but encoders/guide (trained separately) is learned
+                loss.backward()
             if encoder_objective != "iwae":
                 cell = model._cells[0]
                 encoder_params = (list(cell.terminal_transition.encoder.parameters()) +
