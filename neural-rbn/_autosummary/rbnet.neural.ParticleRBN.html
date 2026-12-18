@@ -109,7 +109,7 @@
 <dd><p>Bases: <a class="reference internal" href="rbnet.sequential.SequentialRBN.html#rbnet.sequential.SequentialRBN" title="rbnet.sequential.SequentialRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">SequentialRBN</span></code></a></p>
 <p>An RBN with a single continuous non-terminal variable type of dimensionality <code class="docutils literal notranslate"><span class="pre">dim</span></code> that generates
 <code class="docutils literal notranslate"><span class="pre">obs_dim</span></code>-dimensional observations, with arbitrary transition densities and particle-based inside computation.
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code> returns the estimated marginal <em>log</em>-likelihood <img class="math" src="../_images/math/2ca977d5d6289f14a09c03470a35ba09024c951a.svg" alt="\log\hat{p}(Y)"/>.</p>
+<a class="reference internal" href="#rbnet.neural.ParticleRBN.inside" title="rbnet.neural.ParticleRBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> returns the estimated marginal <em>log</em>-likelihood <img class="math" src="../_images/math/2ca977d5d6289f14a09c03470a35ba09024c951a.svg" alt="\log\hat{p}(Y)"/>.</p>
 <p>Use <a class="reference internal" href="#rbnet.neural.ParticleRBN.neural" title="rbnet.neural.ParticleRBN.neural"><code class="xref py py-meth docutils literal notranslate"><span class="pre">neural()</span></code></a> or <a class="reference internal" href="#rbnet.neural.ParticleRBN.linear_gaussian" title="rbnet.neural.ParticleRBN.linear_gaussian"><code class="xref py py-meth docutils literal notranslate"><span class="pre">linear_gaussian()</span></code></a> to construct instances.</p>
 <div class="autoclasstoc docutils container">
 <p class="rubric">Public Data Attributes:</p>
@@ -166,25 +166,28 @@
 <tr class="row-odd"><td><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">__init__</span></code>(dim, obs_dim, terminal_decoder, ...)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.neural" title="rbnet.neural.ParticleRBN.neural"><code class="xref py py-obj docutils literal notranslate"><span class="pre">neural</span></code></a>(dim[, obs_dim, hidden, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.inside" title="rbnet.neural.ParticleRBN.inside"><code class="xref py py-obj docutils literal notranslate"><span class="pre">inside</span></code></a>(*args, **kwargs)</p></td>
+<td><p>As <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">rbnet.base.RBN.inside()</span></code></a> (does not use a <a class="reference internal" href="rbnet.neural.SpanGuide.html#rbnet.neural.SpanGuide" title="rbnet.neural.SpanGuide"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpanGuide</span></code></a>; see <a class="reference internal" href="rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.neural" title="rbnet.neural.ParticleRBN.neural"><code class="xref py py-obj docutils literal notranslate"><span class="pre">neural</span></code></a>(dim[, obs_dim, hidden, ...])</p></td>
 <td><p>Neural RBN: all decoders and encoders are MLPs with Gaussian outputs (see <a class="reference internal" href="rbnet.neural.ConditionalDiagGaussian.html#rbnet.neural.ConditionalDiagGaussian" title="rbnet.neural.ConditionalDiagGaussian"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConditionalDiagGaussian</span></code></a>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.linear_gaussian" title="rbnet.neural.ParticleRBN.linear_gaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">linear_gaussian</span></code></a>(dim, term_std, left_std, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.linear_gaussian" title="rbnet.neural.ParticleRBN.linear_gaussian"><code class="xref py py-obj docutils literal notranslate"><span class="pre">linear_gaussian</span></code></a>(dim, term_std, left_std, ...)</p></td>
 <td><p>Linear-Gaussian RBN with identity maps, equivalent to <a class="reference internal" href="rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> with isotropic or diagonal covariances: <img class="math" src="../_images/math/60c44773068fa6ec23cd6d3946cff4710f501377.svg" alt="x_{i:j} \sim \mathcal{N}(x_{i:k}, \sigma_L^2)"/>, <img class="math" src="../_images/math/5ce5ae2ae3d8257cd08e1516dd5c7e735730fd4c.svg" alt="x_{j:k} \sim \mathcal{N}(x_{i:k}, \sigma_R^2)"/>, <img class="math" src="../_images/math/f57ebd67a003df580d6e63107e9d8a541c28590a.svg" alt="y \sim \mathcal{N}(x, \sigma_T^2)"/>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.init_inside" title="rbnet.neural.ParticleRBN.init_inside"><code class="xref py py-obj docutils literal notranslate"><span class="pre">init_inside</span></code></a>(sequence)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.init_inside" title="rbnet.neural.ParticleRBN.init_inside"><code class="xref py py-obj docutils literal notranslate"><span class="pre">init_inside</span></code></a>(sequence)</p></td>
 <td><p>Initialise for parsing a new input.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample" title="rbnet.neural.ParticleRBN.sample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample</span></code></a>([min_len, max_len, max_tries])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample" title="rbnet.neural.ParticleRBN.sample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample</span></code></a>([min_len, max_len, max_tries])</p></td>
 <td><p>Sample a sequence from the generative model (rejection sampling on the length).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sleep_loss" title="rbnet.neural.ParticleRBN.sleep_loss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sleep_loss</span></code></a>([n_samples, min_len, max_len])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sleep_loss" title="rbnet.neural.ParticleRBN.sleep_loss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sleep_loss</span></code></a>([n_samples, min_len, max_len])</p></td>
 <td><p>Sleep-phase loss for the encoders (as in wake-sleep / reweighted wake-sleep): sample sequences, trees, and latent values from the generative model (decoders and prior) and return the average negative log-likelihood of the true parents under the encoders, <img class="math" src="../_images/math/4aa0446b387c3ff56f049912ebfe9d8a1e145bfb.svg" alt="-\log q_T(x \mid y)"/> for terminal transitions and <img class="math" src="../_images/math/f3fad1c51bef65790cd03bf9f90e0ebf2d864e2f.svg" alt="-\log q_N(x \mid x_L, x_R)"/> for non-terminal transitions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_tree</span></code></a>([generator])</p></td>
-<td><p>Trace back a tree from the particle ancestry (requires a preceding call to <code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code>).</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.sample_tree" title="rbnet.neural.ParticleRBN.sample_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_tree</span></code></a>([generator])</p></td>
+<td><p>Trace back a tree from the particle ancestry (requires a preceding call to <a class="reference internal" href="#rbnet.neural.ParticleRBN.inside" title="rbnet.neural.ParticleRBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.split_posterior" title="rbnet.neural.ParticleRBN.split_posterior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_posterior</span></code></a>([location])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#rbnet.neural.ParticleRBN.split_posterior" title="rbnet.neural.ParticleRBN.split_posterior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">split_posterior</span></code></a>([location])</p></td>
 <td><p>Approximate posterior over the split point of a span from the particle ancestry (mass of each split point among the particles of that span); defaults to the root span (including the prior).</p></td>
 </tr>
 </tbody>
@@ -513,8 +516,14 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.neural.ParticleRBN.init_inside">
 <span class="sig-name descname"><span class="pre">init_inside</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sequence</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#ParticleRBN.init_inside"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.ParticleRBN.init_inside" title="Link to this definition"></a></dt>
-<dd><p>Initialise for parsing a new input. This function is called by <code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code> with all provided parameters.
+<dd><p>Initialise for parsing a new input. This function is called by <a class="reference internal" href="#rbnet.neural.ParticleRBN.inside" title="rbnet.neural.ParticleRBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a> with all provided parameters.
 Derived classes may override it to implement tasks such as initialising charts for the non-terminal variables.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="rbnet.neural.ParticleRBN.inside">
+<span class="sig-name descname"><span class="pre">inside</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#ParticleRBN.inside"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.ParticleRBN.inside" title="Link to this definition"></a></dt>
+<dd><p>As <a class="reference internal" href="rbnet.base.RBN.html#rbnet.base.RBN.inside" title="rbnet.base.RBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">rbnet.base.RBN.inside()</span></code></a> (does not use a <a class="reference internal" href="rbnet.neural.SpanGuide.html#rbnet.neural.SpanGuide" title="rbnet.neural.SpanGuide"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpanGuide</span></code></a>; see <a class="reference internal" href="rbnet.neural.batched_inside.html#rbnet.neural.batched_inside" title="rbnet.neural.batched_inside"><code class="xref py py-func docutils literal notranslate"><span class="pre">batched_inside()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -560,7 +569,7 @@ layers <code class="docutils literal notranslate"><span class="pre">encoder_hidd
 <dl class="py method">
 <dt class="sig sig-object py" id="rbnet.neural.ParticleRBN.sample_tree">
 <span class="sig-name descname"><span class="pre">sample_tree</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">generator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/rbnet/neural.html#ParticleRBN.sample_tree"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#rbnet.neural.ParticleRBN.sample_tree" title="Link to this definition"></a></dt>
-<dd><p>Trace back a tree from the particle ancestry (requires a preceding call to <code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code>). The root particle
+<dd><p>Trace back a tree from the particle ancestry (requires a preceding call to <a class="reference internal" href="#rbnet.neural.ParticleRBN.inside" title="rbnet.neural.ParticleRBN.inside"><code class="xref py py-meth docutils literal notranslate"><span class="pre">inside()</span></code></a>). The root particle
 is drawn proportional to its weight times the prior. This is an approximate posterior sample.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
