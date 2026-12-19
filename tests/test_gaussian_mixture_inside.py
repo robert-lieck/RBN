@@ -9,7 +9,7 @@ from torch.distributions import Independent, Normal
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments", "neural_rbn"))
 from ambiguity_testbeds import make_spec, sample, exact, LinearMixtureDecoder
-from gaussian_mixture_inside import gaussian_mixture_inside, span_marginals
+from gaussian_mixture_inside import gaussian_mixture_inside, span_marginals, span_marginals_autograd
 
 
 class Term(torch.nn.Module):
@@ -36,8 +36,11 @@ class TestGaussianMixtureInside(TestCase):
                                                     n_components=None, iterations=0, return_chart=True)
                 self.assertAlmostEqual(ll.item(), ref["log_likelihood"], places=5, msg=regime)
                 marg = span_marginals(chart, len(y))
+                marg_ad = span_marginals_autograd(y, Term(spec.term_std), dec, spec.terminal_prob, n_components=None,
+                                                  iterations=0)
                 for span, p in ref["span_marginals"].items():
                     self.assertAlmostEqual(marg.get(span, 0.), p, places=5, msg=(regime, span))
+                    self.assertAlmostEqual(marg_ad[span], p, places=5, msg=(regime, span))
 
     def test_nonlinear_gradients(self):
         from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
@@ -49,3 +52,29 @@ class TestGaussianMixtureInside(TestCase):
         ll.backward()
         for p in list(term.parameters()) + list(binary.parameters()):
             self.assertIsNotNone(p.grad)
+
+    def test_merging_keeps_mass(self):
+        rng = np.random.default_rng(1)
+        spec = make_spec("structure", dim=2, noise=0.1)
+        dec = LinearMixtureDecoder(spec).double()
+        y, _ = sample(spec, 6, 6, rng)
+        y = y.double()
+        ref = exact(spec, y)["log_likelihood"]
+        pruned = gaussian_mixture_inside(y, Term(spec.term_std), dec, spec.terminal_prob, n_components=4,
+                                         iterations=0).item()
+        merged = gaussian_mixture_inside(y, Term(spec.term_std), dec, spec.terminal_prob, n_components=4,
+                                         iterations=0, merge_threshold=1.).item()
+        self.assertLess(abs(merged - ref), abs(pruned - ref))
+        self.assertLess(abs(merged - ref), 0.2)
+
+    def test_merging_edge_cases(self):
+        rng = np.random.default_rng(0)
+        spec = make_spec("structure", dim=2, noise=0.1)
+        dec = LinearMixtureDecoder(spec).double()
+        y, _ = sample(spec, 4, 4, rng)
+        y = y.double()
+        ll = gaussian_mixture_inside(y, Term(spec.term_std), dec, 1.0, n_components=2, iterations=0,
+                                     merge_threshold=1.)
+        self.assertEqual(ll.item(), -math.inf)
+        with self.assertRaises(ValueError):
+            span_marginals_autograd(y, Term(spec.term_std), dec, 0.5, return_chart=True)

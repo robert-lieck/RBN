@@ -101,7 +101,8 @@ def gaussian_components(module, x):
 
 
 def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, prior_cov=None, n_components=16,
-                            terminal_init=None, iterations=1, return_chart=False):
+                            terminal_init=None, iterations=1, return_chart=False, merge_threshold=None,
+                            cell_offsets=None):
     r"""
     Log-likelihood of ``y`` under an RBN with (mixture-)Gaussian transitions via a Gaussian-mixture inside pass.
 
@@ -114,6 +115,9 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
     :param terminal_init: [optional] callable mapping observations (n, O) to initial linearisation points (n, D);
      default: zero
     :param iterations: number of re-linearisations at the posterior mode (0: linearise at the initial point only)
+    :param merge_threshold: [optional] merge near-duplicate components when pruning (see :func:`_prune`)
+    :param cell_offsets: [optional] dict mapping spans to scalar tensors added to the log weights of all components
+     of the span's cell (zero-valued offsets with gradients give span marginals, see :func:`span_marginals_autograd`)
     """
     n = y.shape[0]
     probe = binary_decoder.A if hasattr(binary_decoder, "A") else None
@@ -145,8 +149,9 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
             x0 = torch.linalg.solve(Lam[idx, best] + P_inv, eta[idx, best][..., None])[..., 0]
     for i in range(n):
         M = c.shape[1]
-        chart[(i, i + 1)] = _prune(Message(c[i], eta[i], Lam[i], minus.expand(M), torch.arange(M, device=dev),
-                                           minus.expand(M)), n_components, P)
+        ci = c[i] if cell_offsets is None else c[i] + cell_offsets[(i, i + 1)]
+        chart[(i, i + 1)] = _prune(Message(ci, eta[i], Lam[i], minus.expand(M), torch.arange(M, device=dev),
+                                           minus.expand(M)), n_components, P, merge_threshold)
 
     for length in range(2, n + 1):
         for i in range(n - length + 1):
@@ -175,7 +180,10 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
                 parts.append(Message(pc.reshape(-1), pe.reshape(-1, D), pL.reshape(-1, D, D),
                                      torch.full((li.shape[0] * Mb,), j, dtype=torch.long, device=dev),
                                      li.repeat_interleave(Mb), ri.repeat_interleave(Mb)))
-            chart[(i, k)] = _prune(Message(*(torch.cat(t) for t in zip(*parts))), n_components, P)
+            msg = Message(*(torch.cat(t) for t in zip(*parts)))
+            if cell_offsets is not None:
+                msg = msg._replace(c=msg.c + cell_offsets[(i, k)])
+            chart[(i, k)] = _prune(msg, n_components, P, merge_threshold)
     root = chart[(0, n)]
     ll = torch.logsumexp(log_mass(root.c, root.eta, root.Lam, P), 0)
     if return_chart:
@@ -183,11 +191,45 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
     return ll
 
 
-def _prune(msg, n_components, P):
+def _prune(msg, n_components, P, merge_threshold=None):
+    """
+    Keep the ``n_components`` components with the largest mass under the prior. With ``merge_threshold``, components
+    whose posterior (under the prior) is close to a kept one (squared Mahalanobis distance of the means below the
+    threshold) are merged into it instead (their mass is added), so that the kept components represent distinct
+    interpretations and no mass is lost on near-duplicates (e.g. the same reading reached via different splits).
+    """
     if n_components is None or msg.c.shape[0] <= n_components:
         return msg
-    keep = torch.topk(log_mass(msg.c, msg.eta, msg.Lam, P), n_components).indices
-    return Message(*(t[keep] for t in msg))
+    mass = log_mass(msg.c, msg.eta, msg.Lam, P)
+    if merge_threshold is None:
+        keep = torch.topk(mass, n_components).indices
+        return Message(*(t[keep] for t in msg))
+    prec = msg.Lam + torch.linalg.inv(P)                                   # posterior precisions
+    mu = torch.linalg.solve(prec, msg.eta[..., None])[..., 0]
+    order = torch.argsort(mass, descending=True)
+    kept, extra = [], []
+    for i in order.tolist():
+        if kept:
+            k = torch.tensor(kept, device=mu.device)
+            diff = mu[k] - mu[i]
+            avg = 0.5 * (prec[k] + prec[i])
+            dist = (diff[:, None, :] @ avg @ diff[:, :, None])[:, 0, 0]
+            j = int(torch.argmin(dist))
+            if dist[j] < merge_threshold:
+                extra[j].append(mass[i])
+                continue
+        if len(kept) < n_components:
+            kept.append(i)
+            extra.append([])
+        else:
+            # distinct but no room: dropped
+            pass
+    keep = torch.tensor(kept, device=mu.device)
+    out = Message(*(t[keep] for t in msg))
+    add = torch.stack([torch.logsumexp(torch.stack([mass[kept[j]]] + e), 0) - mass[kept[j]]
+                       if e and torch.isfinite(mass[kept[j]]) else torch.zeros((), dtype=mass.dtype, device=mass.device)
+                       for j, e in enumerate(extra)])
+    return out._replace(c=out.c + add)
 
 
 def _infer_dim(binary_decoder):
@@ -200,7 +242,8 @@ def _infer_dim(binary_decoder):
 def span_marginals(chart, n, P=None):
     r"""
     Posterior probability of each span being a node, from the root components' masses and the backpointers
-    (each kept component stands for one sub-tree; probabilities are approximations under pruning).
+    (each kept component stands for one sub-tree; probabilities are approximations under pruning). With
+    ``merge_threshold``, the sub-trees of merged components are not counted: use :func:`span_marginals_autograd`.
     """
     root = chart[(0, n)]
     D = root.eta.shape[-1]
@@ -220,3 +263,21 @@ def span_marginals(chart, n, P=None):
     for idx in range(root.c.shape[0]):
         walk((0, n), idx, float(w[idx]))
     return marg
+
+
+def span_marginals_autograd(y, terminal_decoder, binary_decoder, terminal_prob, **kwargs):
+    r"""
+    Posterior probability of each span being a node as the gradient of the log-likelihood w.r.t. a log-offset of
+    the span's cell (as in :meth:`rbnet.base.RBN.marginals`). Unlike :func:`span_marginals`, this also accounts for
+    the sub-trees of components that were merged into others when pruning.
+    """
+    if kwargs.pop("return_chart", False):
+        raise ValueError("span_marginals_autograd does not support return_chart")
+    n = y.shape[0]
+    offsets = {(i, k): torch.zeros((), dtype=y.dtype, device=y.device, requires_grad=True)
+               for i in range(n) for k in range(i + 1, n + 1)}
+    with torch.enable_grad():
+        ll = gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, cell_offsets=offsets,
+                                     **kwargs)
+        grads = torch.autograd.grad(ll, list(offsets.values()), allow_unused=True)
+    return {span: (0. if g is None else float(g)) for span, g in zip(offsets, grads)}
