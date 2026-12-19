@@ -395,9 +395,9 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
 def _mix_defensive(log_q, log_d, eps):
     """log((1 - eps) q + eps d)"""
     if eps <= 0:
-        return log_q
+        return log_q.clone()
     if eps >= 1:
-        return log_d
+        return log_d.clone()
     return torch.logaddexp(log_q + math.log1p(-eps), log_d + math.log(eps))
 
 
