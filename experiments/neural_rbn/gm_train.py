@@ -14,7 +14,7 @@ import torch
 
 from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
 from neural_rbn_synthetic import make_data, TERM_PROB
-from gaussian_mixture_inside import gaussian_mixture_inside
+from gaussian_mixture_inside import gaussian_mixture_inside, guided_importance_sampling
 
 
 def build(args):
@@ -36,7 +36,7 @@ def evaluate(model, data, K, iterations):
 
 def _run_config(args):
     """Arguments that must match to resume from a checkpoint."""
-    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device")}
+    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device", "k_eval", "is_eval_samples")}
 
 
 def main():
@@ -64,6 +64,12 @@ def main():
     p.add_argument("--device", default="cpu")
     p.add_argument("--max-steps", type=int, default=None, help="stop after this many steps (quick tests)")
     p.add_argument("--float32", action="store_true", help="compute in float32 (default: float64)")
+    p.add_argument("--objective", choices=["mixture", "is"], default="mixture",
+                   help="mixture: the mixture-pass value (not a bound, can be exploited); is: importance sampling "
+                        "with the mixture chart as proposal (log mean weight, gradient through log p only)")
+    p.add_argument("--is-samples", type=int, default=64, help="samples per sequence for --objective is")
+    p.add_argument("--is-eval-samples", type=int, default=0,
+                   help="if > 0, also report the test LL by guided importance sampling with this many samples")
     p.add_argument("--out", default=None)
     p.add_argument("--checkpoint", default=None,
                    help="save model, optimiser and RNG state here after every epoch, and resume from it if it exists")
@@ -99,8 +105,15 @@ def main():
         for b in range(0, len(perm), args.batch_size):
             batch = [train[i] for i in perm[b:b + args.batch_size]]
             opt.zero_grad()
-            ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], TERM_PROB,
-                                             n_components=args.k_train, iterations=args.iterations) for y in batch)
+            if args.objective == "is":
+                ll = sum(guided_importance_sampling(y, model["terminal"], model["binary"], TERM_PROB,
+                                                    n_samples=args.is_samples, n_components=args.k_train,
+                                                    iterations=args.iterations, generator=gen, grad=True)[0]
+                         for y in batch)
+            else:
+                ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], TERM_PROB,
+                                                 n_components=args.k_train, iterations=args.iterations)
+                         for y in batch)
             n = sum(len(y) for y in batch)
             (-ll / n).backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
@@ -124,9 +137,17 @@ def main():
             break
     test_ll = evaluate(model, test, args.k_eval, args.iterations)
     print(f"test LL/obs (K={args.k_eval}): {test_ll:.3f}", flush=True)
+    test_is = None
+    if args.is_eval_samples > 0:
+        g = torch.Generator().manual_seed(0)
+        test_is = sum(guided_importance_sampling(y, model["terminal"], model["binary"], TERM_PROB,
+                                                 n_samples=args.is_eval_samples, n_components=args.k_eval,
+                                                 iterations=max(args.iterations, 3), generator=g)[0].item()
+                      for y in test) / sum(len(y) for y in test)
+        print(f"test LL/obs, importance sampling ({args.is_eval_samples} samples): {test_is:.3f}", flush=True)
     if args.out:
         with open(args.out, "w") as f:
-            json.dump({"args": vars(args), "hist": hist, "test": test_ll}, f, indent=1)
+            json.dump({"args": vars(args), "hist": hist, "test": test_ll, "test_is": test_is}, f, indent=1)
         torch.save(model.state_dict(), args.out.rsplit(".", 1)[0] + ".pt")
 
 

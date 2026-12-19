@@ -401,9 +401,8 @@ def _mix_defensive(log_q, log_d, eps):
     return torch.logaddexp(log_q + math.log1p(-eps), log_d + math.log(eps))
 
 
-@torch.no_grad()
 def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_prob, n_samples=1000, prior_cov=None,
-                               chart=None, generator=None, defensive=0.1, **kwargs):
+                               chart=None, generator=None, defensive=0.1, grad=False, **kwargs):
     r"""
     Unbiased importance-sampling estimate of the likelihood of ``y`` (to check the mixture pass, which is not a
     bound), with a top-down proposal built from the mixture chart. The root latent is drawn from the chart's root
@@ -426,8 +425,32 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
 
     :param chart: [optional] chart from :func:`gaussian_mixture_inside` (``return_chart=True``, no merging);
      computed with ``kwargs`` if not given
+    :param grad: if true, ``log_w`` (and ``log_z``) carry gradients with respect to the model parameters through
+     :math:`\log p(y, T, X)` only (samples and proposal are held fixed), so that :math:`-\log \hat Z` is a training
+     loss whose gradient :math:`-\sum_i \tilde w_i \nabla \log p(y, T_i, X_i)` is a self-normalised estimate of
+     :math:`-\nabla \log p(y)`
     :return: ``(log_z, log_w)``: log of the mean weight and the per-sample log weights (n_samples,)
     """
+    record = []
+    with torch.no_grad():
+        logp, logq, log_t, log_nt, logp_root = _guided_is_sample(
+            y, terminal_decoder, binary_decoder, terminal_prob, n_samples, prior_cov, chart, generator, defensive,
+            record, kwargs)
+    if grad:
+        # recompute log p(y, T, X) with gradients at the fixed samples
+        logp = logp_root.clone()
+        for kind, idx, x, v in record:
+            if kind == "binary":
+                logp = logp.index_add(0, idx, log_nt + binary_decoder(x).log_prob(v))
+            else:
+                logp = logp.index_add(0, idx, log_t + terminal_decoder(x).log_prob(v))
+    log_w = logp - logq
+    return torch.logsumexp(log_w, 0) - math.log(n_samples), log_w
+
+
+def _guided_is_sample(y, terminal_decoder, binary_decoder, terminal_prob, n_samples, prior_cov, chart, generator,
+                      defensive, record, kwargs):
+    """Sampling part of :func:`guided_importance_sampling` (records the sampled nodes in ``record``)."""
     n = y.shape[0]
     dt, dev = y.dtype, y.device
     if chart is None:
@@ -470,6 +493,7 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
     logq = torch.logsumexp(torch.log_softmax(log_m, 0) + mvn_logpdf(x, mean_r.expand(S, -1, -1),
                                                                    prec_r.expand(S, -1, -1, -1)), 1)
     logq = _mix_defensive(logq, logp, defensive)
+    logp_root = logp.clone()
     latents = {(0, n): (torch.arange(S, device=dev), x)}   # span -> (sample indices, latents)
     for length in range(n, 1, -1):
         for i in range(n - length + 1):
@@ -543,6 +567,7 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
                 lq = _mix_defensive(lq, log_trans - math.log(n_splits), defensive)
                 logq.index_add_(0, idx[rows], lq)
                 logp.index_add_(0, idx[rows], log_nt + log_trans)       # exact transition density
+                record.append(("binary", idx[rows], x[rows], u))
                 for span, v in (((i, j), ul), ((j, k), ur)):
                     if span in latents:
                         latents[span] = (torch.cat([latents[span][0], idx[rows]]), torch.cat([latents[span][1], v]))
@@ -552,5 +577,5 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
         idx, x = latents.pop((i, i + 1))
         lp = terminal_decoder(x).log_prob(y[i].expand(x.shape[0], -1))
         logp.index_add_(0, idx, log_t + lp)
-    log_w = logp - logq
-    return torch.logsumexp(log_w, 0) - math.log(S), log_w
+        record.append(("terminal", idx, x, y[i].expand(x.shape[0], -1)))
+    return logp, logq, log_t, log_nt, logp_root
