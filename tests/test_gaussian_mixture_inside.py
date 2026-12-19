@@ -78,3 +78,27 @@ class TestGaussianMixtureInside(TestCase):
         self.assertEqual(ll.item(), -math.inf)
         with self.assertRaises(ValueError):
             span_marginals_autograd(y, Term(spec.term_std), dec, 0.5, return_chart=True)
+
+    def test_unobserved_leaf(self):
+        rng = np.random.default_rng(3)
+        for regime in ["meaning", "both"]:
+            spec = make_spec(regime, dim=2)
+            dec = LinearMixtureDecoder(spec).double()
+            y, _ = sample(spec, 4, 4, rng)
+            y = y.double()
+            ref = exact(spec, y, unobserved=(3,))
+            ll = gaussian_mixture_inside(y, Term(spec.term_std), dec, spec.terminal_prob, n_components=None,
+                                         iterations=0, unobserved=(3,))
+            self.assertAlmostEqual(ll.item(), ref["log_likelihood"], places=5)
+            marg = span_marginals_autograd(y, Term(spec.term_std), dec, spec.terminal_prob, n_components=None,
+                                           iterations=0, unobserved=(3,))
+            for span, p in ref["span_marginals"].items():
+                self.assertAlmostEqual(marg[span], p, places=5)
+
+    def test_ambiguity_selection(self):
+        from ambiguity_testbeds import select, ambiguity_stats
+        rng = np.random.default_rng(0)
+        spec = make_spec("both", dim=2)
+        for y, _, st in select(spec, 2, 4, 5, rng, "pun"):
+            self.assertGreaterEqual(min(st["p1"], st["p2"]), 0.3)
+            self.assertEqual(st, ambiguity_stats(spec, y))

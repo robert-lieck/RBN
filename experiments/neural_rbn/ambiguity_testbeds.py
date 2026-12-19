@@ -100,24 +100,30 @@ def sample(spec, min_len, max_len, rng, max_tries=100000):
     raise RuntimeError("could not sample a sequence of the requested length")
 
 
-def exact(spec, y):
+def exact(spec, y, unobserved=()):
     r"""
     Exact log-likelihood and posteriors, by an inside pass whose "messages" are lists of linear-Gaussian components:
     for every span and every (subtree, assignment of mixture components) pair, the observations of the span are
     :math:`y = G x + \epsilon` with :math:`\epsilon \sim \mathcal{N}(0, S)` given the span's latent :math:`x`.
 
     :param y: observations ``(n, D)`` (keep ``n`` small: the number of components grows exponentially)
+    :param unobserved: indices of observations to marginalise out (their values in ``y`` are ignored)
     :return: dict with ``log_likelihood``, ``tree_log_posterior`` (dict tree -> log posterior), ``span_marginals``
      (dict span -> posterior probability that the span is a node)
     """
     y = torch.as_tensor(y, dtype=torch.float64)
     n, D = y.shape
+    unobserved = {int(i) % n for i in unobserved}
     A_L, A_R, log_mix = (t.to(torch.float64) for t in (spec.A_L, spec.A_R, spec.log_mix))
     eye = torch.eye(D, dtype=torch.float64)
     log_t, log_nt = math.log(spec.terminal_prob), math.log(1 - spec.terminal_prob)
     chart = {}
     for i in range(n):
-        chart[(i, i + 1)] = [((i, i + 1), log_t, eye, spec.term_std ** 2 * eye)]
+        if i in unobserved:
+            # an unobserved leaf: no observation term (G and S of size 0)
+            chart[(i, i + 1)] = [((i, i + 1), log_t, eye[:0], eye[:0, :0])]
+        else:
+            chart[(i, i + 1)] = [((i, i + 1), log_t, eye, spec.term_std ** 2 * eye)]
     for length in range(2, n + 1):
         for i in range(n - length + 1):
             k = i + length
@@ -131,7 +137,7 @@ def exact(spec, y):
                                                  spec.right_std ** 2 * Gr @ Gr.T + Sr)
                             comps.append((((i, k), tl, tr), wl + wr + log_nt + log_mix[m].item(), G, S))
             chart[(i, k)] = comps
-    flat = y.reshape(-1)
+    flat = y[[i for i in range(n) if i not in unobserved]].reshape(-1)
     tree_ll = {}
     for tree, w, G, S in chart[(0, n)]:
         cov = spec.prior_std ** 2 * G @ G.T + S
@@ -168,6 +174,55 @@ class LinearMixtureDecoder(torch.nn.Module):
         means = torch.einsum("mij,...j->...mi", self.A.to(x.dtype), x)         # (..., M, 2D)
         mix = Categorical(logits=self.log_mix.to(x.dtype).expand(*x.shape[:-1], -1))
         return MixtureSameFamily(mix, Independent(Normal(means, self.std.to(x.dtype).expand_as(means)), 1))
+
+
+def ambiguity_stats(spec, y):
+    """
+    Exact ambiguity statistics of a sequence:
+
+    - ``entropy``: entropy of the tree posterior (nats),
+    - ``p1``, ``p2``: posterior probabilities of the two most likely trees (a "pun" has two clear readings:
+      ``p1`` and ``p2`` both large),
+    - ``garden_path_score``: how strongly the last observation overturns the analysis of the prefix: the maximum,
+      over constituents (spans of length >= 2) within the first ``n - 1`` observations, of
+      ``min(p_prefix(span), 1 - p_full(span))``, where ``p_prefix`` is the span's posterior given only the first
+      ``n - 1`` observations (the last one marginalised, i.e. a reader who knows one more element follows) and
+      ``p_full`` its posterior given all observations.
+    """
+    full = exact(spec, y)
+    post = sorted(full["tree_log_posterior"].items(), key=lambda kv: -kv[1])
+    p = np.exp([v for _, v in post])
+    stats = {"entropy": float(-(p * np.log(np.maximum(p, 1e-300))).sum()), "p1": float(p[0]),
+             "p2": float(p[1]) if len(p) > 1 else 0.}
+    n = len(y)
+    if n >= 3:
+        pre = exact(spec, y, unobserved=(n - 1,))
+        # spans within the observed prefix that the prefix analysis supports but the full analysis rejects
+        scores = [min(p_pre, 1. - full["span_marginals"].get(span, 0.))
+                  for span, p_pre in pre["span_marginals"].items() if span[1] <= n - 1 and span[1] - span[0] >= 2]
+        stats.update(garden_path_score=max(scores, default=0.))
+    return stats
+
+
+def select(spec, n, min_len, max_len, rng, kind, max_tries=3000, confident=0.6, pun_min=0.3):
+    """
+    Sample ``n`` sequences of a given ambiguity ``kind``: "pun" (two readings, ``p1, p2 >= pun_min``),
+    "garden_path" (``garden_path_score >= confident``: a constituent of the prefix with prefix posterior
+    >= ``confident`` is rejected with probability >= ``confident`` once the last observation is seen), or "clear"
+    (``p1 >= confident`` and ``garden_path_score < 1 - confident``).
+    """
+    out = []
+    for _ in range(max_tries):
+        y, tree = sample(spec, min_len, max_len, rng)
+        st = ambiguity_stats(spec, y)
+        ok = {"pun": st["p1"] >= pun_min and st["p2"] >= pun_min,
+              "garden_path": st.get("garden_path_score", 0.) >= confident,
+              "clear": st["p1"] >= confident and st.get("garden_path_score", 0.) < 1 - confident}[kind]
+        if ok:
+            out.append((y, tree, st))
+            if len(out) == n:
+                return out
+    raise RuntimeError(f"found only {len(out)} sequences of kind {kind}")
 
 
 class IdentityGaussian(torch.nn.Module):
@@ -208,7 +263,7 @@ def main():
     import json
     import time
     from rbnet.neural import batched_inside, batched_sample_trees
-    from gaussian_mixture_inside import gaussian_mixture_inside, span_marginals
+    from gaussian_mixture_inside import gaussian_mixture_inside, span_marginals_autograd
     p = argparse.ArgumentParser()
     p.add_argument("--regimes", nargs="+", default=["unambiguous", "meaning", "structure", "both"])
     p.add_argument("--dims", type=int, nargs="+", default=[2, 4, 8, 20])
@@ -216,6 +271,10 @@ def main():
     p.add_argument("--term-std", type=float, default=0.1, help="observation noise")
     p.add_argument("--length", type=int, default=6, help="sequence length of the test sequences")
     p.add_argument("--n-test", type=int, default=20)
+    p.add_argument("--kind", default="any", choices=["any", "clear", "pun", "garden_path"],
+                   help="select test sequences by exact ambiguity statistics (see select)")
+    p.add_argument("--merge-threshold", type=float, default=-1.,
+                   help="merge near-duplicate components in the mixture pass (negative: off, plain pruning)")
     p.add_argument("--gm-components", type=int, nargs="+", default=[1, 4, 16])
     p.add_argument("--particles", type=int, nargs="+", default=[256, 1024])
     p.add_argument("--sleep-steps", type=int, default=2000, help="encoder training steps (sleep phase)")
@@ -229,15 +288,25 @@ def main():
         for dim in args.dims:
             rng = np.random.default_rng(args.seed)
             spec = make_spec(regime, dim=dim, noise=args.noise, term_std=args.term_std)
-            data = [sample(spec, args.length, args.length, rng) for _ in range(args.n_test)]
+            if args.kind == "any":
+                data = [sample(spec, args.length, args.length, rng) for _ in range(args.n_test)]
+            else:
+                try:
+                    data = [(y, t) for y, t, _ in select(spec, args.n_test, args.length, args.length, rng, args.kind)]
+                except RuntimeError as e:
+                    print(json.dumps({"regime": regime, "dim": dim, "kind": args.kind, "skipped": str(e)}), flush=True)
+                    continue
             ref = [exact(spec, y) for y, _ in data]
             n_obs = args.n_test * args.length
             ref_ll = sum(r["log_likelihood"] for r in ref) / n_obs
-            row = {"regime": regime, "dim": dim, "exact": ref_ll}
+            row = {"regime": regime, "dim": dim, "kind": args.kind, "exact": ref_ll}
 
-            def span_err(margs):
+            ref_prefix = ([exact(spec, y, unobserved=(len(y) - 1,)) for y, _ in data]
+                          if args.kind == "garden_path" else None)
+
+            def span_err(margs, refs=None):
                 errs = []
-                for m, r in zip(margs, ref):
+                for m, r in zip(margs, ref if refs is None else refs):
                     spans = set(m) | set(r["span_marginals"])
                     errs.append(max(abs(m.get(s, 0.) - r["span_marginals"].get(s, 0.)) for s in spans))
                 return float(np.mean(errs))
@@ -247,14 +316,20 @@ def main():
             for K in args.gm_components:
                 t = time.time()
                 lls, margs = [], []
-                with torch.no_grad():
-                    for y, _ in data:
-                        ll, chart = gaussian_mixture_inside(y.double().to(dev), term, dec, spec.terminal_prob,
-                                                            n_components=K, iterations=0, return_chart=True)
-                        lls.append(ll.item())
-                        margs.append(span_marginals(chart, len(y)))
+                kw = dict(n_components=K, iterations=0,
+                          merge_threshold=args.merge_threshold if args.merge_threshold >= 0 else None)
+                for y, _ in data:
+                    yd = y.double().to(dev)
+                    with torch.no_grad():
+                        lls.append(gaussian_mixture_inside(yd, term, dec, spec.terminal_prob, **kw).item())
+                    margs.append(span_marginals_autograd(yd, term, dec, spec.terminal_prob, **kw))
                 row[f"gm{K}"] = sum(lls) / n_obs
                 row[f"gm{K}_span_err"] = span_err(margs)
+                if args.kind == "garden_path":
+                    # analysis of the prefix (last observation marginalised) against the exact prefix analysis
+                    pre_m = [span_marginals_autograd(y.double().to(dev), term, dec, spec.terminal_prob,
+                                                     unobserved=(len(y) - 1,), **kw) for y, _ in data]
+                    row[f"gm{K}_prefix_span_err"] = span_err(pre_m, ref_prefix)
                 row[f"gm{K}_time"] = time.time() - t
             torch.manual_seed(args.seed)
             model = particle_model(spec, max(args.particles)).to(dev)

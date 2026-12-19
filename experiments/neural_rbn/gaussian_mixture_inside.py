@@ -102,7 +102,7 @@ def gaussian_components(module, x):
 
 def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, prior_cov=None, n_components=16,
                             terminal_init=None, iterations=1, return_chart=False, merge_threshold=None,
-                            cell_offsets=None):
+                            cell_offsets=None, unobserved=()):
     r"""
     Log-likelihood of ``y`` under an RBN with (mixture-)Gaussian transitions via a Gaussian-mixture inside pass.
 
@@ -118,6 +118,7 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
     :param merge_threshold: [optional] merge near-duplicate components when pruning (see :func:`_prune`)
     :param cell_offsets: [optional] dict mapping spans to scalar tensors added to the log weights of all components
      of the span's cell (zero-valued offsets with gradients give span marginals, see :func:`span_marginals_autograd`)
+    :param unobserved: indices of leaves whose observation is marginalised out (flat terminal message)
     """
     n = y.shape[0]
     probe = binary_decoder.A if hasattr(binary_decoder, "A") else None
@@ -147,6 +148,14 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
             best = log_mass(c, eta, Lam, P).argmax(-1)
             idx = torch.arange(n, device=dev)
             x0 = torch.linalg.solve(Lam[idx, best] + P_inv, eta[idx, best][..., None])[..., 0]
+    unobserved = sorted({int(i) % n for i in unobserved})
+    if unobserved:
+        # the observation integrates out: one flat component (c = log p_term, eta = 0, Lam = 0) per leaf
+        u = torch.zeros(n, dtype=torch.bool, device=dev)
+        u[list(unobserved)] = True
+        c = torch.where(u[:, None], torch.cat([log_t.expand(n, 1), torch.full_like(c[:, 1:], -math.inf)], 1), c)
+        eta = torch.where(u[:, None, None], torch.zeros_like(eta), eta)
+        Lam = torch.where(u[:, None, None, None], torch.zeros_like(Lam), Lam)
     for i in range(n):
         M = c.shape[1]
         ci = c[i] if cell_offsets is None else c[i] + cell_offsets[(i, i + 1)]
