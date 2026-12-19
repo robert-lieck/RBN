@@ -1,0 +1,222 @@
+r"""
+Gaussian-mixture inside pass for RBNs with (possibly nonlinear) Gaussian transitions
+=====================================================================================
+
+The inside quantity of a span, :math:`\beta_{i:k}(x) = p(Y_{i:k} \mid x)`, is represented as a mixture of
+unnormalised Gaussian functions in *information form*,
+
+.. math:: \beta(x) \approx \sum_c \exp\big(c_c + \eta_c^\top x - \tfrac12 x^\top \Lambda_c x\big),
+
+with positive semi-definite :math:`\Lambda_c` (a terminal with fewer observed than latent dimensions is flat in some
+directions). Several components represent ambiguity: distinct interpretations of the same children (one component per
+transition component) and distinct sub-trees (one component per split and pair of child components).
+
+Transitions are Gaussian (or mixtures of Gaussians) with mean :math:`f_m(x)`; nonlinear means are linearised,
+:math:`f_m(x) \approx f_m(x_0) + J (x - x_0)`, at the parent's approximate posterior mode (iterated). With linear
+transitions and no pruning the result is exact. To bound the cost, each cell keeps the ``n_components`` components
+with the largest mass under a reference Gaussian (the prior), which is the only other approximation.
+"""
+import math
+from typing import NamedTuple
+
+import torch
+
+
+class Message(NamedTuple):
+    """Mixture of unnormalised Gaussian functions: ``c`` (N,), ``eta`` (N, D), ``Lam`` (N, D, D); backpointers."""
+    c: torch.Tensor
+    eta: torch.Tensor
+    Lam: torch.Tensor
+    split: torch.Tensor     # (N,) split point (-1 for terminals)
+    left: torch.Tensor      # (N,) component index in the left child cell
+    right: torch.Tensor     # (N,) component index in the right child cell
+
+
+def _sym(M):
+    return 0.5 * (M + M.transpose(-1, -2))
+
+
+def integrate(c, eta, Lam, a, J, Sig):
+    r"""
+    :math:`\int \mathcal{N}(u; a + J x, \Sigma)\, \exp(c + \eta^\top u - \frac12 u^\top \Lambda u)\, du` as an
+    unnormalised Gaussian function of :math:`x` in information form. Batch shapes broadcast.
+
+    :param c: (...,), eta (..., D), Lam (..., D, D): function of :math:`u`
+    :param a: (..., D), J (..., D, P): linear(ised) mean; Sig (..., D, D) covariance
+    :return: ``(c', eta', Lam')`` with shapes (...,), (..., P), (..., P, P)
+    """
+    D = eta.shape[-1]
+    eye = torch.eye(D, dtype=eta.dtype, device=eta.device)
+    A = eye + Lam @ Sig                                         # (I + Lam Sig)
+    B = torch.linalg.solve(A, eye.expand_as(A))                # (I + Lam Sig)^-1
+    K = _sym(B @ Lam)                                           # (Lam^-1 + Sig)^-1
+    h = (B @ eta[..., None])[..., 0]
+    logdet = torch.linalg.slogdet(A)[1]
+    Ka = (K @ a[..., None])[..., 0]
+    SBeta = (Sig @ (B @ eta[..., None]))[..., 0]
+    c_new = c - 0.5 * logdet - 0.5 * (a * Ka).sum(-1) + (h * a).sum(-1) + 0.5 * (eta * SBeta).sum(-1)
+    Jt = J.transpose(-1, -2)
+    return c_new, (Jt @ (h - Ka)[..., None])[..., 0], _sym(Jt @ K @ J)
+
+
+def log_mass(msg_c, msg_eta, msg_Lam, prior_cov):
+    r""":math:`\log \int \beta_c(x)\, \mathcal{N}(x; 0, P)\, dx` per component."""
+    D = msg_eta.shape[-1]
+    zeros = torch.zeros_like(msg_eta)
+    eye = torch.eye(D, dtype=msg_eta.dtype, device=msg_eta.device)
+    c, _, _ = integrate(msg_c, msg_eta, msg_Lam, zeros, eye.expand(*msg_eta.shape[:-1], D, D),
+                        prior_cov.expand(*msg_eta.shape[:-1], D, D))
+    return c
+
+
+def mode(msg, prior_prec):
+    r"""Mode of :math:`\beta_c(x) \mathcal{N}(x; 0, P)` per component (``prior_prec`` = :math:`P^{-1}`)."""
+    return torch.linalg.solve(msg.Lam + prior_prec, msg.eta[..., None])[..., 0]
+
+
+def gaussian_components(module, x):
+    """
+    Means, Jacobians, standard deviations and log mixture weights of a conditional (mixture of) diagonal Gaussian(s).
+
+    :param module: maps ``x`` to an ``Independent(Normal)`` or a ``MixtureSameFamily`` of them
+    :param x: (N, D)
+    :return: ``mean`` (N, M, O), ``jac`` (N, M, O, D), ``std`` (N, M, O), ``log_mix`` (N, M)
+    """
+    def parts(v):
+        dist = module(v)
+        if isinstance(dist, torch.distributions.MixtureSameFamily):
+            base = dist.component_distribution.base_dist
+            return base.loc, (base.loc, base.scale, dist.mixture_distribution.logits)
+        base = dist.base_dist
+        return base.loc[..., None, :], (base.loc[..., None, :], base.scale[..., None, :],
+                                        torch.zeros(base.loc.shape[:-1] + (1,), dtype=v.dtype, device=v.device))
+
+    validate = torch.distributions.Distribution._validate_args
+    torch.distributions.Distribution.set_default_validate_args(False)
+    try:
+        jac, (mean, std, logits) = torch.func.vmap(torch.func.jacrev(parts, has_aux=True))(x)
+    finally:
+        torch.distributions.Distribution.set_default_validate_args(validate)
+    return mean, jac, std, torch.log_softmax(logits, -1)
+
+
+def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, prior_cov=None, n_components=16,
+                            terminal_init=None, iterations=1, return_chart=False):
+    r"""
+    Log-likelihood of ``y`` under an RBN with (mixture-)Gaussian transitions via a Gaussian-mixture inside pass.
+
+    :param y: observations (n, O)
+    :param terminal_decoder: maps latents (N, D) to a distribution over observations (N, O)
+    :param binary_decoder: maps latents (N, D) to a distribution over concatenated children (N, 2D)
+    :param terminal_prob: probability of a terminal transition (scalar or tensor)
+    :param prior_cov: prior covariance of the root (D, D); default identity
+    :param n_components: components kept per cell (``None``: no pruning, exact for linear transitions)
+    :param terminal_init: [optional] callable mapping observations (n, O) to initial linearisation points (n, D);
+     default: zero
+    :param iterations: number of re-linearisations at the posterior mode (0: linearise at the initial point only)
+    """
+    n = y.shape[0]
+    probe = binary_decoder.A if hasattr(binary_decoder, "A") else None
+    D = probe.shape[-1] if probe is not None else _infer_dim(binary_decoder)
+    dt, dev = y.dtype, y.device
+    eye = torch.eye(D, dtype=dt, device=dev)
+    P = eye if prior_cov is None else prior_cov.to(dt)
+    P_inv = torch.linalg.inv(P)
+    terminal_prob = torch.as_tensor(terminal_prob, dtype=dt, device=dev)
+    log_t, log_nt = torch.log(terminal_prob), torch.log1p(-terminal_prob)
+    minus = torch.full((1,), -1, dtype=torch.long, device=dev)
+
+    # terminals: N(y; g(x0) + J (x - x0), diag(s^2)) as a function of x, one component per decoder component
+    x0 = torch.zeros(n, D, dtype=dt, device=dev) if terminal_init is None else terminal_init(y).to(dt)
+    chart = {}
+    for it in range(iterations + 1):
+        mean, jac, std, log_mix = gaussian_components(terminal_decoder, x0)          # (n, M, O), (n, M, O, D)
+        a = mean - (jac @ x0[:, None, :, None])[..., 0]
+        prec = std ** -2                                                              # (n, M, O)
+        r = y[:, None, :] - a
+        Lam = _sym(jac.transpose(-1, -2) @ (prec[..., None] * jac))
+        eta = (jac.transpose(-1, -2) @ (prec * r)[..., None])[..., 0]
+        c = (log_mix + log_t - 0.5 * (prec * r ** 2).sum(-1) - 0.5 * math.log(2 * math.pi) * r.shape[-1]
+             + torch.log(std).neg().sum(-1))
+        if it < iterations:
+            # re-linearise at the mode of the most likely component
+            best = log_mass(c, eta, Lam, P).argmax(-1)
+            idx = torch.arange(n, device=dev)
+            x0 = torch.linalg.solve(Lam[idx, best] + P_inv, eta[idx, best][..., None])[..., 0]
+    for i in range(n):
+        M = c.shape[1]
+        chart[(i, i + 1)] = _prune(Message(c[i], eta[i], Lam[i], minus.expand(M), torch.arange(M, device=dev),
+                                           minus.expand(M)), n_components, P)
+
+    for length in range(2, n + 1):
+        for i in range(n - length + 1):
+            k = i + length
+            parts = []
+            for j in range(i + 1, k):
+                L, R = chart[(i, j)], chart[(j, k)]
+                li, ri = torch.meshgrid(torch.arange(L.c.shape[0], device=dev), torch.arange(R.c.shape[0], device=dev),
+                                        indexing="ij")
+                li, ri = li.reshape(-1), ri.reshape(-1)
+                # linearisation point: mode of the parent (iterated), starting from the prior mean
+                x0 = torch.zeros(li.shape[0], D, dtype=dt, device=dev)
+                for it in range(iterations + 1):
+                    mean, jac, std, log_mix = gaussian_components(binary_decoder, x0)    # (N, M, 2D), (N, M, 2D, D)
+                    a = mean - (jac @ x0[:, None, :, None])[..., 0]
+                    Sl = torch.diag_embed(std[..., :D] ** 2)
+                    Sr = torch.diag_embed(std[..., D:] ** 2)
+                    cl, el, Ll = integrate(L.c[li, None], L.eta[li, None], L.Lam[li, None], a[..., :D], jac[..., :D, :], Sl)
+                    cr, er, Lr = integrate(R.c[ri, None], R.eta[ri, None], R.Lam[ri, None], a[..., D:], jac[..., D:, :], Sr)
+                    pc, pe, pL = cl + cr + log_mix + log_nt, el + er, Ll + Lr                   # (N, M, ...)
+                    if it < iterations:
+                        best = log_mass(pc, pe, pL, P).argmax(-1)
+                        idx = torch.arange(li.shape[0], device=dev)
+                        x0 = torch.linalg.solve(pL[idx, best] + P_inv, pe[idx, best][..., None])[..., 0]
+                Mb = pc.shape[1]
+                parts.append(Message(pc.reshape(-1), pe.reshape(-1, D), pL.reshape(-1, D, D),
+                                     torch.full((li.shape[0] * Mb,), j, dtype=torch.long, device=dev),
+                                     li.repeat_interleave(Mb), ri.repeat_interleave(Mb)))
+            chart[(i, k)] = _prune(Message(*(torch.cat(t) for t in zip(*parts))), n_components, P)
+    root = chart[(0, n)]
+    ll = torch.logsumexp(log_mass(root.c, root.eta, root.Lam, P), 0)
+    if return_chart:
+        return ll, chart
+    return ll
+
+
+def _prune(msg, n_components, P):
+    if n_components is None or msg.c.shape[0] <= n_components:
+        return msg
+    keep = torch.topk(log_mass(msg.c, msg.eta, msg.Lam, P), n_components).indices
+    return Message(*(t[keep] for t in msg))
+
+
+def _infer_dim(binary_decoder):
+    for m in binary_decoder.modules():
+        if isinstance(m, torch.nn.Linear):
+            return m.in_features
+    raise ValueError("cannot infer the latent dimension of the binary decoder")
+
+
+def span_marginals(chart, n, P=None):
+    r"""
+    Posterior probability of each span being a node, from the root components' masses and the backpointers
+    (each kept component stands for one sub-tree; probabilities are approximations under pruning).
+    """
+    root = chart[(0, n)]
+    D = root.eta.shape[-1]
+    P = torch.eye(D, dtype=root.eta.dtype, device=root.eta.device) if P is None else P
+    w = torch.softmax(log_mass(root.c, root.eta, root.Lam, P), 0)
+    marg = {}
+
+    def walk(span, idx, p):
+        marg[span] = marg.get(span, 0.) + p
+        msg = chart[span]
+        j = int(msg.split[idx])
+        if j < 0:
+            return
+        walk((span[0], j), int(msg.left[idx]), p)
+        walk((j, span[1]), int(msg.right[idx]), p)
+
+    for idx in range(root.c.shape[0]):
+        walk((0, n), idx, float(w[idx]))
+    return marg
