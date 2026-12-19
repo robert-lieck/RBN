@@ -9,7 +9,8 @@ from torch.distributions import Independent, Normal
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments", "neural_rbn"))
 from ambiguity_testbeds import make_spec, sample, exact, LinearMixtureDecoder
-from gaussian_mixture_inside import gaussian_mixture_inside, span_marginals, span_marginals_autograd
+from gaussian_mixture_inside import (gaussian_mixture_inside, batched_gaussian_mixture_inside, span_marginals,
+                                     span_marginals_autograd)
 
 
 class Term(torch.nn.Module):
@@ -102,3 +103,24 @@ class TestGaussianMixtureInside(TestCase):
         for y, _, st in select(spec, 2, 4, 5, rng, "pun"):
             self.assertGreaterEqual(min(st["p1"], st["p2"]), 0.3)
             self.assertEqual(st, ambiguity_stats(spec, y))
+
+    def test_batched_matches_loop(self):
+        from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
+        rng = np.random.default_rng(0)
+        spec = make_spec("both", dim=4)
+        dec = LinearMixtureDecoder(spec).double()
+        Y = torch.stack([sample(spec, 5, 5, rng)[0] for _ in range(3)]).double()
+        for K in [2, 4]:
+            a = torch.stack([gaussian_mixture_inside(y, Term(0.1), dec, 0.5, n_components=K, iterations=0) for y in Y])
+            b = batched_gaussian_mixture_inside(Y, Term(0.1), dec, 0.5, n_components=K, iterations=0)
+            torch.testing.assert_close(a, b)
+        torch.manual_seed(0)
+        t = ConditionalDiagGaussian(4, 3, hidden=(8,)).double()
+        bd = ConditionalMixtureDiagGaussian(4, 8, 2, hidden=(8,), residual=True).double()
+        Y = torch.randn(2, 4, 3, dtype=torch.float64)
+        a = torch.stack([gaussian_mixture_inside(y, t, bd, 0.6, n_components=3, iterations=1) for y in Y])
+        for checkpoint in [False, True]:
+            b = batched_gaussian_mixture_inside(Y, t, bd, 0.6, n_components=3, iterations=1, checkpoint=checkpoint)
+            torch.testing.assert_close(a, b)
+            grads = torch.autograd.grad(b.sum(), list(bd.parameters()))
+            self.assertTrue(all(torch.isfinite(g).all() for g in grads))
