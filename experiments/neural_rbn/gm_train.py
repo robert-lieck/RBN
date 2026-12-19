@@ -6,6 +6,7 @@ Train a neural RBN (MLP decoders, no encoders) by maximising the Gaussian-mixtur
 import argparse
 import json
 import math
+import os
 import time
 
 import numpy as np
@@ -31,6 +32,11 @@ def evaluate(model, data, K, iterations):
         tot = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], TERM_PROB, n_components=K,
                                           iterations=iterations).item() for y in data)
     return tot / sum(len(y) for y in data)
+
+
+def _run_config(args):
+    """Arguments that must match to resume from a checkpoint."""
+    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device")}
 
 
 def main():
@@ -59,6 +65,8 @@ def main():
     p.add_argument("--max-steps", type=int, default=None, help="stop after this many steps (quick tests)")
     p.add_argument("--float32", action="store_true", help="compute in float32 (default: float64)")
     p.add_argument("--out", default=None)
+    p.add_argument("--checkpoint", default=None,
+                   help="save model, optimiser and RNG state here after every epoch, and resume from it if it exists")
     args = p.parse_args()
     torch.set_num_threads(args.threads)
     if not args.float32:
@@ -70,9 +78,19 @@ def main():
     torch.manual_seed(args.model_seed)
     model = build(args).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
-    hist, step, t0 = [], 0, time.time()
+    hist, step, t0, start = [], 0, time.time(), 0
     gen = torch.Generator().manual_seed(args.model_seed)
-    for epoch in range(args.epochs):
+    if args.checkpoint and os.path.exists(args.checkpoint):
+        ck = torch.load(args.checkpoint, map_location="cpu")
+        mismatch = {k: (v, ck["args"].get(k)) for k, v in _run_config(args).items() if ck["args"].get(k) != v}
+        if mismatch:
+            raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration: {mismatch}")
+        model.load_state_dict(ck["model"])
+        opt.load_state_dict(ck["opt"])
+        gen.set_state(ck["gen"])
+        hist, step, start = ck["hist"], ck["step"], ck["epoch"] + 1
+        print(f"resumed after epoch {ck['epoch']} (step {step})", flush=True)
+    for epoch in range(start, args.epochs):
         frac = epoch / max(1, args.epochs - 1)
         for g in opt.param_groups:
             g["lr"] = args.lr_final + (args.lr - args.lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
@@ -96,6 +114,12 @@ def main():
                 break
         hist.append(tot / n_obs)
         print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f} ({time.time() - t0:.0f}s)", flush=True)
+        stopped_mid_epoch = args.max_steps and step >= args.max_steps and b + args.batch_size < len(perm)
+        if args.checkpoint and not stopped_mid_epoch:
+            tmp = args.checkpoint + ".tmp"
+            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
+                        "step": step, "epoch": epoch, "args": _run_config(args)}, tmp)
+            os.replace(tmp, args.checkpoint)
         if args.max_steps and step >= args.max_steps:
             break
     test_ll = evaluate(model, test, args.k_eval, args.iterations)
