@@ -242,6 +242,8 @@ def _prune(msg, n_components, P, merge_threshold=None):
 
 
 def _infer_dim(binary_decoder):
+    if hasattr(binary_decoder, "latent_dim"):
+        return binary_decoder.latent_dim
     for m in binary_decoder.modules():
         if isinstance(m, torch.nn.Linear):
             return m.in_features
@@ -388,3 +390,167 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
             charts.append(level(length, *flat))
     c, eta, Lam = charts[-1]
     return torch.logsumexp(log_mass(c[:, 0], eta[:, 0], Lam[:, 0], P), -1)
+
+
+def _mix_defensive(log_q, log_d, eps):
+    """log((1 - eps) q + eps d)"""
+    if eps <= 0:
+        return log_q
+    if eps >= 1:
+        return log_d
+    return torch.logaddexp(log_q + math.log1p(-eps), log_d + math.log(eps))
+
+
+@torch.no_grad()
+def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_prob, n_samples=1000, prior_cov=None,
+                               chart=None, generator=None, defensive=0.1, **kwargs):
+    r"""
+    Unbiased importance-sampling estimate of the likelihood of ``y`` (to check the mixture pass, which is not a
+    bound), with a top-down proposal built from the mixture chart. The root latent is drawn from the chart's root
+    mixture (times the prior). At a node with latent :math:`x` over span :math:`(i, k)`, the split :math:`j` and the
+    children :math:`u = (u_l, u_r)` are drawn from
+
+    .. math:: q(j, u \mid x) \propto \sum_{c_l, c_r, m} w_m(x)\, \mathcal{N}(u; f_m(x), \Sigma_m(x))\,
+              \beta_{c_l}(u_l)\, \beta_{c_r}(u_r),
+
+    summing over the components :math:`c_l, c_r` of the child cells :math:`(i, j), (j, k)` and the decoder mixture
+    components :math:`m`. Given :math:`x` the transition is Gaussian in :math:`u`, so this is an exactly normalised
+    Gaussian mixture: the mixture messages only shape the proposal, and the weights
+    :math:`p(y, T, X) / q(T, X)` use the exact (nonlinear) model. Leaves of length-1 spans are terminals.
+
+    The pruned chart can miss a reading entirely, which the weights cannot reveal (the ESS stays high). So with
+    probability ``defensive`` the root is drawn from the prior, and at each node the split is drawn uniformly and the
+    children from the transition :math:`p(u \mid x)`; the proposal density is the corresponding mixture. As
+    ``E[log estimate] <= log p(y)``, an estimate well above a mixture value shows that value is pessimistic, while
+    one below it is only conclusive once it is stable in ``n_samples``.
+
+    :param chart: [optional] chart from :func:`gaussian_mixture_inside` (``return_chart=True``, no merging);
+     computed with ``kwargs`` if not given
+    :return: ``(log_z, log_w)``: log of the mean weight and the per-sample log weights (n_samples,)
+    """
+    n = y.shape[0]
+    dt, dev = y.dtype, y.device
+    if chart is None:
+        _, chart = gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, prior_cov=prior_cov,
+                                           return_chart=True, **kwargs)
+    D = chart[(0, 1)].eta.shape[-1]
+    P = torch.eye(D, dtype=dt, device=dev) if prior_cov is None else prior_cov.to(dt).to(dev)
+    P_inv = torch.linalg.inv(P)
+    terminal_prob = torch.as_tensor(terminal_prob, dtype=dt, device=dev)
+    log_t, log_nt = torch.log(terminal_prob), torch.log1p(-terminal_prob)
+    S = n_samples
+
+    def sample_mvn(mean, prec):
+        # mean (N, D), prec (N, D, D): samples and log densities
+        Lc = torch.linalg.cholesky(prec)
+        z = torch.randn(mean.shape, dtype=dt, device=dev, generator=generator)
+        u = mean + torch.linalg.solve_triangular(Lc.transpose(-1, -2), z[..., None], upper=True)[..., 0]
+        logq = (-0.5 * (z ** 2).sum(-1) - 0.5 * D * math.log(2 * math.pi)
+                + torch.log(torch.diagonal(Lc, dim1=-2, dim2=-1)).sum(-1))
+        return u, logq
+
+    def mvn_logpdf(u, mean, prec):
+        # u (N, D); mean (N, C, D); prec (N, C, D, D)
+        Lc = torch.linalg.cholesky(prec)
+        d = (u[:, None] - mean)[..., None]
+        z = (Lc.transpose(-1, -2) @ d)[..., 0]
+        return (-0.5 * (z ** 2).sum(-1) - 0.5 * D * math.log(2 * math.pi)
+                + torch.log(torch.diagonal(Lc, dim1=-2, dim2=-1)).sum(-1))
+
+    # root
+    root = chart[(0, n)]
+    log_m = log_mass(root.c, root.eta, root.Lam, P)
+    prec_r = root.Lam + P_inv
+    mean_r = torch.linalg.solve(prec_r, root.eta[..., None])[..., 0]
+    comp = torch.multinomial(torch.softmax(log_m, 0), S, replacement=True, generator=generator)
+    x, _ = sample_mvn(mean_r[comp], prec_r[comp])
+    x_prior, _ = sample_mvn(torch.zeros(S, D, dtype=dt, device=dev), P_inv.expand(S, D, D))
+    x = torch.where((torch.rand(S, dtype=dt, device=dev, generator=generator) < defensive)[:, None], x_prior, x)
+    logp = -0.5 * (x * (P_inv @ x[..., None])[..., 0]).sum(-1) - 0.5 * torch.logdet(2 * math.pi * P)
+    logq = torch.logsumexp(torch.log_softmax(log_m, 0) + mvn_logpdf(x, mean_r.expand(S, -1, -1),
+                                                                   prec_r.expand(S, -1, -1, -1)), 1)
+    logq = _mix_defensive(logq, logp, defensive)
+    latents = {(0, n): (torch.arange(S, device=dev), x)}   # span -> (sample indices, latents)
+    for length in range(n, 1, -1):
+        for i in range(n - length + 1):
+            k = i + length
+            if (i, k) not in latents:
+                continue
+            idx, x = latents.pop((i, k))
+            N = idx.shape[0]
+            dist = binary_decoder(x)
+            if isinstance(dist, torch.distributions.MixtureSameFamily):
+                base = dist.component_distribution.base_dist
+                f, var, lw = base.loc, base.scale ** 2, torch.log_softmax(dist.mixture_distribution.logits, -1)
+            else:
+                f, var = dist.base_dist.loc[:, None], dist.base_dist.scale[:, None] ** 2
+                lw = torch.zeros(N, 1, dtype=dt, device=dev)
+            Mb = f.shape[1]
+            terms = []   # per split: (log weight (N, Kl, Kr, Mb), left/right posterior means and precisions)
+            for j in range(i + 1, k):
+                sides = []
+                for cell, sl in ((chart[(i, j)], slice(0, D)), (chart[(j, k)], slice(D, 2 * D))):
+                    fm, vm = f[..., sl][:, None], var[..., sl][:, None]                       # (N, 1, Mb, D)
+                    Lam, eta = cell.Lam[None, :, None], cell.eta[None, :, None]               # (1, C, 1, D(,D))
+                    prec = Lam + torch.diag_embed(1 / vm)
+                    h = eta + fm / vm
+                    mean = torch.linalg.solve(prec, h[..., None])[..., 0]
+                    # log int N(u; fm, vm) exp(c + eta u - u Lam u / 2) du
+                    logz = (cell.c[None, :, None] - 0.5 * (fm ** 2 / vm).sum(-1) - 0.5 * torch.log(vm).sum(-1)
+                            + 0.5 * (h * mean).sum(-1) - 0.5 * torch.linalg.slogdet(prec)[1])
+                    sides.append((logz, mean, prec))
+                (zl, ml, pl), (zr, mr, pr) = sides
+                lwj = lw[:, None, None] + zl[:, :, None] + zr[:, None, :]                     # (N, Kl, Kr, Mb)
+                terms.append((lwj, ml, pl, mr, pr))
+            # choose split and components; defensive samples: uniform split, children from the transition
+            flat = torch.cat([t[0].reshape(N, -1) for t in terms], 1)
+            logpi = torch.log_softmax(flat, 1)
+            choice = torch.multinomial(logpi.exp(), 1, generator=generator)[:, 0]
+            sizes = [t[0][0].numel() for t in terms]
+            offsets = torch.tensor([0] + sizes, device=dev).cumsum(0)
+            split_idx = torch.searchsorted(offsets[1:], choice, right=True)
+            n_splits = k - i - 1
+            defend = torch.rand(N, dtype=dt, device=dev, generator=generator) < defensive
+            split_idx = torch.where(defend, torch.randint(n_splits, (N,), device=dev, generator=generator), split_idx)
+            m_def = torch.multinomial(lw.exp(), 1, generator=generator)[:, 0]
+            ar = torch.arange(N, device=dev)
+            u_def = f[ar, m_def] + var[ar, m_def].sqrt() * torch.randn(N, 2 * D, dtype=dt, device=dev,
+                                                                         generator=generator)
+            for s, (lwj, ml, pl, mr, pr) in enumerate(terms):
+                sel = split_idx == s
+                if not sel.any():
+                    continue
+                j = i + 1 + s
+                Kl, Kr = lwj.shape[1], lwj.shape[2]
+                rows = torch.nonzero(sel)[:, 0]
+                loc = (choice[rows] - offsets[s]).clamp(0, sizes[s] - 1)   # meaningless for defensive rows
+                cl, rest = loc // (Kr * Mb), loc % (Kr * Mb)
+                cr, m = rest // Mb, rest % Mb
+                ul, _ = sample_mvn(ml[rows, cl, m], pl[rows, cl, m])
+                ur, _ = sample_mvn(mr[rows, cr, m], pr[rows, cr, m])
+                d = defend[rows, None]
+                ul = torch.where(d, u_def[rows, :D], ul)
+                ur = torch.where(d, u_def[rows, D:], ur)
+                u = torch.cat([ul, ur], -1)
+                log_trans = binary_decoder(x[rows]).log_prob(u)
+                # proposal density: mixture over all components of this split, plus the defensive part
+                lpi = logpi[rows, offsets[s]:offsets[s + 1]].reshape(-1, Kl, Kr, Mb)
+                dl = mvn_logpdf(ul, ml[rows].reshape(rows.shape[0], Kl * Mb, D),
+                                pl[rows].reshape(rows.shape[0], Kl * Mb, D, D)).reshape(-1, Kl, 1, Mb)
+                dr = mvn_logpdf(ur, mr[rows].reshape(rows.shape[0], Kr * Mb, D),
+                                pr[rows].reshape(rows.shape[0], Kr * Mb, D, D)).reshape(-1, 1, Kr, Mb)
+                lq = torch.logsumexp((lpi + dl + dr).reshape(rows.shape[0], -1), 1)
+                lq = _mix_defensive(lq, log_trans - math.log(n_splits), defensive)
+                logq.index_add_(0, idx[rows], lq)
+                logp.index_add_(0, idx[rows], log_nt + log_trans)       # exact transition density
+                for span, v in (((i, j), ul), ((j, k), ur)):
+                    if span in latents:
+                        latents[span] = (torch.cat([latents[span][0], idx[rows]]), torch.cat([latents[span][1], v]))
+                    else:
+                        latents[span] = (idx[rows], v)
+    for i in range(n):
+        idx, x = latents.pop((i, i + 1))
+        lp = terminal_decoder(x).log_prob(y[i].expand(x.shape[0], -1))
+        logp.index_add_(0, idx, log_t + lp)
+    log_w = logp - logq
+    return torch.logsumexp(log_w, 0) - math.log(S), log_w

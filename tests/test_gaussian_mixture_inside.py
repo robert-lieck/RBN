@@ -10,7 +10,7 @@ from torch.distributions import Independent, Normal
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments", "neural_rbn"))
 from ambiguity_testbeds import make_spec, sample, exact, LinearMixtureDecoder
 from gaussian_mixture_inside import (gaussian_mixture_inside, batched_gaussian_mixture_inside, span_marginals,
-                                     span_marginals_autograd)
+                                     span_marginals_autograd, guided_importance_sampling)
 
 
 class Term(torch.nn.Module):
@@ -124,3 +124,27 @@ class TestGaussianMixtureInside(TestCase):
             torch.testing.assert_close(a, b)
             grads = torch.autograd.grad(b.sum(), list(bd.parameters()))
             self.assertTrue(all(torch.isfinite(g).all() for g in grads))
+
+    def test_guided_importance_sampling(self):
+        from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
+        rng = np.random.default_rng(1)
+        spec = make_spec("both", dim=2)
+        dec = LinearMixtureDecoder(spec).double()
+        gen = torch.Generator().manual_seed(0)
+        for _ in range(2):
+            y = sample(spec, 4, 4, rng)[0].double()
+            ex = exact(spec, y)["log_likelihood"]
+            # pruned chart: the mixture value is off, the unbiased estimate is not
+            z, lw = guided_importance_sampling(y, Term(spec.term_std), dec, spec.terminal_prob, n_samples=4000,
+                                               n_components=2, iterations=0, generator=gen)
+            self.assertEqual(lw.shape, (4000,))
+            self.assertAlmostEqual(z.item(), float(ex), delta=0.05)
+        # nonlinear model: finite weights, and averages over independent runs agree
+        torch.manual_seed(0)
+        t = ConditionalDiagGaussian(3, 2, hidden=(8,)).double()
+        bd = ConditionalMixtureDiagGaussian(3, 6, 2, hidden=(8,), residual=True).double()
+        y = torch.randn(4, 2, dtype=torch.float64)
+        z1, lw = guided_importance_sampling(y, t, bd, 0.5, n_samples=3000, n_components=3, generator=gen)
+        z2, _ = guided_importance_sampling(y, t, bd, 0.5, n_samples=3000, n_components=3, generator=gen)
+        self.assertTrue(torch.isfinite(lw).all())
+        self.assertAlmostEqual(z1.item(), z2.item(), delta=0.2)
