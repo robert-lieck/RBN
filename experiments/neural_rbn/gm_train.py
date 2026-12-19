@@ -14,7 +14,8 @@ import torch
 
 from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
 from neural_rbn_synthetic import make_data, TERM_PROB
-from gaussian_mixture_inside import gaussian_mixture_inside, guided_importance_sampling
+from gaussian_mixture_inside import gaussian_mixture_inside, guided_importance_sampling, span_marginals_autograd
+from ambiguity_testbeds import make_spec, sample, select, exact
 
 
 def build(args):
@@ -27,16 +28,17 @@ def build(args):
     return torch.nn.ModuleDict({"terminal": term, "binary": binary})
 
 
-def evaluate(model, data, K, iterations):
+def evaluate(model, data, K, iterations, term_prob=TERM_PROB):
     with torch.no_grad():
-        tot = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], TERM_PROB, n_components=K,
+        tot = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], term_prob, n_components=K,
                                           iterations=iterations).item() for y in data)
     return tot / sum(len(y) for y in data)
 
 
 def _run_config(args):
     """Arguments that must match to resume from a checkpoint."""
-    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device", "k_eval", "is_eval_samples")}
+    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device", "k_eval", "is_eval_samples",
+                                                            "pun_test")}
 
 
 def main():
@@ -70,6 +72,11 @@ def main():
     p.add_argument("--is-samples", type=int, default=64, help="samples per sequence for --objective is")
     p.add_argument("--is-eval-samples", type=int, default=0,
                    help="if > 0, also report the test LL by guided importance sampling with this many samples")
+    p.add_argument("--data", choices=["synthetic", "testbed"], default="synthetic",
+                   help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
+    p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both"], help="test-bed regime: unambiguous, meaning, structure or both")
+    p.add_argument("--term-std", type=float, default=0.1, help="test-bed terminal noise (--noise: transitions)")
+    p.add_argument("--pun-test", type=int, default=0, help="test beds: also evaluate on this many pun sequences")
     p.add_argument("--out", default=None)
     p.add_argument("--checkpoint", default=None,
                    help="save model, optimiser and RNG state here after every epoch, and resume from it if it exists")
@@ -79,8 +86,25 @@ def main():
         torch.set_default_dtype(torch.float64)
     dev = torch.device(args.device)
     rng = np.random.default_rng(args.seed)
-    train = [y.to(dev) for y, _ in make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)]
-    test = [y.to(dev) for y, _ in make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)]
+    spec, puns = None, []
+    if args.data == "testbed":
+        if args.max_len > 6:
+            raise ValueError("--data testbed evaluates exactly (cost exponential in length): use --max-len <= 6")
+        spec = make_spec(args.regime, dim=args.dim, noise=args.noise, term_std=args.term_std)
+        term_prob = spec.terminal_prob
+        draw = lambda m: [torch.as_tensor(sample(spec, args.min_len, args.max_len, rng)[0],
+                                          dtype=torch.get_default_dtype()).to(dev) for _ in range(m)]
+        train, test = draw(args.n_train), draw(args.n_test)
+        if args.pun_test:
+            try:
+                puns = [torch.as_tensor(y, dtype=torch.get_default_dtype()).to(dev)
+                        for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")]
+            except RuntimeError as e:
+                print(f"no pun test set: {e}", flush=True)
+    else:
+        term_prob = TERM_PROB
+        train = [y.to(dev) for y, _ in make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)]
+        test = [y.to(dev) for y, _ in make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)]
     torch.manual_seed(args.model_seed)
     model = build(args).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
@@ -88,7 +112,8 @@ def main():
     gen = torch.Generator().manual_seed(args.model_seed)
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint, map_location="cpu")
-        mismatch = {k: (v, ck["args"].get(k)) for k, v in _run_config(args).items() if ck["args"].get(k) != v}
+        saved = {k: ck["args"].get(k, p.get_default(k)) for k in _run_config(args)}   # older checkpoints: defaults
+        mismatch = {k: (v, saved[k]) for k, v in _run_config(args).items() if saved[k] != v}
         if mismatch:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration: {mismatch}")
         model.load_state_dict(ck["model"])
@@ -106,12 +131,12 @@ def main():
             batch = [train[i] for i in perm[b:b + args.batch_size]]
             opt.zero_grad()
             if args.objective == "is":
-                ll = sum(guided_importance_sampling(y, model["terminal"], model["binary"], TERM_PROB,
+                ll = sum(guided_importance_sampling(y, model["terminal"], model["binary"], term_prob,
                                                     n_samples=args.is_samples, n_components=args.k_train,
                                                     iterations=args.iterations, generator=gen, grad=True)[0]
                          for y in batch)
             else:
-                ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], TERM_PROB,
+                ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], term_prob,
                                                  n_components=args.k_train, iterations=args.iterations)
                          for y in batch)
             n = sum(len(y) for y in batch)
@@ -135,19 +160,39 @@ def main():
             os.replace(tmp, args.checkpoint)
         if args.max_steps and step >= args.max_steps:
             break
-    test_ll = evaluate(model, test, args.k_eval, args.iterations)
+    test_ll = evaluate(model, test, args.k_eval, args.iterations, term_prob)
     print(f"test LL/obs (K={args.k_eval}): {test_ll:.3f}", flush=True)
     test_is = None
     if args.is_eval_samples > 0:
         g = torch.Generator().manual_seed(0)
-        test_is = sum(guided_importance_sampling(y, model["terminal"], model["binary"], TERM_PROB,
+        test_is = sum(guided_importance_sampling(y, model["terminal"], model["binary"], term_prob,
                                                  n_samples=args.is_eval_samples, n_components=args.k_eval,
                                                  iterations=max(args.iterations, 3), generator=g)[0].item()
                       for y in test) / sum(len(y) for y in test)
         print(f"test LL/obs, importance sampling ({args.is_eval_samples} samples): {test_is:.3f}", flush=True)
+    extra = {}
+    if spec is not None:
+        for name, data in (("test", test), ("pun", puns)):
+            if not data:
+                continue
+            ex, err = 0., []
+            for y in data:
+                ref = exact(spec, y.cpu())
+                ex += float(ref["log_likelihood"])
+                m = span_marginals_autograd(y, model["terminal"], model["binary"], term_prob,
+                                            n_components=args.k_eval, iterations=max(args.iterations, 3))
+                spans = set(m) | set(ref["span_marginals"])
+                err.append(max(abs(float(m.get(sp, 0.)) - float(ref["span_marginals"].get(sp, 0.))) for sp in spans))
+            n_obs = sum(len(y) for y in data)
+            key = name + "_exact"
+            extra[key] = {"exact": ex / n_obs, "span_err": sum(err) / len(err)}
+            if name == "pun":
+                extra[key]["model"] = evaluate(model, data, args.k_eval, args.iterations, term_prob)
+            print(f"{name}: exact LL/obs {ex / n_obs:.3f}, span marginal error {sum(err) / len(err):.3f}"
+                  + (f", model LL/obs {extra[key]['model']:.3f}" if "model" in extra[key] else ""), flush=True)
     if args.out:
         with open(args.out, "w") as f:
-            json.dump({"args": vars(args), "hist": hist, "test": test_ll, "test_is": test_is}, f, indent=1)
+            json.dump({"args": vars(args), "hist": hist, "test": test_ll, "test_is": test_is, **extra}, f, indent=1)
         torch.save(model.state_dict(), args.out.rsplit(".", 1)[0] + ".pt")
 
 
