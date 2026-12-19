@@ -14,7 +14,8 @@ import torch
 
 from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
 from neural_rbn_synthetic import make_data, TERM_PROB
-from gaussian_mixture_inside import gaussian_mixture_inside, guided_importance_sampling, span_marginals_autograd
+from gaussian_mixture_inside import (gaussian_mixture_inside, guided_importance_sampling, span_marginals_autograd,
+                                     batched_gaussian_mixture_inside)
 from ambiguity_testbeds import make_spec, sample, select, exact
 
 
@@ -131,10 +132,20 @@ def main():
             batch = [train[i] for i in perm[b:b + args.batch_size]]
             opt.zero_grad()
             if args.objective == "is":
+                # proposal charts: batched over sequences of equal length (no gradients needed)
+                charts = {}
+                with torch.no_grad():
+                    for L in sorted({len(y) for y in batch}):
+                        ids = [i for i, y in enumerate(batch) if len(y) == L]
+                        _, ch = batched_gaussian_mixture_inside(torch.stack([batch[i] for i in ids]), model["terminal"],
+                                                                model["binary"], term_prob,
+                                                                n_components=args.k_train,
+                                                                iterations=args.iterations, return_charts=True)
+                        charts.update(zip(ids, ch))
                 ll = sum(guided_importance_sampling(y, model["terminal"], model["binary"], term_prob,
-                                                    n_samples=args.is_samples, n_components=args.k_train,
-                                                    iterations=args.iterations, generator=gen, grad=True)[0]
-                         for y in batch)
+                                                    n_samples=args.is_samples, chart=charts[i], generator=gen,
+                                                    grad=True)[0]
+                         for i, y in enumerate(batch))
             else:
                 ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], term_prob,
                                                  n_components=args.k_train, iterations=args.iterations)

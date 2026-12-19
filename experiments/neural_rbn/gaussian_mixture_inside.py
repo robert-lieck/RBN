@@ -294,8 +294,15 @@ def span_marginals_autograd(y, terminal_decoder, binary_decoder, terminal_prob, 
     return {span: (0. if g is None else float(g)) for span, g in zip(offsets, grads)}
 
 
+class ChartCell(NamedTuple):
+    """Components of one chart cell (as :class:`Message`, without backpointers)."""
+    c: torch.Tensor
+    eta: torch.Tensor
+    Lam: torch.Tensor
+
+
 def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, terminal_prob, prior_cov=None,
-                                    n_components=4, iterations=1, checkpoint=False):
+                                    n_components=4, iterations=1, checkpoint=False, return_charts=False):
     r"""
     Vectorised version of :func:`gaussian_mixture_inside` for a batch of sequences of equal length ``Y`` (B, n, O):
     all cells of a span length are processed at once, with exactly ``n_components`` components per cell (padded with
@@ -304,7 +311,9 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
     is deterministic), which reduces memory substantially. ``terminal_prob`` must be a scalar (shared by the batch),
     and terminal messages always start from the default (zero) linearisation point.
 
-    :return: log-likelihoods (B,)
+    :param return_charts: also return one chart per sequence (dict span -> :class:`ChartCell`, padded components
+     have weight -inf), e.g. as proposals for :func:`guided_importance_sampling`
+    :return: log-likelihoods (B,) [, charts]
     """
     B, n, O = Y.shape
     dt, dev = Y.dtype, Y.device
@@ -389,7 +398,12 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
         else:
             charts.append(level(length, *flat))
     c, eta, Lam = charts[-1]
-    return torch.logsumexp(log_mass(c[:, 0], eta[:, 0], Lam[:, 0], P), -1)
+    ll = torch.logsumexp(log_mass(c[:, 0], eta[:, 0], Lam[:, 0], P), -1)
+    if return_charts:
+        out = [{(i, i + length): ChartCell(*(t[b, i] for t in charts[length - 1]))
+                for length in range(1, n + 1) for i in range(n - length + 1)} for b in range(B)]
+        return ll, out
+    return ll
 
 
 def _mix_defensive(log_q, log_d, eps):
@@ -423,7 +437,8 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
     ``E[log estimate] <= log p(y)``, an estimate well above a mixture value shows that value is pessimistic, while
     one below it is only conclusive once it is stable in ``n_samples``.
 
-    :param chart: [optional] chart from :func:`gaussian_mixture_inside` (``return_chart=True``, no merging);
+    :param chart: [optional] chart from :func:`gaussian_mixture_inside` (``return_chart=True``, no merging) or
+     :func:`batched_gaussian_mixture_inside` (``return_charts=True``);
      computed with ``kwargs`` if not given
     :param grad: if true, ``log_w`` (and ``log_z``) carry gradients with respect to the model parameters through
      :math:`\log p(y, T, X)` only (samples and proposal are held fixed), so that :math:`-\log \hat Z` is a training
