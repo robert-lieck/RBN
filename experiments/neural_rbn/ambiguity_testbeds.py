@@ -1,4 +1,4 @@
-"""
+r"""
 Test beds with controlled ambiguity for RBNs with continuous latents
 =====================================================================
 
@@ -8,10 +8,10 @@ posteriors over trees (by enumerating trees and mixture components, feasible for
 - ``unambiguous``: one transition component with distinct left/right maps and small noise (unique tree, unique
   interpretation),
 - ``meaning``: two transition components that produce the same children from different parents
-  (:math:`(x, x)` or :math:`(Fx, Fx)` with an orthogonal :math:`F`), so a pair of children has two distinct parent
-  interpretations that only context can resolve,
+  (:math:`(R_L x, R_R x)` or :math:`(R_L F x, R_R F x)` with rotations :math:`R_L \neq R_R` and an orthogonal
+  :math:`F`), so a pair of children has two distinct parent interpretations that only context can resolve,
 - ``structure``: identical left/right maps, so many trees explain a sequence about equally well,
-- ``both``: meaning and structural ambiguity combined.
+- ``both``: meaning and structural ambiguity combined (:math:`(x, x)` or :math:`(Fx, Fx)`).
 
 Latent dimension ``dim`` (even), observations ``y = x + noise`` at the leaves. Maps act on 2D blocks as rotations.
 """
@@ -212,7 +212,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--regimes", nargs="+", default=["unambiguous", "meaning", "structure", "both"])
     p.add_argument("--dims", type=int, nargs="+", default=[2, 4, 8, 20])
-    p.add_argument("--noise", type=float, default=0.1)
+    p.add_argument("--noise", type=float, default=0.1, help="transition noise")
+    p.add_argument("--term-std", type=float, default=0.1, help="observation noise")
     p.add_argument("--length", type=int, default=6, help="sequence length of the test sequences")
     p.add_argument("--n-test", type=int, default=20)
     p.add_argument("--gm-components", type=int, nargs="+", default=[1, 4, 16])
@@ -227,7 +228,7 @@ def main():
     for regime in args.regimes:
         for dim in args.dims:
             rng = np.random.default_rng(args.seed)
-            spec = make_spec(regime, dim=dim, noise=args.noise)
+            spec = make_spec(regime, dim=dim, noise=args.noise, term_std=args.term_std)
             data = [sample(spec, args.length, args.length, rng) for _ in range(args.n_test)]
             ref = [exact(spec, y) for y, _ in data]
             n_obs = args.n_test * args.length

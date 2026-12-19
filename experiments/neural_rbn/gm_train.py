@@ -57,9 +57,12 @@ def main():
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--device", default="cpu")
     p.add_argument("--max-steps", type=int, default=None, help="stop after this many steps (quick tests)")
+    p.add_argument("--float32", action="store_true", help="compute in float32 (default: float64)")
     p.add_argument("--out", default=None)
     args = p.parse_args()
     torch.set_num_threads(args.threads)
+    if not args.float32:
+        torch.set_default_dtype(torch.float64)
     dev = torch.device(args.device)
     rng = np.random.default_rng(args.seed)
     train = [y.to(dev) for y, _ in make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)]
