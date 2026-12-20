@@ -296,6 +296,8 @@ def main():
     p.add_argument("--anneal-mode", choices=["power", "inflate"], default="power",
                    help="power: p**beta (unnormalised; exploitable with learned noise); inflate: normalised "
                         "Gaussians with stds / sqrt(beta)")
+    p.add_argument("--no-anneal-terminal", action="store_true",
+                   help="do not temper the terminal decoder (with --anneal-binary: anneal the transitions only)")
     p.add_argument("--anneal-binary", action="store_true",
                    help="anneal the binary transitions too (tempered joint p(Y, X | T) ** beta)")
     p.add_argument("--pun-test", type=int, default=0, help="test beds: also evaluate on this many pun sequences")
@@ -329,6 +331,8 @@ def main():
         test = [y.to(dev) for y, _ in make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)]
     torch.manual_seed(args.model_seed)
     model = build(args)
+    if args.no_anneal_terminal and not args.anneal_binary:
+        raise ValueError("--no-anneal-terminal needs --anneal-binary (otherwise nothing is annealed)")
     if args.anneal_binary and args.anneal_epochs <= 0:
         raise ValueError("--anneal-binary needs --anneal-epochs")
     if args.anneal_epochs > 0 and (args.anneal_epochs >= args.epochs or args.objective != "is"):
@@ -365,7 +369,8 @@ def main():
             if args.anneal_epochs > 0:
                 progress = (epoch + b / len(perm)) / args.anneal_epochs
                 beta = min(1., args.beta0 + (1. - args.beta0) * progress)
-            term_train = Tempered(model["terminal"], beta, args.anneal_mode)
+            term_train = (model["terminal"] if args.no_anneal_terminal
+                          else Tempered(model["terminal"], beta, args.anneal_mode))
             bin_train = Tempered(model["binary"], beta, args.anneal_mode) if args.anneal_binary else model["binary"]
             if args.objective == "is":
                 # proposal charts: batched over sequences of equal length (no gradients needed)
