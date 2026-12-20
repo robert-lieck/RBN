@@ -152,6 +152,30 @@ class LinearPlusMLPMixture(LinearMixture):
         return MixtureSameFamily(mix, Independent(Normal(means, self.log_std.exp().expand_as(means)), 1))
 
 
+def scale_anchor_penalty(binary, d, n=256, generator=None):
+    """
+    Squared Frobenius distance between the second moment of each child latent and the identity, for parents drawn
+    from the N(0, I) prior: a stationarity anchor that stops the latent scale and shape from drifting across tree
+    levels. Second moments are computed exactly per parent from the decoder's (mixture of) Gaussians.
+    """
+    p0 = next(binary.parameters())
+    x = torch.randn(n, d, dtype=p0.dtype, device=p0.device, generator=generator)
+    dist = binary(x)
+    if isinstance(dist, MixtureSameFamily):
+        w = torch.softmax(dist.mixture_distribution.logits, -1)                     # (n, M)
+        mu, sd = dist.component_distribution.base_dist.loc, dist.component_distribution.base_dist.scale
+    else:
+        w = torch.ones(n, 1, dtype=x.dtype, device=x.device)
+        mu, sd = dist.base_dist.loc[:, None], dist.base_dist.scale[:, None]
+    eye = torch.eye(d, dtype=x.dtype, device=x.device)
+    pen = 0.
+    for sl in (slice(0, d), slice(d, 2 * d)):
+        m, v = mu[..., sl], sd[..., sl] ** 2
+        second = (w[..., None, None] * (m[..., :, None] * m[..., None, :] + torch.diag_embed(v))).sum(1).mean(0)
+        pen = pen + ((second - eye) ** 2).sum()
+    return pen
+
+
 def init_from_spec(model, spec):
     """Set linear decoders to a test bed's true parameters (latent dim = data dim, as many components)."""
     with torch.no_grad():
@@ -252,6 +276,9 @@ def main():
                    help="MLP mixture decoder weights: input-dependent (default), learnable global, or fixed equal")
     p.add_argument("--component-linear-init", type=float, default=0.,
                    help="MLP mixture decoder: add learnable per-component linear maps with this random init scale")
+    p.add_argument("--scale-anchor", type=float, default=0.,
+                   help="weight of a penalty keeping each child latent's second moment at the identity for parents "
+                        "from the prior (stationary latent scale)")
     p.add_argument("--anneal-epochs", type=float, default=0,
                    help="anneal the terminal likelihood p(y|x)**beta from --beta0 to 1 over this many epochs "
                         "(linearly per step; training only)")
@@ -352,7 +379,10 @@ def main():
                                                  n_components=args.k_train, iterations=args.iterations)
                          for y in batch)
             n = sum(len(y) for y in batch)
-            (-ll / n).backward()
+            loss = -ll / n
+            if args.scale_anchor > 0:
+                loss = loss + args.scale_anchor * scale_anchor_penalty(model["binary"], args.latent_dim, generator=gen)
+            loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
             opt.step()
             tot += ll.item()
