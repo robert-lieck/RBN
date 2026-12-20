@@ -62,19 +62,40 @@ class _TemperedIndependent(Independent):
         return self._beta * self._orig.log_prob(value)
 
 
+class _TemperedMixture(MixtureSameFamily):
+    """Gaussian mixture whose components have std ``std / sqrt(beta)`` (what the mixture pass and the proposal see)
+    and whose ``log_prob`` is ``beta`` times the untempered log density (what the importance weights use)."""
+
+    def __init__(self, logits, loc, scale, beta):
+        super().__init__(Categorical(logits=logits), Independent(Normal(loc, scale / math.sqrt(beta)), 1),
+                         validate_args=False)
+        self._orig = MixtureSameFamily(Categorical(logits=logits), Independent(Normal(loc, scale), 1),
+                                       validate_args=False)
+        self._beta = beta
+
+    def log_prob(self, value):
+        return self._beta * self._orig.log_prob(value)
+
+
 class Tempered(torch.nn.Module):
-    """Terminal decoder with a tempered likelihood ``p(y | x) ** beta`` (for annealing; ``beta = 1``: unchanged)."""
+    """Decoder with a tempered density ``p(. | x) ** beta`` (for annealing; ``beta = 1``: unchanged). Diagonal
+    Gaussians and mixtures of them; the importance weights stay exact for the tempered target."""
 
     def __init__(self, module, beta):
         super().__init__()
         self.module, self.beta = module, beta
+        if hasattr(module, "A"):
+            self.latent_dim = module.A.shape[-1]
 
     def forward(self, x):
         dist = self.module(x)
         if self.beta >= 1:
             return dist
+        if isinstance(dist, MixtureSameFamily):
+            base = dist.component_distribution.base_dist
+            return _TemperedMixture(dist.mixture_distribution.logits, base.loc, base.scale, self.beta)
         if not isinstance(dist, Independent) or not isinstance(dist.base_dist, Normal):
-            raise ValueError("tempering needs a diagonal-Gaussian terminal decoder")
+            raise ValueError("tempering needs a diagonal-Gaussian (mixture) decoder")
         return _TemperedIndependent(dist.base_dist.loc, dist.base_dist.scale, self.beta)
 
 
@@ -235,6 +256,8 @@ def main():
                    help="anneal the terminal likelihood p(y|x)**beta from --beta0 to 1 over this many epochs "
                         "(linearly per step; training only)")
     p.add_argument("--beta0", type=float, default=0.1)
+    p.add_argument("--anneal-binary", action="store_true",
+                   help="anneal the binary transitions too (tempered joint p(Y, X | T) ** beta)")
     p.add_argument("--pun-test", type=int, default=0, help="test beds: also evaluate on this many pun sequences")
     p.add_argument("--out", default=None)
     p.add_argument("--checkpoint", default=None,
@@ -266,6 +289,8 @@ def main():
         test = [y.to(dev) for y, _ in make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)]
     torch.manual_seed(args.model_seed)
     model = build(args)
+    if args.anneal_binary and args.anneal_epochs <= 0:
+        raise ValueError("--anneal-binary needs --anneal-epochs")
     if args.anneal_epochs > 0 and (args.anneal_epochs >= args.epochs or args.objective != "is"):
         raise ValueError("--anneal-epochs needs --objective is and fewer anneal epochs than --epochs")
     if args.init_truth:
@@ -301,6 +326,7 @@ def main():
                 progress = (epoch + b / len(perm)) / args.anneal_epochs
                 beta = min(1., args.beta0 + (1. - args.beta0) * progress)
             term_train = Tempered(model["terminal"], beta)
+            bin_train = Tempered(model["binary"], beta) if args.anneal_binary else model["binary"]
             if args.objective == "is":
                 # proposal charts: batched over sequences of equal length (no gradients needed)
                 charts = {}
@@ -308,13 +334,13 @@ def main():
                     for L in sorted({len(y) for y in batch}):
                         ids = [i for i, y in enumerate(batch) if len(y) == L]
                         _, ch = batched_gaussian_mixture_inside(torch.stack([batch[i] for i in ids]), term_train,
-                                                                model["binary"], term_prob,
+                                                                bin_train, term_prob,
                                                                 n_components=args.k_train,
                                                                 iterations=args.iterations, return_charts=True)
                         charts.update(zip(ids, ch))
                 ll = 0.
                 for i, y in enumerate(batch):
-                    lz, lw = guided_importance_sampling(y, term_train, model["binary"], term_prob,
+                    lz, lw = guided_importance_sampling(y, term_train, bin_train, term_prob,
                                                         n_samples=args.is_samples, chart=charts[i], generator=gen,
                                                         grad=True)
                     ll = ll + lz
@@ -322,7 +348,7 @@ def main():
                     ess_tot += (1 / (w ** 2).sum()).item() / args.is_samples
                     ess_n += 1
             else:
-                ll = sum(gaussian_mixture_inside(y, term_train, model["binary"], term_prob,
+                ll = sum(gaussian_mixture_inside(y, term_train, bin_train, term_prob,
                                                  n_components=args.k_train, iterations=args.iterations)
                          for y in batch)
             n = sum(len(y) for y in batch)

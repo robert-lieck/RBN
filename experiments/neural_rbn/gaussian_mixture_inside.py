@@ -406,6 +406,11 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
     return ll
 
 
+def _gauss_logpdf(u, mean, var):
+    """Log density of diagonal Gaussians (summed over the last axis)."""
+    return -0.5 * (((u - mean) ** 2) / var + torch.log(2 * math.pi * var)).sum(-1)
+
+
 def _mix_defensive(log_q, log_d, eps):
     """log((1 - eps) q + eps d)"""
     if eps <= 0:
@@ -579,7 +584,10 @@ def _guided_is_sample(y, terminal_decoder, binary_decoder, terminal_prob, n_samp
                 dr = mvn_logpdf(ur, mr[rows].reshape(rows.shape[0], Kr * Mb, D),
                                 pr[rows].reshape(rows.shape[0], Kr * Mb, D, D)).reshape(-1, 1, Kr, Mb)
                 lq = torch.logsumexp((lpi + dl + dr).reshape(rows.shape[0], -1), 1)
-                lq = _mix_defensive(lq, log_trans - math.log(n_splits), defensive)
+                # defensive density: the mixture actually sampled from (equals log_trans for ordinary decoders;
+                # differs for decoders whose log_prob is not their sampling density, e.g. tempered ones)
+                log_def = torch.logsumexp(lw[rows] + _gauss_logpdf(u[:, None], f[rows], var[rows]), -1)
+                lq = _mix_defensive(lq, log_def - math.log(n_splits), defensive)
                 logq.index_add_(0, idx[rows], lq)
                 logp.index_add_(0, idx[rows], log_nt + log_trans)       # exact transition density
                 record.append(("binary", idx[rows], x[rows], u))
