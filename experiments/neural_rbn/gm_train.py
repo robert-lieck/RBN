@@ -11,6 +11,7 @@ import time
 
 import numpy as np
 import torch
+from torch.distributions import Categorical, Independent, MixtureSameFamily, Normal
 
 from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
 from neural_rbn_synthetic import make_data, TERM_PROB
@@ -19,8 +20,85 @@ from gaussian_mixture_inside import (gaussian_mixture_inside, guided_importance_
 from ambiguity_testbeds import make_spec, sample, select, exact
 
 
+class LinearGaussian(torch.nn.Module):
+    """Learnable linear-Gaussian decoder ``y = W x + b + noise`` (diagonal noise)."""
+
+    def __init__(self, d, D, init_std=0.5):
+        super().__init__()
+        self.W = torch.nn.Parameter(torch.randn(D, d) / math.sqrt(d))
+        self.b = torch.nn.Parameter(torch.zeros(D))
+        self.log_std = torch.nn.Parameter(torch.full((D,), math.log(init_std)))
+
+    def forward(self, x):
+        mean = x @ self.W.T + self.b
+        return Independent(Normal(mean, self.log_std.exp().expand_as(mean)), 1)
+
+
+class LinearMixture(torch.nn.Module):
+    """Learnable mixture of linear-Gaussian binary decoders: component ``m`` maps ``x`` to ``A[m] x`` (2d) + noise."""
+
+    def __init__(self, d, M, init_std=0.5):
+        super().__init__()
+        self.A = torch.nn.Parameter(torch.randn(M, 2 * d, d) / math.sqrt(d))
+        self.logits = torch.nn.Parameter(torch.zeros(M))
+        self.log_std = torch.nn.Parameter(torch.full((M, 2 * d), math.log(init_std)))
+
+    def forward(self, x):
+        means = torch.einsum("mij,...j->...mi", self.A, x)
+        mix = Categorical(logits=self.logits.expand(*x.shape[:-1], -1))
+        return MixtureSameFamily(mix, Independent(Normal(means, self.log_std.exp().expand_as(means)), 1))
+
+
+class _TemperedIndependent(Independent):
+    """Diagonal Gaussian with standard deviation ``std / sqrt(beta)`` (what the mixture pass sees) whose
+    ``log_prob`` is ``beta`` times the untempered log density (what the importance weights use)."""
+
+    def __init__(self, loc, scale, beta):
+        super().__init__(Normal(loc, scale / math.sqrt(beta)), 1, validate_args=False)
+        self._orig = Independent(Normal(loc, scale), 1, validate_args=False)
+        self._beta = beta
+
+    def log_prob(self, value):
+        return self._beta * self._orig.log_prob(value)
+
+
+class Tempered(torch.nn.Module):
+    """Terminal decoder with a tempered likelihood ``p(y | x) ** beta`` (for annealing; ``beta = 1``: unchanged)."""
+
+    def __init__(self, module, beta):
+        super().__init__()
+        self.module, self.beta = module, beta
+
+    def forward(self, x):
+        dist = self.module(x)
+        if self.beta >= 1:
+            return dist
+        if not isinstance(dist, Independent) or not isinstance(dist.base_dist, Normal):
+            raise ValueError("tempering needs a diagonal-Gaussian terminal decoder")
+        return _TemperedIndependent(dist.base_dist.loc, dist.base_dist.scale, self.beta)
+
+
+def init_from_spec(model, spec):
+    """Set linear decoders to a test bed's true parameters (latent dim = data dim, as many components)."""
+    with torch.no_grad():
+        term, binary = model["terminal"], model["binary"]
+        term.W.copy_(torch.eye(term.W.shape[0]))
+        term.b.zero_()
+        term.log_std.fill_(math.log(spec.term_std))
+        if binary.A.shape[0] != spec.A_L.shape[0]:
+            raise ValueError(f"--decoder-components must be {spec.A_L.shape[0]} for --init-truth")
+        binary.A.copy_(torch.cat([spec.A_L, spec.A_R], 1))
+        binary.logits.copy_(spec.log_mix)
+        D = spec.A_L.shape[-1]
+        binary.log_std[:, :D] = math.log(spec.left_std)
+        binary.log_std[:, D:] = math.log(spec.right_std)
+
+
 def build(args):
     d, D, h = args.latent_dim, args.dim, tuple(args.hidden)
+    if getattr(args, "decoder", "mlp") == "linear":
+        return torch.nn.ModuleDict({"terminal": LinearGaussian(d, D, args.init_std),
+                                    "binary": LinearMixture(d, args.decoder_components, args.init_std)})
     term = ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std)
     if args.decoder_components > 1:
         binary = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components, hidden=h, residual=True)
@@ -77,6 +155,14 @@ def main():
                    help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
     p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both"], help="test-bed regime: unambiguous, meaning, structure or both")
     p.add_argument("--term-std", type=float, default=0.1, help="test-bed terminal noise (--noise: transitions)")
+    p.add_argument("--decoder", choices=["mlp", "linear"], default="mlp",
+                   help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class)")
+    p.add_argument("--init-truth", action="store_true",
+                   help="test beds with --decoder linear: start from the true parameters (is the truth an optimum?)")
+    p.add_argument("--anneal-epochs", type=float, default=0,
+                   help="anneal the terminal likelihood p(y|x)**beta from --beta0 to 1 over this many epochs "
+                        "(linearly per step; training only)")
+    p.add_argument("--beta0", type=float, default=0.1)
     p.add_argument("--pun-test", type=int, default=0, help="test beds: also evaluate on this many pun sequences")
     p.add_argument("--out", default=None)
     p.add_argument("--checkpoint", default=None,
@@ -107,7 +193,14 @@ def main():
         train = [y.to(dev) for y, _ in make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)]
         test = [y.to(dev) for y, _ in make_data(args.n_test, args.noise, args.min_len, args.max_len, rng, args.dim)]
     torch.manual_seed(args.model_seed)
-    model = build(args).to(dev)
+    model = build(args)
+    if args.anneal_epochs > 0 and (args.anneal_epochs >= args.epochs or args.objective != "is"):
+        raise ValueError("--anneal-epochs needs --objective is and fewer anneal epochs than --epochs")
+    if args.init_truth:
+        if spec is None or args.decoder != "linear" or args.latent_dim != args.dim:
+            raise ValueError("--init-truth needs --data testbed, --decoder linear and --latent-dim equal to --dim")
+        init_from_spec(model, spec)
+    model = model.to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     hist, step, t0, start = [], 0, time.time(), 0
     gen = torch.Generator().manual_seed(args.model_seed)
@@ -131,23 +224,28 @@ def main():
         for b in range(0, len(perm), args.batch_size):
             batch = [train[i] for i in perm[b:b + args.batch_size]]
             opt.zero_grad()
+            beta = 1.
+            if args.anneal_epochs > 0:
+                progress = (epoch + b / len(perm)) / args.anneal_epochs
+                beta = min(1., args.beta0 + (1. - args.beta0) * progress)
+            term_train = Tempered(model["terminal"], beta)
             if args.objective == "is":
                 # proposal charts: batched over sequences of equal length (no gradients needed)
                 charts = {}
                 with torch.no_grad():
                     for L in sorted({len(y) for y in batch}):
                         ids = [i for i, y in enumerate(batch) if len(y) == L]
-                        _, ch = batched_gaussian_mixture_inside(torch.stack([batch[i] for i in ids]), model["terminal"],
+                        _, ch = batched_gaussian_mixture_inside(torch.stack([batch[i] for i in ids]), term_train,
                                                                 model["binary"], term_prob,
                                                                 n_components=args.k_train,
                                                                 iterations=args.iterations, return_charts=True)
                         charts.update(zip(ids, ch))
-                ll = sum(guided_importance_sampling(y, model["terminal"], model["binary"], term_prob,
+                ll = sum(guided_importance_sampling(y, term_train, model["binary"], term_prob,
                                                     n_samples=args.is_samples, chart=charts[i], generator=gen,
                                                     grad=True)[0]
                          for i, y in enumerate(batch))
             else:
-                ll = sum(gaussian_mixture_inside(y, model["terminal"], model["binary"], term_prob,
+                ll = sum(gaussian_mixture_inside(y, term_train, model["binary"], term_prob,
                                                  n_components=args.k_train, iterations=args.iterations)
                          for y in batch)
             n = sum(len(y) for y in batch)
