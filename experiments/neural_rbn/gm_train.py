@@ -129,7 +129,10 @@ def build(args):
     if getattr(args, "decoder", "mlp") == "linear":
         return torch.nn.ModuleDict({"terminal": LinearGaussian(d, D, args.init_std),
                                     "binary": LinearMixture(d, args.decoder_components, args.init_std)})
-    term = ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std)
+    if getattr(args, "terminal_decoder", "mlp") == "linear":
+        term = LinearGaussian(d, D, args.init_std)
+    else:
+        term = ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std)
     if args.decoder_components > 1:
         binary = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components, hidden=h, residual=True)
         weights, lin = getattr(args, "mixture_weights", "input"), getattr(args, "component_linear_init", 0.)
@@ -192,6 +195,8 @@ def main():
                    help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class)")
     p.add_argument("--init-truth", action="store_true",
                    help="test beds with --decoder linear: start from the true parameters (is the truth an optimum?)")
+    p.add_argument("--terminal-decoder", choices=["mlp", "linear"], default="mlp",
+                   help="with MLP decoders: use a linear-Gaussian terminal decoder instead (binary stays an MLP)")
     p.add_argument("--mixture-weights", choices=["input", "global", "equal"], default="input",
                    help="MLP mixture decoder weights: input-dependent (default), learnable global, or fixed equal")
     p.add_argument("--component-linear-init", type=float, default=0.,

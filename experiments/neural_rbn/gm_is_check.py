@@ -26,6 +26,7 @@ def main():
     p.add_argument("--decoder-components", type=int, default=2)
     p.add_argument("--init-std", type=float, default=0.5)
     p.add_argument("--decoder", choices=["mlp", "linear"], default="mlp")
+    p.add_argument("--terminal-decoder", choices=["mlp", "linear"], default="mlp")
     p.add_argument("--mixture-weights", choices=["input", "global", "equal"], default="input")
     p.add_argument("--component-linear-init", type=float, default=0.)
     p.add_argument("--noise", type=float, default=0.1)
