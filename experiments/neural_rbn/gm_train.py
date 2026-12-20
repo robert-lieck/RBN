@@ -78,12 +78,15 @@ class _TemperedMixture(MixtureSameFamily):
 
 
 class Tempered(torch.nn.Module):
-    """Decoder with a tempered density ``p(. | x) ** beta`` (for annealing; ``beta = 1``: unchanged). Diagonal
-    Gaussians and mixtures of them; the importance weights stay exact for the tempered target."""
+    """
+    Decoder with a tempered density (for annealing; ``beta = 1``: unchanged), for diagonal Gaussians and mixtures of
+    them. ``mode="power"``: the unnormalised ``p(. | x) ** beta`` (exploitable with learned noise: its integral grows
+    with the std); ``"inflate"``: the normalised density with stds divided by ``sqrt(beta)`` (a proper likelihood).
+    """
 
-    def __init__(self, module, beta):
+    def __init__(self, module, beta, mode="power"):
         super().__init__()
-        self.module, self.beta = module, beta
+        self.module, self.beta, self.mode = module, beta, mode
         if hasattr(module, "A"):
             self.latent_dim = module.A.shape[-1]
 
@@ -91,11 +94,18 @@ class Tempered(torch.nn.Module):
         dist = self.module(x)
         if self.beta >= 1:
             return dist
+        inflate = self.mode == "inflate"
+        f = math.sqrt(self.beta)
         if isinstance(dist, MixtureSameFamily):
             base = dist.component_distribution.base_dist
+            if inflate:
+                return MixtureSameFamily(Categorical(logits=dist.mixture_distribution.logits),
+                                         Independent(Normal(base.loc, base.scale / f), 1), validate_args=False)
             return _TemperedMixture(dist.mixture_distribution.logits, base.loc, base.scale, self.beta)
         if not isinstance(dist, Independent) or not isinstance(dist.base_dist, Normal):
             raise ValueError("tempering needs a diagonal-Gaussian (mixture) decoder")
+        if inflate:
+            return Independent(Normal(dist.base_dist.loc, dist.base_dist.scale / f), 1, validate_args=False)
         return _TemperedIndependent(dist.base_dist.loc, dist.base_dist.scale, self.beta)
 
 
@@ -280,9 +290,12 @@ def main():
                    help="weight of a penalty keeping each child latent's second moment at the identity for parents "
                         "from the prior (stationary latent scale)")
     p.add_argument("--anneal-epochs", type=float, default=0,
-                   help="anneal the terminal likelihood p(y|x)**beta from --beta0 to 1 over this many epochs "
+                   help="anneal the terminal likelihood (see --anneal-mode) with beta from --beta0 to 1 over this many epochs "
                         "(linearly per step; training only)")
     p.add_argument("--beta0", type=float, default=0.1)
+    p.add_argument("--anneal-mode", choices=["power", "inflate"], default="power",
+                   help="power: p**beta (unnormalised; exploitable with learned noise); inflate: normalised "
+                        "Gaussians with stds / sqrt(beta)")
     p.add_argument("--anneal-binary", action="store_true",
                    help="anneal the binary transitions too (tempered joint p(Y, X | T) ** beta)")
     p.add_argument("--pun-test", type=int, default=0, help="test beds: also evaluate on this many pun sequences")
@@ -352,8 +365,8 @@ def main():
             if args.anneal_epochs > 0:
                 progress = (epoch + b / len(perm)) / args.anneal_epochs
                 beta = min(1., args.beta0 + (1. - args.beta0) * progress)
-            term_train = Tempered(model["terminal"], beta)
-            bin_train = Tempered(model["binary"], beta) if args.anneal_binary else model["binary"]
+            term_train = Tempered(model["terminal"], beta, args.anneal_mode)
+            bin_train = Tempered(model["binary"], beta, args.anneal_mode) if args.anneal_binary else model["binary"]
             if args.objective == "is":
                 # proposal charts: batched over sequences of equal length (no gradients needed)
                 charts = {}
