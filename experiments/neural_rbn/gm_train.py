@@ -108,6 +108,29 @@ class MixtureControl(torch.nn.Module):
         return MixtureSameFamily(Categorical(logits=logits), comp)
 
 
+class LinearPlusMLPMixture(LinearMixture):
+    """
+    :class:`LinearMixture` plus a nonlinear correction of the component means, ``A[m] x + MLP(x)_m``, with the MLP's
+    last layer initialised to zero (so the decoder starts out linear); mixture weights and noise stay global.
+    """
+
+    def __init__(self, d, M, hidden=(64, 64), init_std=0.5):
+        super().__init__(d, M, init_std)
+        layers, h_in = [], d
+        for h in hidden:
+            layers += [torch.nn.Linear(h_in, h), torch.nn.Tanh()]
+            h_in = h
+        last = torch.nn.Linear(h_in, M * 2 * d)
+        torch.nn.init.zeros_(last.weight)
+        torch.nn.init.zeros_(last.bias)
+        self.net = torch.nn.Sequential(*layers, last)
+
+    def forward(self, x):
+        means = torch.einsum("mij,...j->...mi", self.A, x) + self.net(x).unflatten(-1, self.A.shape[:2])
+        mix = Categorical(logits=self.logits.expand(*x.shape[:-1], -1))
+        return MixtureSameFamily(mix, Independent(Normal(means, self.log_std.exp().expand_as(means)), 1))
+
+
 def init_from_spec(model, spec):
     """Set linear decoders to a test bed's true parameters (latent dim = data dim, as many components)."""
     with torch.no_grad():
@@ -129,6 +152,11 @@ def build(args):
     if getattr(args, "decoder", "mlp") == "linear":
         return torch.nn.ModuleDict({"terminal": LinearGaussian(d, D, args.init_std),
                                     "binary": LinearMixture(d, args.decoder_components, args.init_std)})
+    if getattr(args, "decoder", "mlp") == "hybrid":
+        term = (LinearGaussian(d, D, args.init_std) if getattr(args, "terminal_decoder", "mlp") == "linear"
+                else ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std))
+        return torch.nn.ModuleDict({"terminal": term,
+                                    "binary": LinearPlusMLPMixture(d, args.decoder_components, h, args.init_std)})
     if getattr(args, "terminal_decoder", "mlp") == "linear":
         term = LinearGaussian(d, D, args.init_std)
     else:
@@ -191,8 +219,10 @@ def main():
                    help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
     p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both"], help="test-bed regime: unambiguous, meaning, structure or both")
     p.add_argument("--term-std", type=float, default=0.1, help="test-bed terminal noise (--noise: transitions)")
-    p.add_argument("--decoder", choices=["mlp", "linear"], default="mlp",
-                   help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class)")
+    p.add_argument("--decoder", choices=["mlp", "linear", "hybrid"], default="mlp",
+                   help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class); hybrid: "
+                        "linear-mixture binary decoder plus a zero-initialised MLP correction of the means "
+                        "(terminal per --terminal-decoder)")
     p.add_argument("--init-truth", action="store_true",
                    help="test beds with --decoder linear: start from the true parameters (is the truth an optimum?)")
     p.add_argument("--terminal-decoder", choices=["mlp", "linear"], default="mlp",
@@ -262,7 +292,7 @@ def main():
         for g in opt.param_groups:
             g["lr"] = args.lr_final + (args.lr - args.lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
         perm = torch.randperm(len(train), generator=gen).tolist()
-        tot, n_obs = 0., 0
+        tot, n_obs, ess_tot, ess_n = 0., 0, 0., 0
         for b in range(0, len(perm), args.batch_size):
             batch = [train[i] for i in perm[b:b + args.batch_size]]
             opt.zero_grad()
@@ -282,10 +312,15 @@ def main():
                                                                 n_components=args.k_train,
                                                                 iterations=args.iterations, return_charts=True)
                         charts.update(zip(ids, ch))
-                ll = sum(guided_importance_sampling(y, term_train, model["binary"], term_prob,
-                                                    n_samples=args.is_samples, chart=charts[i], generator=gen,
-                                                    grad=True)[0]
-                         for i, y in enumerate(batch))
+                ll = 0.
+                for i, y in enumerate(batch):
+                    lz, lw = guided_importance_sampling(y, term_train, model["binary"], term_prob,
+                                                        n_samples=args.is_samples, chart=charts[i], generator=gen,
+                                                        grad=True)
+                    ll = ll + lz
+                    w = torch.softmax(lw.detach(), 0)
+                    ess_tot += (1 / (w ** 2).sum()).item() / args.is_samples
+                    ess_n += 1
             else:
                 ll = sum(gaussian_mixture_inside(y, term_train, model["binary"], term_prob,
                                                  n_components=args.k_train, iterations=args.iterations)
@@ -302,7 +337,8 @@ def main():
             if args.max_steps and step >= args.max_steps:
                 break
         hist.append(tot / n_obs)
-        print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f} ({time.time() - t0:.0f}s)", flush=True)
+        ess = f", mean relative ESS {ess_tot / ess_n:.2f}" if ess_n else ""
+        print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}{ess} ({time.time() - t0:.0f}s)", flush=True)
         stopped_mid_epoch = args.max_steps and step >= args.max_steps and b + args.batch_size < len(perm)
         if args.checkpoint and not stopped_mid_epoch:
             tmp = args.checkpoint + ".tmp"
