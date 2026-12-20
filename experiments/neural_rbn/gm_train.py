@@ -78,6 +78,36 @@ class Tempered(torch.nn.Module):
         return _TemperedIndependent(dist.base_dist.loc, dist.base_dist.scale, self.beta)
 
 
+class MixtureControl(torch.nn.Module):
+    """
+    Wraps a conditional mixture decoder (mixture density network) to (i) replace its input-dependent mixture weights
+    by learnable global ones (``weights="global"``) or fixed equal ones (``"equal"``), and/or (ii) add a learnable
+    per-component linear map ``B[m] x`` to the component means, initialised randomly with scale ``linear_init``, so
+    that the components start out distinct (an MLP whose last layer starts near zero gives identical components,
+    and a symmetric start gives no gradient to split them).
+    """
+
+    def __init__(self, module, d, out_dim, n_components, weights="input", linear_init=0.):
+        super().__init__()
+        self.module, self.weights = module, weights
+        self.logits = torch.nn.Parameter(torch.zeros(n_components)) if weights == "global" else None
+        self.B = (torch.nn.Parameter(linear_init * torch.randn(n_components, out_dim, d) / math.sqrt(d))
+                  if linear_init > 0 else None)
+
+    def forward(self, x):
+        dist = self.module(x)
+        comp = dist.component_distribution
+        logits = dist.mixture_distribution.logits
+        if self.weights == "global":
+            logits = self.logits.expand_as(logits)
+        elif self.weights == "equal":
+            logits = torch.zeros_like(logits)
+        if self.B is not None:
+            loc = comp.base_dist.loc + torch.einsum("mij,...j->...mi", self.B, x)
+            comp = Independent(Normal(loc, comp.base_dist.scale), 1)
+        return MixtureSameFamily(Categorical(logits=logits), comp)
+
+
 def init_from_spec(model, spec):
     """Set linear decoders to a test bed's true parameters (latent dim = data dim, as many components)."""
     with torch.no_grad():
@@ -102,6 +132,9 @@ def build(args):
     term = ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std)
     if args.decoder_components > 1:
         binary = ConditionalMixtureDiagGaussian(d, 2 * d, args.decoder_components, hidden=h, residual=True)
+        weights, lin = getattr(args, "mixture_weights", "input"), getattr(args, "component_linear_init", 0.)
+        if weights != "input" or lin > 0:
+            binary = MixtureControl(binary, d, 2 * d, args.decoder_components, weights, lin)
     else:
         binary = ConditionalDiagGaussian(d, 2 * d, hidden=h, init_std=args.init_std)
     return torch.nn.ModuleDict({"terminal": term, "binary": binary})
@@ -159,6 +192,10 @@ def main():
                    help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class)")
     p.add_argument("--init-truth", action="store_true",
                    help="test beds with --decoder linear: start from the true parameters (is the truth an optimum?)")
+    p.add_argument("--mixture-weights", choices=["input", "global", "equal"], default="input",
+                   help="MLP mixture decoder weights: input-dependent (default), learnable global, or fixed equal")
+    p.add_argument("--component-linear-init", type=float, default=0.,
+                   help="MLP mixture decoder: add learnable per-component linear maps with this random init scale")
     p.add_argument("--anneal-epochs", type=float, default=0,
                    help="anneal the terminal likelihood p(y|x)**beta from --beta0 to 1 over this many epochs "
                         "(linearly per step; training only)")
