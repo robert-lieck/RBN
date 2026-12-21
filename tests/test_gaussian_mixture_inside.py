@@ -139,6 +139,12 @@ class TestGaussianMixtureInside(TestCase):
                                                n_components=2, iterations=0, generator=gen)
             self.assertEqual(lw.shape, (4000,))
             self.assertAlmostEqual(z.item(), float(ex), delta=0.05)
+        # span marginals (self-normalised) against the exact ones
+        ref = exact(spec, y)["span_marginals"]
+        _, _, marg = guided_importance_sampling(y, Term(spec.term_std), dec, spec.terminal_prob, n_samples=4000,
+                                                n_components=4, generator=gen, return_span_marginals=True)
+        for span in set(ref) | set(marg):
+            self.assertAlmostEqual(marg.get(span, 0.), ref.get(span, 0.), delta=0.05)
         # nonlinear model: finite weights, and averages over independent runs agree
         torch.manual_seed(0)
         t = ConditionalDiagGaussian(3, 2, hidden=(8,)).double()

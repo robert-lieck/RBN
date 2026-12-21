@@ -14,6 +14,12 @@ posteriors over trees (by enumerating trees and mixture components, feasible for
 - ``both``: meaning and structural ambiguity combined (:math:`(x, x)` or :math:`(Fx, Fx)`).
 
 Latent dimension ``dim`` (even), observations ``y = x + noise`` at the leaves. Maps act on 2D blocks as rotations.
+
+With ``warp > 0`` the transitions become nonlinear: the parent first passes through the invertible warp
+:math:`\phi(x) = x + \alpha \tanh(W x)` (fixed random orthogonal :math:`W`, :math:`\alpha < 1`), then through the
+linear maps, so a pair of children still has the same two parent interpretations (in warped coordinates). The
+likelihood is then no longer available in closed form; :func:`reference` estimates it (and the span marginals) by
+importance sampling with the true decoders.
 """
 import math
 from typing import NamedTuple
@@ -41,13 +47,21 @@ class Spec(NamedTuple):
     term_std: float
     terminal_prob: float
     prior_std: float = 1.
+    warp: float = 0.               # alpha of the warp phi(x) = x + alpha tanh(W x) applied to the parent (0: linear)
+    W: torch.Tensor = None         # (D, D) warp matrix
 
 
-def make_spec(regime, dim=2, noise=0.1, term_std=0.1, terminal_prob=0.5, angle=math.pi / 3):
+def make_spec(regime, dim=2, noise=0.1, term_std=0.1, terminal_prob=0.5, angle=math.pi / 3, warp=0.,
+              warp_scale=2., warp_seed=0):
     """
     :param regime: "unambiguous", "meaning", "structure" or "both"
     :param angle: rotation angle of the left (and, with opposite sign, right) map in the unambiguous regime
+    :param warp: alpha of the nonlinear warp (0: linear-Gaussian); ``warp * warp_scale < 1`` keeps it invertible
+    :param warp_scale: scale of the warp matrix ``W = warp_scale * Q`` (``Q`` random orthogonal)
+    :param warp_seed: seed of ``Q``
     """
+    if warp < 0 or warp * warp_scale >= 1:
+        raise ValueError(f"need 0 <= warp * warp_scale < 1 for an invertible warp (got {warp} * {warp_scale})")
     eye = torch.eye(dim)
     F = rotation(dim, math.pi / 2)
     if regime == "unambiguous":
@@ -64,7 +78,19 @@ def make_spec(regime, dim=2, noise=0.1, term_std=0.1, terminal_prob=0.5, angle=m
     else:
         raise ValueError(f"unknown regime {regime}")
     M = A_L.shape[0]
-    return Spec(A_L, A_R, torch.full((M,), -math.log(M)), noise, noise, term_std, terminal_prob)
+    Q = torch.linalg.qr(torch.randn(dim, dim, generator=torch.Generator().manual_seed(warp_seed),
+                                    dtype=torch.float64))[0].to(torch.get_default_dtype())
+    return Spec(A_L, A_R, torch.full((M,), -math.log(M)), noise, noise, term_std, terminal_prob,
+                warp=warp, W=warp_scale * Q)
+
+
+def warp_map(spec, x):
+    """The warp :math:`\phi(x) = x + \alpha \tanh(W x)` of a spec (identity if ``spec.warp == 0``); torch or numpy."""
+    if not spec.warp:
+        return x
+    if isinstance(x, np.ndarray):
+        return x + spec.warp * np.tanh(spec.W.numpy() @ x)
+    return x + spec.warp * torch.tanh(x @ spec.W.to(x.dtype).T)
 
 
 def sample(spec, min_len, max_len, rng, max_tries=100000):
@@ -87,6 +113,7 @@ def sample(spec, min_len, max_len, rng, max_tries=100000):
                 ok = False
                 return None
             m = rng.choice(len(mix), p=mix)
+            x = warp_map(spec, x)
             left = gen(A_L[m] @ x + spec.left_std * rng.standard_normal(D), depth + 1)
             right = gen(A_R[m] @ x + spec.right_std * rng.standard_normal(D), depth + 1)
             if not ok:
@@ -111,6 +138,8 @@ def exact(spec, y, unobserved=()):
     :return: dict with ``log_likelihood``, ``tree_log_posterior`` (dict tree -> log posterior), ``span_marginals``
      (dict span -> posterior probability that the span is a node)
     """
+    if spec.warp:
+        raise ValueError("exact() needs a linear spec (warp 0); use reference() for warped specs")
     y = torch.as_tensor(y, dtype=torch.float64)
     n, D = y.shape
     unobserved = {int(i) % n for i in unobserved}
@@ -153,6 +182,25 @@ def exact(spec, y, unobserved=()):
     return {"log_likelihood": total, "tree_log_posterior": post, "span_marginals": spans}
 
 
+def reference(spec, y, n_samples=20000, n_components=16, seed=0):
+    """
+    Reference log-likelihood and span marginals: :func:`exact` for linear specs, otherwise guided importance
+    sampling with the true decoders (unbiased likelihood estimate; self-normalised span marginals).
+
+    :return: dict with ``log_likelihood`` and ``span_marginals``
+    """
+    if not spec.warp:
+        return exact(spec, y)
+    from gaussian_mixture_inside import guided_importance_sampling
+    y = torch.as_tensor(y, dtype=torch.float64)
+    dec = LinearMixtureDecoder(spec).double()
+    log_z, _, marg = guided_importance_sampling(y, IdentityGaussian(spec.term_std), dec, spec.terminal_prob,
+                                                n_samples=n_samples, n_components=n_components, iterations=3,
+                                                generator=torch.Generator().manual_seed(seed),
+                                                return_span_marginals=True)
+    return {"log_likelihood": float(log_z), "span_marginals": marg}
+
+
 def tree_spans(tree):
     """All spans (nodes) of a tree."""
     if isinstance(tree[0], int):
@@ -169,8 +217,13 @@ class LinearMixtureDecoder(torch.nn.Module):
         self.register_buffer("log_mix", spec.log_mix.clone())
         D = spec.A_L.shape[-1]
         self.register_buffer("std", torch.cat([torch.full((D,), spec.left_std), torch.full((D,), spec.right_std)]))
+        self.warp = spec.warp
+        self.register_buffer("W", spec.W.clone() if spec.W is not None else torch.zeros(D, D))
+        self.latent_dim = D
 
     def forward(self, x):
+        if self.warp:
+            x = x + self.warp * torch.tanh(x @ self.W.to(x.dtype).T)
         means = torch.einsum("mij,...j->...mi", self.A.to(x.dtype), x)         # (..., M, 2D)
         mix = Categorical(logits=self.log_mix.to(x.dtype).expand(*x.shape[:-1], -1))
         return MixtureSameFamily(mix, Independent(Normal(means, self.std.to(x.dtype).expand_as(means)), 1))

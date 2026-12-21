@@ -17,7 +17,7 @@ from rbnet.neural import ConditionalDiagGaussian, ConditionalMixtureDiagGaussian
 from neural_rbn_synthetic import make_data, TERM_PROB
 from gaussian_mixture_inside import (gaussian_mixture_inside, guided_importance_sampling, span_marginals_autograd,
                                      batched_gaussian_mixture_inside)
-from ambiguity_testbeds import make_spec, sample, select, exact
+from ambiguity_testbeds import make_spec, sample, select, reference
 
 
 class LinearGaussian(torch.nn.Module):
@@ -162,6 +162,43 @@ class LinearPlusMLPMixture(LinearMixture):
         return MixtureSameFamily(mix, Independent(Normal(means, self.log_std.exp().expand_as(means)), 1))
 
 
+@torch.no_grad()
+def split_move(binary, opt, std_ratio=1.5, max_weight=0.65, perturb=0.3, generator=None):
+    """
+    EM-style split move for a linear(-plus-MLP) mixture binary decoder stuck with one sharp and one broad component:
+    if the broadest component's mean std exceeds ``std_ratio`` times the sharpest one's, replace the broadest component
+    by a perturbed copy of the sharpest; otherwise, if one weight exceeds ``max_weight``, replace the lightest component
+    by a perturbed copy of the heaviest. The copy covers maps, noise and, for the hybrid, its MLP correction; the
+    weights are reset to equal and the optimiser state of these parameters is cleared.
+    Returns True if a split was made.
+    """
+    if not isinstance(binary, LinearMixture) or binary.A.shape[0] < 2:
+        return False
+    stds = binary.log_std.exp().mean(-1)
+    w = torch.softmax(binary.logits, 0)
+    broad, sharp = int(stds.argmax()), int(stds.argmin())
+    if broad == sharp or stds[broad] < std_ratio * stds[sharp]:
+        # no noise imbalance: split by weight (replace the lightest component by a copy of the heaviest)
+        broad, sharp = int(w.argmin()), int(w.argmax())
+        if broad == sharp or w[sharp] < max_weight:
+            return False
+    d = binary.A.shape[-1]
+    noise = torch.randn(binary.A[sharp].shape, dtype=binary.A.dtype, generator=generator).to(binary.A.device)
+    binary.A[broad] = binary.A[sharp] + perturb * noise / math.sqrt(d)
+    binary.log_std[broad] = binary.log_std[sharp]
+    binary.logits.zero_()
+    params = [binary.A, binary.log_std, binary.logits]
+    if isinstance(binary, LinearPlusMLPMixture):
+        last = binary.net[-1]
+        rows = last.weight.shape[0] // binary.A.shape[0]
+        last.weight[broad * rows:(broad + 1) * rows] = last.weight[sharp * rows:(sharp + 1) * rows]
+        last.bias[broad * rows:(broad + 1) * rows] = last.bias[sharp * rows:(sharp + 1) * rows]
+        params += [last.weight, last.bias]
+    for prm in params:
+        opt.state.pop(prm, None)
+    return True
+
+
 def scale_anchor_penalty(binary, d, n=256, generator=None):
     """
     Squared Frobenius distance between the second moment of each child latent and the identity, for parents drawn
@@ -235,7 +272,7 @@ def evaluate(model, data, K, iterations, term_prob=TERM_PROB):
 
 def _run_config(args):
     """Arguments that must match to resume from a checkpoint."""
-    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device", "k_eval", "is_eval_samples",
+    return {k: v for k, v in vars(args).items() if k not in ("threads", "out", "checkpoint", "max_steps", "device", "k_eval", "is_eval_samples", "ref_samples",
                                                             "pun_test")}
 
 
@@ -274,6 +311,11 @@ def main():
                    help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
     p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both"], help="test-bed regime: unambiguous, meaning, structure or both")
     p.add_argument("--term-std", type=float, default=0.1, help="test-bed terminal noise (--noise: transitions)")
+    p.add_argument("--warp", type=float, default=0.,
+                   help="test beds: nonlinear warp alpha (< 0.5) of the true transitions; evaluation then uses "
+                        "importance sampling with the true decoders as the reference")
+    p.add_argument("--ref-samples", type=int, default=20000,
+                   help="importance samples per sequence for the reference with --warp > 0")
     p.add_argument("--decoder", choices=["mlp", "linear", "hybrid"], default="mlp",
                    help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class); hybrid: "
                         "linear-mixture binary decoder plus a zero-initialised MLP correction of the means "
@@ -289,6 +331,9 @@ def main():
     p.add_argument("--scale-anchor", type=float, default=0.,
                    help="weight of a penalty keeping each child latent's second moment at the identity for parents "
                         "from the prior (stationary latent scale)")
+    p.add_argument("--split-every", type=int, default=0,
+                   help="linear/hybrid decoders: try an EM-style split move (see split_move) every this many epochs")
+    p.add_argument("--split-until", type=int, default=0, help="last epoch at which a split move may be applied (0: no limit)")
     p.add_argument("--anneal-epochs", type=float, default=0,
                    help="anneal the terminal likelihood (see --anneal-mode) with beta from --beta0 to 1 over this many epochs "
                         "(linearly per step; training only)")
@@ -311,10 +356,14 @@ def main():
     dev = torch.device(args.device)
     rng = np.random.default_rng(args.seed)
     spec, puns = None, []
+    if args.warp and args.data != "testbed":
+        raise ValueError("--warp applies to --data testbed only")
     if args.data == "testbed":
-        if args.max_len > 6:
+        if args.max_len > 6 and not args.warp:
             raise ValueError("--data testbed evaluates exactly (cost exponential in length): use --max-len <= 6")
-        spec = make_spec(args.regime, dim=args.dim, noise=args.noise, term_std=args.term_std)
+        if args.warp and args.pun_test:
+            raise ValueError("--pun-test selects sequences by exact posteriors: not available with --warp")
+        spec = make_spec(args.regime, dim=args.dim, noise=args.noise, term_std=args.term_std, warp=args.warp)
         term_prob = spec.terminal_prob
         draw = lambda m: [torch.as_tensor(sample(spec, args.min_len, args.max_len, rng)[0],
                                           dtype=torch.get_default_dtype()).to(dev) for _ in range(m)]
@@ -338,8 +387,9 @@ def main():
     if args.anneal_epochs > 0 and (args.anneal_epochs >= args.epochs or args.objective != "is"):
         raise ValueError("--anneal-epochs needs --objective is and fewer anneal epochs than --epochs")
     if args.init_truth:
-        if spec is None or args.decoder != "linear" or args.latent_dim != args.dim:
-            raise ValueError("--init-truth needs --data testbed, --decoder linear and --latent-dim equal to --dim")
+        if spec is None or spec.warp or args.decoder != "linear" or args.latent_dim != args.dim:
+            raise ValueError("--init-truth needs --data testbed without --warp, --decoder linear and --latent-dim equal "
+                             "to --dim")
         init_from_spec(model, spec)
     model = model.to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
@@ -411,6 +461,9 @@ def main():
             if args.max_steps and step >= args.max_steps:
                 break
         hist.append(tot / n_obs)
+        if args.split_every and (epoch + 1) % args.split_every == 0 and (not args.split_until or epoch + 1 <= args.split_until):
+            if split_move(model["binary"], opt, generator=gen):
+                print(f"epoch {epoch}: split move applied", flush=True)
         ess = f", mean relative ESS {ess_tot / ess_n:.2f}" if ess_n else ""
         print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}{ess} ({time.time() - t0:.0f}s)", flush=True)
         stopped_mid_epoch = args.max_steps and step >= args.max_steps and b + args.batch_size < len(perm)
@@ -438,18 +491,18 @@ def main():
                 continue
             ex, err = 0., []
             for y in data:
-                ref = exact(spec, y.cpu())
+                ref = reference(spec, y.cpu(), n_samples=args.ref_samples)
                 ex += float(ref["log_likelihood"])
                 m = span_marginals_autograd(y, model["terminal"], model["binary"], term_prob,
                                             n_components=args.k_eval, iterations=max(args.iterations, 3))
                 spans = set(m) | set(ref["span_marginals"])
                 err.append(max(abs(float(m.get(sp, 0.)) - float(ref["span_marginals"].get(sp, 0.))) for sp in spans))
             n_obs = sum(len(y) for y in data)
-            key = name + "_exact"
+            key = name + ("_ref" if args.warp else "_exact")
             extra[key] = {"exact": ex / n_obs, "span_err": sum(err) / len(err)}
             if name == "pun":
                 extra[key]["model"] = evaluate(model, data, args.k_eval, args.iterations, term_prob)
-            print(f"{name}: exact LL/obs {ex / n_obs:.3f}, span marginal error {sum(err) / len(err):.3f}"
+            print(f"{name}: {'reference (IS)' if args.warp else 'exact'} LL/obs {ex / n_obs:.3f}, span marginal error {sum(err) / len(err):.3f}"
                   + (f", model LL/obs {extra[key]['model']:.3f}" if "model" in extra[key] else ""), flush=True)
     if args.out:
         with open(args.out, "w") as f:

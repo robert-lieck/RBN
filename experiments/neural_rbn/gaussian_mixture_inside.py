@@ -74,14 +74,26 @@ def mode(msg, prior_prec):
     return torch.linalg.solve(msg.Lam + prior_prec, msg.eta[..., None])[..., 0]
 
 
+def _per_component(x0):
+    """Linearisation points as (N, 1 or M, D): one shared point (N, D) or one per component (N, M, D)."""
+    return x0[:, None] if x0.dim() == 2 else x0
+
+
 def gaussian_components(module, x):
     """
     Means, Jacobians, standard deviations and log mixture weights of a conditional (mixture of) diagonal Gaussian(s).
 
     :param module: maps ``x`` to an ``Independent(Normal)`` or a ``MixtureSameFamily`` of them
-    :param x: (N, D)
+    :param x: (N, D), or (N, M, D) to evaluate each of the ``M`` components at its own point
     :return: ``mean`` (N, M, O), ``jac`` (N, M, O, D), ``std`` (N, M, O), ``log_mix`` (N, M)
     """
+    if x.dim() == 3:
+        N, M, D = x.shape
+        out = gaussian_components(module, x.reshape(N * M, D))
+        ar = torch.arange(M, device=x.device)
+        mean, jac, std, log_mix = (t.reshape(N, M, *t.shape[1:])[:, ar, ar] for t in out)
+        # input-dependent weights: each taken at its own component's point, renormalised
+        return mean, jac, std, torch.log_softmax(log_mix, -1)
     def parts(v):
         dist = module(v)
         if isinstance(dist, torch.distributions.MixtureSameFamily):
@@ -136,7 +148,7 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
     chart = {}
     for it in range(iterations + 1):
         mean, jac, std, log_mix = gaussian_components(terminal_decoder, x0)          # (n, M, O), (n, M, O, D)
-        a = mean - (jac @ x0[:, None, :, None])[..., 0]
+        a = mean - (jac @ _per_component(x0)[..., None])[..., 0]
         prec = std ** -2                                                              # (n, M, O)
         r = y[:, None, :] - a
         Lam = _sym(jac.transpose(-1, -2) @ (prec[..., None] * jac))
@@ -144,10 +156,8 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
         c = (log_mix + log_t - 0.5 * (prec * r ** 2).sum(-1) - 0.5 * math.log(2 * math.pi) * r.shape[-1]
              + torch.log(std).neg().sum(-1))
         if it < iterations:
-            # re-linearise at the mode of the most likely component
-            best = log_mass(c, eta, Lam, P).argmax(-1)
-            idx = torch.arange(n, device=dev)
-            x0 = torch.linalg.solve(Lam[idx, best] + P_inv, eta[idx, best][..., None])[..., 0]
+            # re-linearise each component at its own mode
+            x0 = torch.linalg.solve(Lam + P_inv, eta[..., None])[..., 0]
     unobserved = sorted({int(i) % n for i in unobserved})
     if unobserved:
         # the observation integrates out: one flat component (c = log p_term, eta = 0, Lam = 0) per leaf
@@ -171,20 +181,18 @@ def gaussian_mixture_inside(y, terminal_decoder, binary_decoder, terminal_prob, 
                 li, ri = torch.meshgrid(torch.arange(L.c.shape[0], device=dev), torch.arange(R.c.shape[0], device=dev),
                                         indexing="ij")
                 li, ri = li.reshape(-1), ri.reshape(-1)
-                # linearisation point: mode of the parent (iterated), starting from the prior mean
+                # linearisation points: per component, the mode of the parent (iterated), starting from the prior mean
                 x0 = torch.zeros(li.shape[0], D, dtype=dt, device=dev)
                 for it in range(iterations + 1):
                     mean, jac, std, log_mix = gaussian_components(binary_decoder, x0)    # (N, M, 2D), (N, M, 2D, D)
-                    a = mean - (jac @ x0[:, None, :, None])[..., 0]
+                    a = mean - (jac @ _per_component(x0)[..., None])[..., 0]
                     Sl = torch.diag_embed(std[..., :D] ** 2)
                     Sr = torch.diag_embed(std[..., D:] ** 2)
                     cl, el, Ll = integrate(L.c[li, None], L.eta[li, None], L.Lam[li, None], a[..., :D], jac[..., :D, :], Sl)
                     cr, er, Lr = integrate(R.c[ri, None], R.eta[ri, None], R.Lam[ri, None], a[..., D:], jac[..., D:, :], Sr)
                     pc, pe, pL = cl + cr + log_mix + log_nt, el + er, Ll + Lr                   # (N, M, ...)
                     if it < iterations:
-                        best = log_mass(pc, pe, pL, P).argmax(-1)
-                        idx = torch.arange(li.shape[0], device=dev)
-                        x0 = torch.linalg.solve(pL[idx, best] + P_inv, pe[idx, best][..., None])[..., 0]
+                        x0 = torch.linalg.solve(pL + P_inv, pe[..., None])[..., 0]
                 Mb = pc.shape[1]
                 parts.append(Message(pc.reshape(-1), pe.reshape(-1, D), pL.reshape(-1, D, D),
                                      torch.full((li.shape[0] * Mb,), j, dtype=torch.long, device=dev),
@@ -343,7 +351,7 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
     x0 = torch.zeros(B * n, D, dtype=dt, device=dev)
     for it in range(iterations + 1):
         mean, jac, std, log_mix = gaussian_components(terminal_decoder, x0)
-        a = mean - (jac @ x0[:, None, :, None])[..., 0]
+        a = mean - (jac @ _per_component(x0)[..., None])[..., 0]
         prec = std ** -2
         r = flatY[:, None, :] - a
         Lam = _sym(jac.transpose(-1, -2) @ (prec[..., None] * jac))
@@ -351,9 +359,7 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
         c = (log_mix + log_t - 0.5 * (prec * r ** 2).sum(-1) - 0.5 * math.log(2 * math.pi) * O
              - torch.log(std).sum(-1))
         if it < iterations:
-            best = log_mass(c, eta, Lam, P).argmax(-1)
-            idx = torch.arange(B * n, device=dev)
-            x0 = torch.linalg.solve(Lam[idx, best] + P_inv, eta[idx, best][..., None])[..., 0]
+            x0 = torch.linalg.solve(Lam + P_inv, eta[..., None])[..., 0]
     M = c.shape[-1]
     charts = [topk_pad(c.reshape(B, n, M), eta.reshape(B, n, M, D), Lam.reshape(B, n, M, D, D))]
     # charts[l - 1]: (c (B, C, K), eta (B, C, K, D), Lam (B, C, K, D, D)) for span length l
@@ -376,15 +382,13 @@ def batched_gaussian_mixture_inside(Y, terminal_decoder, binary_decoder, termina
         x0 = torch.zeros(N, D, dtype=dt, device=dev)
         for it in range(iterations + 1):
             mean, jac, std, log_mix = gaussian_components(binary_decoder, x0)              # (N, Mb, 2D, ...)
-            a = mean - (jac @ x0[:, None, :, None])[..., 0]
+            a = mean - (jac @ _per_component(x0)[..., None])[..., 0]
             Sl, Sr = torch.diag_embed(std[..., :D] ** 2), torch.diag_embed(std[..., D:] ** 2)
             c1, e1, L1 = integrate(c_l[:, None], e_l[:, None], L_l[:, None], a[..., :D], jac[..., :D, :], Sl)
             c2, e2, L2 = integrate(c_r[:, None], e_r[:, None], L_r[:, None], a[..., D:], jac[..., D:, :], Sr)
             pc, pe, pL = c1 + c2 + log_mix + log_nt, e1 + e2, L1 + L2
             if it < iterations:
-                best = log_mass(pc, pe, pL, P).argmax(-1)
-                idx = torch.arange(N, device=dev)
-                x0 = torch.linalg.solve(pL[idx, best] + P_inv, pe[idx, best][..., None])[..., 0]
+                x0 = torch.linalg.solve(pL + P_inv, pe[..., None])[..., 0]
         Mb = pc.shape[1]
         pc = pc.reshape(B, C, S * K * K * Mb)
         pe = pe.reshape(B, C, S * K * K * Mb, D)
@@ -421,7 +425,8 @@ def _mix_defensive(log_q, log_d, eps):
 
 
 def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_prob, n_samples=1000, prior_cov=None,
-                               chart=None, generator=None, defensive=0.1, grad=False, **kwargs):
+                               chart=None, generator=None, defensive=0.1, grad=False, return_span_marginals=False,
+                               **kwargs):
     r"""
     Unbiased importance-sampling estimate of the likelihood of ``y`` (to check the mixture pass, which is not a
     bound), with a top-down proposal built from the mixture chart. The root latent is drawn from the chart's root
@@ -449,7 +454,9 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
      :math:`\log p(y, T, X)` only (samples and proposal are held fixed), so that :math:`-\log \hat Z` is a training
      loss whose gradient :math:`-\sum_i \tilde w_i \nabla \log p(y, T_i, X_i)` is a self-normalised estimate of
      :math:`-\nabla \log p(y)`
+    :param return_span_marginals: also return self-normalised estimates of the span marginals (dict span -> prob)
     :return: ``(log_z, log_w)``: log of the mean weight and the per-sample log weights (n_samples,)
+     [, span marginals]
     """
     record = []
     with torch.no_grad():
@@ -459,13 +466,23 @@ def guided_importance_sampling(y, terminal_decoder, binary_decoder, terminal_pro
     if grad:
         # recompute log p(y, T, X) with gradients at the fixed samples
         logp = logp_root.clone()
-        for kind, idx, x, v in record:
+        for kind, idx, x, v, _ in record:
             if kind == "binary":
                 logp = logp.index_add(0, idx, log_nt + binary_decoder(x).log_prob(v))
             else:
                 logp = logp.index_add(0, idx, log_t + terminal_decoder(x).log_prob(v))
     log_w = logp - logq
-    return torch.logsumexp(log_w, 0) - math.log(n_samples), log_w
+    log_z = torch.logsumexp(log_w, 0) - math.log(n_samples)
+    if return_span_marginals:
+        # self-normalised estimate of each span's posterior probability of being a node
+        w = torch.softmax(log_w.detach(), 0)
+        marg = {(i, i + 1): 1. for i in range(y.shape[0])}
+        for kind, idx, _, _, span in record:
+            if kind == "binary":
+                i, _, k = span
+                marg[(i, k)] = marg.get((i, k), 0.) + float(w[idx].sum())
+        return log_z, log_w, marg
+    return log_z, log_w
 
 
 def _guided_is_sample(y, terminal_decoder, binary_decoder, terminal_prob, n_samples, prior_cov, chart, generator,
@@ -590,7 +607,7 @@ def _guided_is_sample(y, terminal_decoder, binary_decoder, terminal_prob, n_samp
                 lq = _mix_defensive(lq, log_def - math.log(n_splits), defensive)
                 logq.index_add_(0, idx[rows], lq)
                 logp.index_add_(0, idx[rows], log_nt + log_trans)       # exact transition density
-                record.append(("binary", idx[rows], x[rows], u))
+                record.append(("binary", idx[rows], x[rows], u, (i, j, k)))
                 for span, v in (((i, j), ul), ((j, k), ur)):
                     if span in latents:
                         latents[span] = (torch.cat([latents[span][0], idx[rows]]), torch.cat([latents[span][1], v]))
@@ -600,5 +617,5 @@ def _guided_is_sample(y, terminal_decoder, binary_decoder, terminal_prob, n_samp
         idx, x = latents.pop((i, i + 1))
         lp = terminal_decoder(x).log_prob(y[i].expand(x.shape[0], -1))
         logp.index_add_(0, idx, log_t + lp)
-        record.append(("terminal", idx, x, y[i].expand(x.shape[0], -1)))
+        record.append(("terminal", idx, x, y[i].expand(x.shape[0], -1), (i, i + 1)))
     return logp, logq, log_t, log_nt, logp_root
