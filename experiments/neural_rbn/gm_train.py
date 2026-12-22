@@ -307,8 +307,12 @@ def main():
     p.add_argument("--is-samples", type=int, default=64, help="samples per sequence for --objective is")
     p.add_argument("--is-eval-samples", type=int, default=0,
                    help="if > 0, also report the test LL by guided importance sampling with this many samples")
-    p.add_argument("--data", choices=["synthetic", "testbed"], default="synthetic",
-                   help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
+    p.add_argument("--data", choices=["synthetic", "testbed", "music"], default="synthetic",
+                   help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation); "
+                        "music: melody phrases from --music-file (see music_data; --dim is set from the features)")
+    p.add_argument("--music-file", default=None, help="JSON-lines file of melody phrases for --data music")
+    p.add_argument("--music-features", nargs="+", default=["pitch", "fifths", "dur", "beat"],
+                   help="note features for --data music: pitch, fifths, dur, beat")
     p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both", "pp"],
                    help="test-bed regime: unambiguous, meaning, structure, both, or pp (PP-attachment grammar, "
                         "see pp_testbed; --dim >= 3)")
@@ -380,6 +384,20 @@ def main():
                         for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")]
             except RuntimeError as e:
                 print(f"no pun test set: {e}", flush=True)
+    elif args.data == "music":
+        from music_data import load_phrases, feature_dim
+        if not args.music_file:
+            raise ValueError("--data music needs --music-file")
+        args.dim = feature_dim(args.music_features)
+        term_prob = TERM_PROB
+        train, test = load_phrases(args.music_file, args.music_features, args.min_len, args.max_len)
+        print(f"music: {len(train)} train and {len(test)} test phrases, {args.dim} features", flush=True)
+        if args.n_train:
+            train = [train[i] for i in rng.permutation(len(train))[:args.n_train]]
+        if args.n_test:
+            test = [test[i] for i in rng.permutation(len(test))[:args.n_test]]
+        train, test = [y.to(dev) for y in train], [y.to(dev) for y in test]
+        print(f"music: using {len(train)} train and {len(test)} test phrases (--n-train / --n-test)", flush=True)
     else:
         term_prob = TERM_PROB
         train = [y.to(dev) for y, _ in make_data(args.n_train, args.noise, args.min_len, args.max_len, rng, args.dim)]
