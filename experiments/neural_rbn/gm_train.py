@@ -313,6 +313,9 @@ def main():
     p.add_argument("--music-file", default=None, help="JSON-lines file of melody phrases for --data music")
     p.add_argument("--music-features", nargs="+", default=["pitch", "fifths", "dur", "beat"],
                    help="note features for --data music: pitch, fifths, dur, beat")
+    p.add_argument("--music-jitter", type=float, default=0.3,
+                   help="--data music: std of the Gaussian dequantisation noise on the (lattice-valued) features, in "
+                        "units of each feature's lattice spacing (see music_data)")
     p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both", "pp"],
                    help="test-bed regime: unambiguous, meaning, structure, both, or pp (PP-attachment grammar, "
                         "see pp_testbed; --dim >= 3)")
@@ -390,7 +393,8 @@ def main():
             raise ValueError("--data music needs --music-file")
         args.dim = feature_dim(args.music_features)
         term_prob = TERM_PROB
-        train, test = load_phrases(args.music_file, args.music_features, args.min_len, args.max_len)
+        train, test = load_phrases(args.music_file, args.music_features, args.min_len, args.max_len,
+                                   jitter=args.music_jitter)
         print(f"music: {len(train)} train and {len(test)} test phrases, {args.dim} features", flush=True)
         if args.n_train:
             train = [train[i] for i in rng.permutation(len(train))[:args.n_train]]

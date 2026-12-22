@@ -14,6 +14,12 @@ Note features (``features`` argument, concatenated in the given order):
 - ``dur``: ``log2`` of the duration in quarter notes,
 - ``beat``: metric weight (``beat_strength``, in [0, 1]).
 
+All features take values on a lattice (integer pitches, twelve pitch classes, dyadic durations, a few metric
+weights), on which a density model can gain unbounded likelihood by sharp components. ``jitter`` dequantises the
+features with fixed Gaussian noise of standard deviation ``jitter`` times each feature's lattice spacing (seeded per phrase by ``jitter_seed``, its line number and its notes, so a
+phrase gets the same noise whatever the length filter), so that likelihoods measure structure,
+not the lattice; use the same jitter for baselines.
+
 Train and test are split by a stable hash of each phrase's notes (pitch and duration), so that a phrase recurring in
 several settings of a tune (possibly under different titles) never straddles the split; ``split_by="title"`` splits
 by title instead.
@@ -25,6 +31,9 @@ import zlib
 import torch
 
 FEATURE_DIMS = {"pitch": 1, "fifths": 2, "dur": 1, "beat": 1}
+# typical lattice spacing of each feature (pitch: a semitone; fifths: neighbouring points on the circle; dur: log2 of
+# dotted vs plain values; beat: metric weights), the unit of the dequantisation noise
+SPACING = {"pitch": 1 / 7, "fifths": 2 * math.sin(math.pi / 12), "dur": 0.5, "beat": 0.25}
 
 
 def _notes(rec):
@@ -55,7 +64,7 @@ def note_features(note, features):
 
 
 def load_phrases(path, features=("pitch", "fifths", "dur", "beat"), min_len=2, max_len=10, test_fraction=0.15,
-                 split_seed=0, split_by="notes", dtype=None):
+                 split_seed=0, split_by="notes", jitter=0.3, jitter_seed=0, dtype=None):
     """
     :param path: JSON-lines file of phrases
     :param features: note features (see module docstring)
@@ -64,21 +73,28 @@ def load_phrases(path, features=("pitch", "fifths", "dur", "beat"), min_len=2, m
     :param test_fraction: approximate share of distinct phrases (or titles) held out for testing
     :param split_seed: seed of the split
     :param split_by: "notes" (phrase content: identical phrases stay together) or "title"
+    :param jitter: std of the Gaussian dequantisation noise, in units of each feature's lattice spacing (0: none)
+    :param jitter_seed: seed of the dequantisation noise
     :return: ``(train, test)``: lists of ``(n, D)`` tensors
     """
     dtype = dtype or torch.get_default_dtype()
+    feature_dim(features)        # validates the feature names
     train, test = [], []
+    scale = torch.tensor([SPACING[f] for f in features for _ in range(FEATURE_DIMS[f])], dtype=torch.float64)
     with open(path) as f:
-        for line in f:
+        for line_no, line in enumerate(f):
             if not line.strip():
                 continue
             rec = json.loads(line)
             notes = [nt for nt in _notes(rec) if nt["dur"] > 0]       # drop grace notes
             if not min_len <= len(notes) <= max_len:
                 continue
-            y = torch.tensor([note_features(nt, features) for nt in notes], dtype=dtype)
+            y = torch.tensor([note_features(nt, features) for nt in notes], dtype=torch.float64)
+            content = [(int(nt["midi"]), round(float(nt["dur"]), 4)) for nt in notes]
+            gen = torch.Generator().manual_seed(zlib.crc32(f"{jitter_seed}:{line_no}:{content}".encode()))
+            y = (y + jitter * scale * torch.randn(y.shape, generator=gen, dtype=torch.float64)).to(dtype)
             # stable hash: the same key always lands on the same side
-            key = rec["title"] if split_by == "title" else [(int(nt["midi"]), round(float(nt["dur"]), 4)) for nt in notes]
+            key = rec["title"] if split_by == "title" else content
             h = zlib.crc32(f"{split_seed}:{key}".encode()) / 2 ** 32
             (test if h < test_fraction else train).append(y)
     if not train or not test:
