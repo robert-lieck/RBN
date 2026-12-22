@@ -154,3 +154,52 @@ class TestGaussianMixtureInside(TestCase):
         z2, _ = guided_importance_sampling(y, t, bd, 0.5, n_samples=3000, n_components=3, generator=gen)
         self.assertTrue(torch.isfinite(lw).all())
         self.assertAlmostEqual(z1.item(), z2.item(), delta=0.2)
+
+
+class TestPPTestbed(TestCase):
+
+    def setUp(self):
+        self._dtype = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float64)
+
+    def tearDown(self):
+        torch.set_default_dtype(self._dtype)
+
+    def test_exact_single_analysis(self):
+        # "N V N" has one analysis: S -> NP VP, VP -> V NP; compare with the directly computed Gaussian
+        from pp_testbed import make_pp_spec, exact_pp
+        spec = make_pp_spec(dim=3, noise=0.3, term_std=0.1)
+        D = 3
+        A0L, A0R = spec.maps[0]
+        A1L, A1R = spec.maps[1]
+        s0, s1 = spec.noise[0][0], spec.noise[1][0]
+        # y = G_x x + sum_e G_e e + h, with independent standard-normal x and noise terms
+        I, Z = torch.eye(D), torch.zeros(D, D)
+        blocks = [torch.cat([A0L, A1L @ A0R, A1R @ A0R]),                       # root latent
+                  torch.cat([s0 * I, Z, Z]), torch.cat([Z, s0 * A1L, s0 * A1R]),  # S -> NP VP noise
+                  torch.cat([Z, s1 * I, Z]), torch.cat([Z, Z, s1 * I]),           # VP -> V NP noise
+                  spec.term_std * torch.eye(3 * D)]                               # word noise
+        G = torch.cat(blocks, 1)
+        h = torch.cat([spec.offsets["NP"], spec.offsets["V"], spec.offsets["NP"]])
+        y = torch.randn(3, D) + h.reshape(3, D)
+        lp = (2 * math.log(spec.term_prob["NP"]) + spec.rule_logp[1]
+              + torch.distributions.MultivariateNormal(h, G @ G.T).log_prob(y.reshape(-1)).item())
+        res = exact_pp(spec, y)
+        self.assertAlmostEqual(res["log_likelihood"], lp, places=6)
+        self.assertEqual(len(res["tree_log_posterior"]), 1)
+
+    def test_calibrated(self):
+        # the sampler and the exact posterior agree: E[p(true tree)] = E[sum_t p(t)^2]
+        from pp_testbed import make_pp_spec, sample_pp, exact_pp
+        spec = make_pp_spec(dim=4, pp_coupling=0.4)
+        rng = np.random.default_rng(0)
+
+        def strip(t):
+            return t if isinstance(t[0], int) else (t[0], strip(t[1]), strip(t[2]))
+        a, b = [], []
+        for _ in range(60):
+            y, tree = sample_pp(spec, 5, 5, rng)
+            post = exact_pp(spec, y)["tree_log_posterior"]
+            a.append(math.exp(post[strip(tree)]))
+            b.append(sum(math.exp(2 * v) for v in post.values()))
+        self.assertAlmostEqual(np.mean(a), np.mean(b), delta=0.1)

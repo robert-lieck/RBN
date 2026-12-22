@@ -309,7 +309,11 @@ def main():
                    help="if > 0, also report the test LL by guided importance sampling with this many samples")
     p.add_argument("--data", choices=["synthetic", "testbed"], default="synthetic",
                    help="synthetic: paper-style transposition data; testbed: ambiguity test bed (exact evaluation)")
-    p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both"], help="test-bed regime: unambiguous, meaning, structure or both")
+    p.add_argument("--regime", default="both", choices=["unambiguous", "meaning", "structure", "both", "pp"],
+                   help="test-bed regime: unambiguous, meaning, structure, both, or pp (PP-attachment grammar, "
+                        "see pp_testbed; --dim >= 3)")
+    p.add_argument("--pp-coupling", type=float, default=0.6,
+                   help="pp regime: share of meaning passed to an attached PP (smaller: more ambiguous attachments)")
     p.add_argument("--term-std", type=float, default=0.1, help="test-bed terminal noise (--noise: transitions)")
     p.add_argument("--warp", type=float, default=0.,
                    help="test beds: nonlinear warp alpha (< 0.5) of the true transitions; evaluation then uses "
@@ -359,12 +363,14 @@ def main():
     if args.warp and args.data != "testbed":
         raise ValueError("--warp applies to --data testbed only")
     if args.data == "testbed":
-        if args.max_len > 6 and not args.warp:
-            raise ValueError("--data testbed evaluates exactly (cost exponential in length): use --max-len <= 6")
+        if args.max_len > (7 if args.regime == "pp" else 6) and not args.warp:
+            raise ValueError("--data testbed evaluates exactly (cost exponential in length): use --max-len <= 6 "
+                             "(7 for --regime pp)")
         if args.warp and args.pun_test:
             raise ValueError("--pun-test selects sequences by exact posteriors: not available with --warp")
-        spec = make_spec(args.regime, dim=args.dim, noise=args.noise, term_std=args.term_std, warp=args.warp)
-        term_prob = spec.terminal_prob
+        spec = make_spec(args.regime, dim=args.dim, noise=args.noise, term_std=args.term_std, warp=args.warp,
+                         **({"pp_coupling": args.pp_coupling} if args.regime == "pp" else {}))
+        term_prob = getattr(spec, "terminal_prob", 0.5)   # pp: the learned model has no types
         draw = lambda m: [torch.as_tensor(sample(spec, args.min_len, args.max_len, rng)[0],
                                           dtype=torch.get_default_dtype()).to(dev) for _ in range(m)]
         train, test = draw(args.n_train), draw(args.n_test)
@@ -387,8 +393,8 @@ def main():
     if args.anneal_epochs > 0 and (args.anneal_epochs >= args.epochs or args.objective != "is"):
         raise ValueError("--anneal-epochs needs --objective is and fewer anneal epochs than --epochs")
     if args.init_truth:
-        if spec is None or spec.warp or args.decoder != "linear" or args.latent_dim != args.dim:
-            raise ValueError("--init-truth needs --data testbed without --warp, --decoder linear and --latent-dim equal "
+        if spec is None or args.regime == "pp" or spec.warp or args.decoder != "linear" or args.latent_dim != args.dim:
+            raise ValueError("--init-truth needs --data testbed (not pp) without --warp, --decoder linear and --latent-dim equal "
                              "to --dim")
         init_from_spec(model, spec)
     model = model.to(dev)

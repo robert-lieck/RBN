@@ -52,14 +52,21 @@ class Spec(NamedTuple):
 
 
 def make_spec(regime, dim=2, noise=0.1, term_std=0.1, terminal_prob=0.5, angle=math.pi / 3, warp=0.,
-              warp_scale=2., warp_seed=0):
+              warp_scale=2., warp_seed=0, **pp_kwargs):
     """
     :param regime: "unambiguous", "meaning", "structure" or "both"
     :param angle: rotation angle of the left (and, with opposite sign, right) map in the unambiguous regime
     :param warp: alpha of the nonlinear warp (0: linear-Gaussian); ``warp * warp_scale < 1`` keeps it invertible
     :param warp_scale: scale of the warp matrix ``W = warp_scale * Q`` (``Q`` random orthogonal)
     :param warp_seed: seed of ``Q``
+    :return: a :class:`Spec`; for ``regime="pp"`` the typed PP-attachment grammar of :mod:`pp_testbed` instead
+     (``noise``, ``term_std`` and ``terminal_prob``, as probability of a one-word NP, are passed on; no warp)
     """
+    if regime == "pp":
+        from pp_testbed import make_pp_spec
+        if warp:
+            raise ValueError("the PP test bed has no warp")
+        return make_pp_spec(dim=dim, noise=noise, term_std=term_std, np_term=terminal_prob, **pp_kwargs)
     if warp < 0 or warp * warp_scale >= 1:
         raise ValueError(f"need 0 <= warp * warp_scale < 1 for an invertible warp (got {warp} * {warp_scale})")
     eye = torch.eye(dim)
@@ -95,6 +102,9 @@ def warp_map(spec, x):
 
 def sample(spec, min_len, max_len, rng, max_tries=100000):
     """Sample ``(y, tree)`` (tree as nested tuples, leaves ``(i, i + 1)``) with ``min_len <= len(y) <= max_len``."""
+    if not isinstance(spec, Spec):
+        from pp_testbed import sample_pp
+        return sample_pp(spec, min_len, max_len, rng, max_tries)
     D = spec.A_L.shape[-1]
     A_L, A_R = spec.A_L.numpy(), spec.A_R.numpy()
     mix = np.exp(spec.log_mix.numpy())
@@ -138,6 +148,9 @@ def exact(spec, y, unobserved=()):
     :return: dict with ``log_likelihood``, ``tree_log_posterior`` (dict tree -> log posterior), ``span_marginals``
      (dict span -> posterior probability that the span is a node)
     """
+    if not isinstance(spec, Spec):
+        from pp_testbed import exact_pp
+        return exact_pp(spec, y, unobserved)
     if spec.warp:
         raise ValueError("exact() needs a linear spec (warp 0); use reference() for warped specs")
     y = torch.as_tensor(y, dtype=torch.float64)
@@ -189,7 +202,7 @@ def reference(spec, y, n_samples=20000, n_components=16, seed=0):
 
     :return: dict with ``log_likelihood`` and ``span_marginals``
     """
-    if not spec.warp:
+    if not isinstance(spec, Spec) or not spec.warp:
         return exact(spec, y)
     from gaussian_mixture_inside import guided_importance_sampling
     y = torch.as_tensor(y, dtype=torch.float64)
