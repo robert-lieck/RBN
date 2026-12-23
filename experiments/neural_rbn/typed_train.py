@@ -152,11 +152,40 @@ def build(args, obs_dim):
                       rule_param=args.rule_param, gram_dim=args.gram_dim)
 
 
-def is_bound(model, y, n_samples, k, iterations, generator, grad=True):
+def tree_spans(tree):
+    """Constituent spans (length >= 2) of a tree from :func:`pp_testbed.sample_pp`: nodes ``(span, left, right)``,
+    leaves ``(i, i + 1)``."""
+    if isinstance(tree[0], int):
+        return set()
+    span, left, right = tree
+    return {tuple(span)} | tree_spans(left) | tree_spans(right)
+
+
+def init_known(model):
+    """Set an anonymous grammar's free logits to the PP grammar (type i = PP_TYPES[i]), as a stability test."""
+    from pp_testbed import make_pp_spec
+    known, K, _, _, root = pp_structure()
+    if model.rule_param != "free" or model.K < K or model.rules != anonymous_structure(model.K)[0]:
+        raise ValueError("--init-known needs --grammar anonymous, --rule-param free and --n-types >= 6")
+    spec = make_pp_spec()
+    with torch.no_grad():
+        model.rule_logits.fill_(-5.)
+        for r, (t, tl, tr) in enumerate(model.rules):
+            if (t, tl, tr) in known:
+                model.rule_logits[r] = 5. + spec.rule_logp[known.index((t, tl, tr))]
+        tp = torch.tensor([spec.term_prob[t] for t in PP_TYPES]).clamp(0.01, 0.99)
+        model.term_logits.fill_(-5.)
+        model.term_logits[:K] = torch.log(tp) - torch.log1p(-tp)
+        model.root_logits.fill_(-5.)
+        model.root_logits[:K] = torch.tensor([5. if r else -5. for r in root])
+
+
+def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None):
     g = model.grammar()
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
-                                                 iterations=iterations, return_chart=True, batched=True)
+                                                 iterations=iterations, return_chart=True, batched=True,
+                                                 allowed_spans=allowed)
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
                                             chart=chart, generator=generator, grad=grad)
 
@@ -193,6 +222,12 @@ def main():
     p.add_argument("--min-len", type=int, default=3)
     p.add_argument("--max-len", type=int, default=7)
     p.add_argument("--n-train", type=int, default=500)
+    p.add_argument("--supervised-fraction", type=float, default=0.,
+                   help="fraction of training sentences trained with their gold bracketing (types stay latent); "
+                        "the printed train LL then mixes log p(y, T) and log p(y), so compare runs on test LL")
+    p.add_argument("--label-seed", type=int, default=0)
+    p.add_argument("--init-known", action="store_true",
+                   help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
     p.add_argument("--n-test", type=int, default=50)
     p.add_argument("--pun-test", type=int, default=30)
     p.add_argument("--components", type=int, default=2, help="transition mixture components per rule")
@@ -223,18 +258,24 @@ def main():
     from ambiguity_testbeds import select
     rng = np.random.default_rng(args.seed)
     spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling)
-    train = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_train)]
+    train_trees = [sample_pp(spec, args.min_len, args.max_len, rng) for _ in range(args.n_train)]
+    train = [y for y, _ in train_trees]
     test = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_test)]
     puns = [y for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")] if args.pun_test else []
     torch.manual_seed(args.model_seed)
     model = build(args, args.dim)
+    if args.init_known:
+        init_known(model)
+    n_sup = int(round(args.supervised_fraction * len(train)))
+    labelled = set(np.random.default_rng(args.label_seed).permutation(len(train))[:n_sup].tolist())
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     gen = torch.Generator().manual_seed(args.model_seed)
     hist, start, t0 = [], 0, time.time()
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
-        old = {"rule_param": "free", "gram_dim": 32, **ck["args"]}      # checkpoints from before these options
+        old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
+               "init_known": False, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -252,7 +293,9 @@ def main():
             opt.zero_grad()
             loss, n = 0., 0
             for i in perm[b:b + args.batch_size]:
-                z, lw = is_bound(model, train[i], args.is_samples, args.k_train, args.iterations, gen)
+                allowed = tree_spans(train_trees[i][1]) if i in labelled else None
+                z, lw = is_bound(model, train[i], args.is_samples, args.k_train, args.iterations, gen,
+                                 allowed=allowed)
                 loss = loss - z
                 n += len(train[i])
                 w = torch.softmax(lw.detach(), 0)
