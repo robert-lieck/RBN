@@ -1,0 +1,259 @@
+"""
+Train typed RBNs on the PP-attachment test bed
+==============================================
+
+A typed RBN (see :mod:`typed_gm`) with learnable decoders: per rule a mixture of linear maps plus a shared,
+zero-initialised MLP correction fed with type embeddings (the hybrid decoder of the untyped experiments, typed), and
+per type a linear emission plus a shared zero-initialised MLP correction. The discrete part is either the true PP
+grammar's rule set (``--grammar known``; rule, terminal and root probabilities learned within it) or ``K`` anonymous
+types with all ``K^3`` rules (``--grammar anonymous``). Training maximises the importance-sampling bound with the typed
+mixture chart as proposal; evaluation reports the test likelihood by importance sampling, the exact likelihood, and
+span-marginal errors on test sentences and on ambiguous ones ("puns").
+
+Run with ``PYTHONPATH=<repo>:<repo>/experiments/neural_rbn``.
+"""
+import argparse
+import json
+import math
+import os
+import time
+
+import numpy as np
+import torch
+from torch.distributions import Categorical, Independent, MixtureSameFamily, Normal
+
+from typed_gm import TypedGrammar, typed_gaussian_mixture_inside, typed_guided_importance_sampling
+
+PP_TYPES = ("S", "VP", "NP", "PP", "V", "P")
+
+
+def _mlp(d_in, d_out, hidden):
+    layers, h = [], d_in
+    for w in hidden:
+        layers += [torch.nn.Linear(h, w), torch.nn.Tanh()]
+        h = w
+    last = torch.nn.Linear(h, d_out)
+    torch.nn.init.zeros_(last.weight)
+    torch.nn.init.zeros_(last.bias)
+    return torch.nn.Sequential(*layers, last)
+
+
+class TypedModel(torch.nn.Module):
+    """
+    Learnable typed RBN.
+
+    :param rules: tuple of rules ``(t, t_l, t_r)``
+    :param n_types: K
+    :param can_terminate: (K,) bool, types that may emit an observation
+    :param can_expand: (K,) bool, types that may expand (have rules)
+    :param root_types: (K,) bool, types allowed at the root
+    """
+
+    def __init__(self, rules, n_types, can_terminate, can_expand, root_types, d, obs_dim, components=2,
+                 hidden=(64, 64), emb_dim=8, init_std=0.5):
+        super().__init__()
+        self.rules, self.K, self.d = tuple(rules), n_types, d
+        R, M = len(self.rules), components
+        self.register_buffer("rule_parent", torch.tensor([r[0] for r in self.rules]))
+        self.register_buffer("rule_types", torch.tensor(self.rules))
+        self.register_buffer("can_terminate", torch.as_tensor(can_terminate, dtype=torch.bool))
+        self.register_buffer("can_expand", torch.as_tensor(can_expand, dtype=torch.bool))
+        self.register_buffer("root_types", torch.as_tensor(root_types, dtype=torch.bool))
+        self.rule_logits = torch.nn.Parameter(torch.zeros(R))
+        self.term_logits = torch.nn.Parameter(torch.zeros(n_types))
+        self.root_logits = torch.nn.Parameter(torch.zeros(n_types))
+        self.emb = torch.nn.Parameter(0.1 * torch.randn(n_types, emb_dim))
+        # binary: per rule a mixture of linear maps, shared MLP correction with type embeddings
+        self.A = torch.nn.Parameter(torch.randn(R, M, 2 * d, d) / math.sqrt(d))
+        self.mix_logits = torch.nn.Parameter(torch.zeros(R, M))
+        self.log_std = torch.nn.Parameter(torch.full((R, M, 2 * d), math.log(init_std)))
+        self.bin_net = _mlp(d + 3 * emb_dim, M * 2 * d, hidden)
+        # terminal: per type linear emission plus shared MLP correction
+        self.B = torch.nn.Parameter(torch.randn(n_types, obs_dim, d) / math.sqrt(d))
+        self.b = torch.nn.Parameter(torch.zeros(n_types, obs_dim))
+        self.term_log_std = torch.nn.Parameter(torch.full((n_types, obs_dim), math.log(init_std)))
+        self.term_net = _mlp(d + emb_dim, obs_dim, hidden)
+
+    def grammar(self):
+        ninf = torch.tensor(-math.inf, dtype=self.rule_logits.dtype, device=self.rule_logits.device)
+        # rule probabilities normalised per parent type
+        logits = self.rule_logits
+        lse = torch.full((self.K,), -math.inf, dtype=logits.dtype, device=logits.device)
+        lse = lse.scatter_reduce(0, self.rule_parent, logits, reduce="amax", include_self=True)
+        z = torch.zeros(self.K, dtype=logits.dtype, device=logits.device).index_add(
+            0, self.rule_parent, (logits - lse[self.rule_parent]).exp())
+        rule_logp = logits - lse[self.rule_parent] - z.log()[self.rule_parent]
+        # terminal probabilities: free where both are possible, 0 / 1 otherwise
+        lt = torch.nn.functional.logsigmoid(self.term_logits)
+        both = self.can_terminate & self.can_expand
+        term_logp = torch.where(both, lt, torch.where(self.can_terminate, torch.zeros_like(lt), ninf))
+        root = torch.where(self.root_types, self.root_logits, ninf)
+        return TypedGrammar(self.rules, rule_logp, term_logp, torch.log_softmax(root, 0))
+
+    def binary(self, x, r):
+        t, tl, tr = self.rules[r]
+        e = torch.cat([self.emb[t], self.emb[tl], self.emb[tr]]).expand(*x.shape[:-1], -1)
+        corr = self.bin_net(torch.cat([x, e], -1)).unflatten(-1, self.A.shape[1:3])
+        means = torch.einsum("mij,...j->...mi", self.A[r], x) + corr
+        mix = Categorical(logits=self.mix_logits[r].expand(*x.shape[:-1], -1))
+        return MixtureSameFamily(mix, Independent(Normal(means, self.log_std[r].exp().expand_as(means)), 1))
+
+    def terminal(self, x, t):
+        e = self.emb[t].expand(*x.shape[:-1], -1)
+        mean = x @ self.B[t].T + self.b[t] + self.term_net(torch.cat([x, e], -1))
+        return Independent(Normal(mean, self.term_log_std[t].exp().expand_as(mean)), 1)
+
+
+def pp_structure():
+    from pp_testbed import RULES
+    idx = {t: i for i, t in enumerate(PP_TYPES)}
+    rules = tuple((idx[t], idx[lt], idx[rt]) for t, lt, rt, _ in RULES)
+    can_expand = [any(r[0] == i for r in rules) for i in range(len(PP_TYPES))]
+    can_terminate = [t in ("NP", "V", "P") for t in PP_TYPES]
+    root = [t == "S" for t in PP_TYPES]
+    return rules, len(PP_TYPES), can_terminate, can_expand, root
+
+
+def anonymous_structure(K):
+    rules = tuple((t, a, b) for t in range(K) for a in range(K) for b in range(K))
+    return rules, K, [True] * K, [True] * K, [True] * K
+
+
+def build(args, obs_dim):
+    if args.grammar == "known":
+        struct = pp_structure()
+    else:
+        struct = anonymous_structure(args.n_types)
+    return TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
+                      hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std)
+
+
+def is_bound(model, y, n_samples, k, iterations, generator, grad=True):
+    g = model.grammar()
+    with torch.no_grad():
+        _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
+                                                 iterations=iterations, return_chart=True)
+    return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
+                                            chart=chart, generator=generator, grad=grad)
+
+
+def evaluate(model, spec, data, n_samples, k, iterations, seed=0):
+    from pp_testbed import exact_pp
+    gen = torch.Generator().manual_seed(seed)
+    tot, ex, err, n_obs = 0., 0., [], 0
+    with torch.no_grad():
+        g = model.grammar()
+    for y in data:
+        with torch.no_grad():
+            _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
+                                                     iterations=iterations, return_chart=True)
+            z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
+                                                              n_samples=n_samples, chart=chart, generator=gen,
+                                                              return_marginals=True)
+        ref = exact_pp(spec, y)
+        tot, ex, n_obs = tot + z.item(), ex + ref["log_likelihood"], n_obs + len(y)
+        keys = set(spans) | set(ref["span_marginals"])
+        err.append(max(abs(spans.get(s, 0.) - ref["span_marginals"].get(s, 0.)) for s in keys))
+    return {"is": tot / n_obs, "exact": ex / n_obs, "span_err": float(np.mean(err))}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    p.add_argument("--grammar", choices=["known", "anonymous"], default="known")
+    p.add_argument("--n-types", type=int, default=6, help="--grammar anonymous: number of types K")
+    p.add_argument("--dim", type=int, default=4)
+    p.add_argument("--latent-dim", type=int, default=4)
+    p.add_argument("--noise", type=float, default=0.3)
+    p.add_argument("--term-std", type=float, default=0.1)
+    p.add_argument("--pp-coupling", type=float, default=0.6)
+    p.add_argument("--min-len", type=int, default=3)
+    p.add_argument("--max-len", type=int, default=7)
+    p.add_argument("--n-train", type=int, default=500)
+    p.add_argument("--n-test", type=int, default=50)
+    p.add_argument("--pun-test", type=int, default=30)
+    p.add_argument("--components", type=int, default=2, help="transition mixture components per rule")
+    p.add_argument("--hidden", type=int, nargs="*", default=[64, 64])
+    p.add_argument("--emb-dim", type=int, default=8)
+    p.add_argument("--init-std", type=float, default=0.5)
+    p.add_argument("--epochs", type=int, default=40)
+    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--lr", type=float, default=3e-3)
+    p.add_argument("--lr-final", type=float, default=1e-3)
+    p.add_argument("--is-samples", type=int, default=32)
+    p.add_argument("--is-eval-samples", type=int, default=1000)
+    p.add_argument("--k-train", type=int, default=4, help="mixture components per (span, type) for training")
+    p.add_argument("--k-eval", type=int, default=8)
+    p.add_argument("--iterations", type=int, default=2)
+    p.add_argument("--seed", type=int, default=0, help="data seed")
+    p.add_argument("--model-seed", type=int, default=1)
+    p.add_argument("--threads", type=int, default=1)
+    p.add_argument("--checkpoint", default=None, help="save/resume model, optimiser and RNG state here")
+    p.add_argument("--out", default=None)
+    args = p.parse_args()
+    torch.set_num_threads(args.threads)
+    torch.set_default_dtype(torch.float64)
+    from pp_testbed import make_pp_spec, sample_pp
+    from ambiguity_testbeds import select
+    rng = np.random.default_rng(args.seed)
+    spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling)
+    train = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_train)]
+    test = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_test)]
+    puns = [y for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")] if args.pun_test else []
+    torch.manual_seed(args.model_seed)
+    model = build(args, args.dim)
+    opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+    gen = torch.Generator().manual_seed(args.model_seed)
+    hist, start, t0 = [], 0, time.time()
+    if args.checkpoint and os.path.exists(args.checkpoint):
+        ck = torch.load(args.checkpoint)
+        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
+        if {k: v for k, v in ck["args"].items() if k not in free} != {k: v for k, v in vars(args).items()
+                                                                       if k not in free}:
+            raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
+        model.load_state_dict(ck["model"])
+        opt.load_state_dict(ck["opt"])
+        gen.set_state(ck["gen"])
+        hist, start = ck["hist"], ck["epoch"] + 1
+    for epoch in range(start, args.epochs):
+        frac = epoch / max(1, args.epochs - 1)
+        for grp in opt.param_groups:
+            grp["lr"] = args.lr_final + (args.lr - args.lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
+        perm = torch.randperm(len(train), generator=gen).tolist()
+        tot, n_obs, ess = 0., 0, []
+        for b in range(0, len(perm), args.batch_size):
+            opt.zero_grad()
+            loss, n = 0., 0
+            for i in perm[b:b + args.batch_size]:
+                z, lw = is_bound(model, train[i], args.is_samples, args.k_train, args.iterations, gen)
+                loss = loss - z
+                n += len(train[i])
+                w = torch.softmax(lw.detach(), 0)
+                ess.append(float(1 / (w ** 2).sum() / len(w)))
+            (loss / n).backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
+            opt.step()
+            tot, n_obs = tot - loss.item(), n_obs + n
+        hist.append(tot / n_obs)
+        print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}, mean relative ESS {np.mean(ess):.2f} "
+              f"({time.time() - t0:.0f}s)", flush=True)
+        if args.checkpoint:
+            torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
+                        "epoch": epoch, "args": vars(args)}, args.checkpoint + ".tmp")
+            os.replace(args.checkpoint + ".tmp", args.checkpoint)
+    res = {"test": evaluate(model, spec, test, args.is_eval_samples, args.k_eval, args.iterations)}
+    if puns:
+        res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations)
+    for name, r in res.items():
+        print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}",
+              flush=True)
+    with torch.no_grad():
+        g = model.grammar()
+    print("rule probabilities (first 20):", [round(float(v), 3) for v in g.rule_logp.exp()][:20], flush=True)
+    if args.out:
+        with open(args.out, "w") as f:
+            json.dump({"args": vars(args), "hist": hist, **res}, f, indent=1)
+        torch.save(model.state_dict(), os.path.splitext(args.out)[0] + ".pt")
+
+
+if __name__ == "__main__":
+    main()
