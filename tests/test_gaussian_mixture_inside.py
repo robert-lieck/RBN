@@ -255,3 +255,22 @@ class TestTypedInside(TestCase):
                         acc[t] = torch.logaddexp(acc[t], v)
                 beta[(i, k)] = acc
         self.assertAlmostEqual(ll.item(), torch.logsumexp(grammar.root_logp + beta[(0, n)], 0).item(), places=6)
+
+    def test_typed_importance_sampling(self):
+        from pp_testbed import make_pp_spec, sample_pp, exact_pp
+        from typed_gm import pp_typed_model, typed_guided_importance_sampling
+        spec = make_pp_spec(dim=3, pp_coupling=0.5)._replace(prior_std=1.2)
+        grammar, term, binary, D, P = pp_typed_model(spec)
+        y, _ = sample_pp(spec, 5, 5, np.random.default_rng(0))
+        ex = exact_pp(spec, y)
+        gen = torch.Generator().manual_seed(0)
+        z, lw, spans, typed = typed_guided_importance_sampling(y, grammar, term, binary, D, P, n_samples=4000,
+                                                               generator=gen, n_components=4, iterations=1,
+                                                               return_marginals=True)
+        self.assertAlmostEqual(z.item(), ex["log_likelihood"], delta=0.05)
+        for span in set(spans) | set(ex["span_marginals"]):
+            self.assertAlmostEqual(spans.get(span, 0.), ex["span_marginals"].get(span, 0.), delta=0.05)
+        # typed marginals: each span's types sum to its span marginal
+        for span, p in spans.items():
+            if span[1] - span[0] > 1:
+                self.assertAlmostEqual(sum(v for (s, _), v in typed.items() if s == span), p, delta=1e-9)

@@ -124,6 +124,8 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
                 for ri, tl, tr in rules:
                     dec = lambda v, ri=ri: binary_decoder(v, ri)
                     w = bin_logp[t] + rule_logp[ri]
+                    if not torch.isfinite(rule_logp[ri]):
+                        continue                    # impossible rule: no analysis through it
                     for j in range(i + 1, k):
                         L, R = chart[(i, j)].get(tl), chart[(j, k)].get(tr)
                         if L is None or R is None:
@@ -191,3 +193,229 @@ def pp_typed_model(spec):
         return Independent(Normal(mean, std), 1)
 
     return grammar, terminal, binary, D, spec.prior_std ** 2 * torch.eye(D)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# guided importance sampling
+# ---------------------------------------------------------------------------------------------------------------
+
+def typed_guided_importance_sampling(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
+                                     n_samples=1000, chart=None, generator=None, defensive=0.1, grad=False,
+                                     return_marginals=False, **kwargs):
+    r"""
+    Unbiased importance-sampling estimate of the likelihood of ``y`` under a typed RBN, with a top-down proposal built
+    from the typed mixture chart (as :func:`gaussian_mixture_inside.guided_importance_sampling`, plus types and rules).
+
+    The root type and latent are drawn from the root cell's mixtures weighted by :math:`\pi_t`. At a node of type
+    :math:`t` with latent :math:`x` over span :math:`(i, k)`, the rule :math:`r = (t \to t_l t_r)`, the split :math:`j`
+    and the children are drawn from the exactly normalised mixture over rules, splits, child components of the child
+    types' cells and transition components. With probability ``defensive`` the root is drawn from the prior (type from
+    :math:`\pi`), and at a node the rule from :math:`p(r \mid t)`, the split uniformly and the children from the
+    transition (both restricted to what the chart allows, i.e. to analyses of positive probability).
+
+    :param chart: [optional] chart from :func:`typed_gaussian_mixture_inside` (``return_chart=True``); computed with
+     ``kwargs`` if not given (``kwargs`` are ignored otherwise)
+    :param grad: if true, ``log_w`` and ``log_z`` carry gradients with respect to the model (decoders and grammar)
+     through :math:`\log p(y, T, X)` only, at fixed samples
+    :param return_marginals: also return self-normalised estimates of the span marginals (dict span -> prob) and of
+     the typed span marginals (dict (span, type) -> prob)
+    :return: ``(log_z, log_w)`` [, span marginals, typed span marginals]
+    """
+    record = []
+    with torch.no_grad():
+        logq = _typed_is_sample(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov, n_samples, chart,
+                                generator, defensive, record, kwargs)
+    with torch.set_grad_enabled(grad and torch.is_grad_enabled()):
+        logp = _typed_log_joint(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov, n_samples, record)
+    log_w = logp - logq
+    log_z = torch.logsumexp(log_w, 0) - math.log(n_samples)
+    if not return_marginals:
+        return log_z, log_w
+    w = torch.softmax(log_w.detach(), 0)
+    spans, typed = {(i, i + 1): 1. for i in range(y.shape[0])}, {}
+    for entry in record:
+        kind, idx = entry[0], entry[1]
+        if kind == "root":
+            for t in entry[3].unique().tolist():
+                typed[((0, y.shape[0]), t)] = float(w[idx[entry[3] == t]].sum())
+        elif kind == "binary":
+            (i, j, k), t, ri = entry[4], entry[5], entry[6]
+            spans[(i, k)] = spans.get((i, k), 0.) + float(w[idx].sum())
+            _, tl, tr = grammar.rules[ri]
+            for key in (((i, j), tl), ((j, k), tr)):
+                typed[key] = typed.get(key, 0.) + float(w[idx].sum())
+    return log_z, log_w, spans, typed
+
+
+def _typed_log_joint(y, grammar, terminal_decoder, binary_decoder, D, prior_cov, S, record):
+    """log p(y, T, X) of the recorded samples."""
+    dt, dev = y.dtype, y.device
+    P = torch.eye(D, dtype=dt, device=dev) if prior_cov is None else prior_cov.to(dtype=dt, device=dev)
+    term_logp, rule_logp = grammar.term_logp.to(dtype=dt, device=dev), grammar.rule_logp.to(dtype=dt, device=dev)
+    root_logp = grammar.root_logp.to(dtype=dt, device=dev)
+    bin_logp = _log1mexp(term_logp)
+    prior = torch.distributions.MultivariateNormal(torch.zeros(D, dtype=dt, device=dev), covariance_matrix=P)
+    logp = torch.zeros(S, dtype=dt, device=dev)
+    for entry in record:
+        kind, idx, x = entry[0], entry[1], entry[2]
+        if kind == "root":
+            logp = logp.index_add(0, idx, prior.log_prob(x) + root_logp[entry[3]])
+        elif kind == "binary":
+            u, t, ri = entry[3], entry[5], entry[6]
+            logp = logp.index_add(0, idx, bin_logp[t] + rule_logp[ri] + binary_decoder(x, ri).log_prob(u))
+        else:
+            v, t = entry[3], entry[5]
+            logp = logp.index_add(0, idx, term_logp[t] + terminal_decoder(x, t).log_prob(v))
+    return logp
+
+
+def _typed_is_sample(y, grammar, terminal_decoder, binary_decoder, D, prior_cov, S, chart, generator, defensive,
+                     record, kwargs):
+    """Sampling part of :func:`typed_guided_importance_sampling`: records the sampled nodes, returns log q."""
+    from gaussian_mixture_inside import _gauss_logpdf, _mix_defensive
+    n = y.shape[0]
+    dt, dev = y.dtype, y.device
+    if chart is None:
+        _, chart = typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, D, prior_cov,
+                                                 return_chart=True, **kwargs)
+    P = torch.eye(D, dtype=dt, device=dev) if prior_cov is None else prior_cov.to(dtype=dt, device=dev)
+    P_inv = torch.linalg.inv(P)
+    rule_logp = grammar.rule_logp.to(dtype=dt, device=dev)
+    root_logp = grammar.root_logp.to(dtype=dt, device=dev)
+    by_parent = {}
+    for ri, (t, tl, tr) in enumerate(grammar.rules):
+        by_parent.setdefault(t, []).append((ri, tl, tr))
+
+    def sample_mvn(mean, prec):
+        Lc = torch.linalg.cholesky(prec)
+        z = torch.randn(mean.shape, dtype=dt, device=dev, generator=generator)
+        return mean + torch.linalg.solve_triangular(Lc.transpose(-1, -2), z[..., None], upper=True)[..., 0]
+
+    def mvn_logpdf(u, mean, prec):
+        # u (N, D); mean (N, C, D); prec (N, C, D, D)
+        Lc = torch.linalg.cholesky(prec)
+        z = (Lc.transpose(-1, -2) @ (u[:, None] - mean)[..., None])[..., 0]
+        return (-0.5 * (z ** 2).sum(-1) - 0.5 * D * math.log(2 * math.pi)
+                + torch.log(torch.diagonal(Lc, dim1=-2, dim2=-1)).sum(-1))
+
+    def choose(logits):
+        return torch.multinomial(torch.softmax(logits, -1), 1, generator=generator)[..., 0]
+
+    # root: mixture over (type, component)
+    root = {t: m for t, m in chart[(0, n)].items() if torch.isfinite(root_logp[t])}
+    if not root:
+        raise ValueError("the sequence has no analysis under the grammar")
+    rtypes = sorted(root)
+    ctype = torch.cat([torch.full((root[t].c.shape[0],), t, device=dev) for t in rtypes])
+    lw_r = torch.cat([root_logp[t] + log_mass(root[t].c, root[t].eta, root[t].Lam, P) for t in rtypes])
+    prec_r = torch.cat([root[t].Lam + P_inv for t in rtypes])
+    mean_r = torch.linalg.solve(prec_r, torch.cat([root[t].eta for t in rtypes])[..., None])[..., 0]
+    comp = choose(lw_r.expand(S, -1))
+    x = sample_mvn(mean_r[comp], prec_r[comp])
+    t_s = ctype[comp]
+    pi = torch.log_softmax(root_logp[rtypes], 0)                                    # defensive type distribution
+    rt = torch.tensor(rtypes, device=dev)
+    t_def = rt[choose(pi.expand(S, -1))]
+    x_def = sample_mvn(torch.zeros(S, D, dtype=dt, device=dev), P_inv.expand(S, D, D))
+    defend = torch.rand(S, dtype=dt, device=dev, generator=generator) < defensive
+    x, t_s = torch.where(defend[:, None], x_def, x), torch.where(defend, t_def, t_s)
+    lq = torch.log_softmax(lw_r, 0) + mvn_logpdf(x, mean_r.expand(S, -1, -1), prec_r.expand(S, -1, -1, -1))
+    lq = torch.logsumexp(torch.where(ctype[None] == t_s[:, None], lq, torch.full_like(lq, -math.inf)), 1)
+    prior_lp = -0.5 * (x * (P_inv @ x[..., None])[..., 0]).sum(-1) - 0.5 * torch.logdet(2 * math.pi * P)
+    log_def = pi[torch.searchsorted(rt, t_s)] + prior_lp
+    logq = _mix_defensive(lq, log_def, defensive)
+    all_idx = torch.arange(S, device=dev)
+    record.append(("root", all_idx, x, t_s))
+    latents = {}
+
+    def push(span, t, idx, v):
+        if (span, t) in latents:
+            a, b = latents[(span, t)]
+            latents[(span, t)] = (torch.cat([a, idx]), torch.cat([b, v]))
+        else:
+            latents[(span, t)] = (idx, v)
+    for t in t_s.unique().tolist():
+        sel = t_s == t
+        push((0, n), t, all_idx[sel], x[sel])
+
+    for length in range(n, 1, -1):
+        for i in range(n - length + 1):
+            k = i + length
+            for t in sorted(tt for (sp, tt) in latents if sp == (i, k)):
+                idx, x = latents.pop(((i, k), t))
+                N = idx.shape[0]
+                terms = []      # (rule, split, log weights (N, Kl, Kr, Mb), child posteriors, transition)
+                for ri, tl, tr in by_parent.get(t, []):
+                    if not torch.isfinite(rule_logp[ri]):
+                        continue
+                    splits = [j for j in range(i + 1, k) if tl in chart[(i, j)] and tr in chart[(j, k)]]
+                    if not splits:
+                        continue
+                    dist = binary_decoder(x, ri)
+                    if isinstance(dist, torch.distributions.MixtureSameFamily):
+                        base = dist.component_distribution.base_dist
+                        f, var = base.loc, base.scale ** 2
+                        lw = torch.log_softmax(dist.mixture_distribution.logits, -1)
+                    else:
+                        f, var = dist.base_dist.loc[:, None], dist.base_dist.scale[:, None] ** 2
+                        lw = torch.zeros(N, 1, dtype=dt, device=dev)
+                    for j in splits:
+                        sides = []
+                        for cell, sl in ((chart[(i, j)][tl], slice(0, D)), (chart[(j, k)][tr], slice(D, 2 * D))):
+                            fm, vm = f[..., sl][:, None], var[..., sl][:, None]               # (N, 1, Mb, D)
+                            Lam, eta = cell.Lam[None, :, None], cell.eta[None, :, None]
+                            prec = Lam + torch.diag_embed(1 / vm)
+                            h = eta + fm / vm
+                            mean = torch.linalg.solve(prec, h[..., None])[..., 0]
+                            logz = (cell.c[None, :, None] - 0.5 * (fm ** 2 / vm).sum(-1) - 0.5 * torch.log(vm).sum(-1)
+                                    + 0.5 * (h * mean).sum(-1) - 0.5 * torch.linalg.slogdet(prec)[1])
+                            sides.append((logz, mean, prec))
+                        (zl, ml, pl), (zr, mr, pr) = sides
+                        lwj = rule_logp[ri] + lw[:, None, None] + zl[:, :, None] + zr[:, None, :]
+                        terms.append((ri, j, lwj, ml, pl, mr, pr, f, var, lw, len(splits)))
+                # defensive distribution over terms: rule from p(r | t) (feasible rules), split uniform
+                feas = sorted({tm[0] for tm in terms})
+                lr = torch.log_softmax(rule_logp[feas], 0)
+                log_def_term = torch.stack([lr[feas.index(tm[0])] - math.log(tm[10]) for tm in terms])
+                flat = torch.cat([tm[2].reshape(N, -1) for tm in terms], 1)
+                logpi = torch.log_softmax(flat, 1)
+                choice = choose(logpi)
+                sizes = [tm[2][0].numel() for tm in terms]
+                offsets = torch.tensor([0] + sizes, device=dev).cumsum(0)
+                term_idx = torch.searchsorted(offsets[1:], choice, right=True)
+                defend = torch.rand(N, dtype=dt, device=dev, generator=generator) < defensive
+                term_idx = torch.where(defend, choose(log_def_term.expand(N, -1)), term_idx)
+                for s, (ri, j, lwj, ml, pl, mr, pr, f, var, lw, _) in enumerate(terms):
+                    sel = term_idx == s
+                    if not sel.any():
+                        continue
+                    _, tl, tr = grammar.rules[ri]
+                    Kl, Kr, Mb = lwj.shape[1], lwj.shape[2], lwj.shape[3]
+                    rows = torch.nonzero(sel)[:, 0]
+                    R = rows.shape[0]
+                    loc = (choice[rows] - offsets[s]).clamp(0, sizes[s] - 1)    # meaningless for defensive rows
+                    cl, rest = loc // (Kr * Mb), loc % (Kr * Mb)
+                    cr, m = rest // Mb, rest % Mb
+                    ul, ur = sample_mvn(ml[rows, cl, m], pl[rows, cl, m]), sample_mvn(mr[rows, cr, m], pr[rows, cr, m])
+                    m_def = choose(lw[rows])
+                    ar = torch.arange(R, device=dev)
+                    u_def = f[rows][ar, m_def] + var[rows][ar, m_def].sqrt() * torch.randn(
+                        R, 2 * D, dtype=dt, device=dev, generator=generator)
+                    d = defend[rows, None]
+                    ul, ur = torch.where(d, u_def[:, :D], ul), torch.where(d, u_def[:, D:], ur)
+                    u = torch.cat([ul, ur], -1)
+                    lpi = logpi[rows, offsets[s]:offsets[s + 1]].reshape(R, Kl, Kr, Mb)
+                    dl = mvn_logpdf(ul, ml[rows].reshape(R, Kl * Mb, D),
+                                    pl[rows].reshape(R, Kl * Mb, D, D)).reshape(R, Kl, 1, Mb)
+                    dr = mvn_logpdf(ur, mr[rows].reshape(R, Kr * Mb, D),
+                                    pr[rows].reshape(R, Kr * Mb, D, D)).reshape(R, 1, Kr, Mb)
+                    lq = torch.logsumexp((lpi + dl + dr).reshape(R, -1), 1)
+                    log_def = log_def_term[s] + torch.logsumexp(lw[rows] + _gauss_logpdf(u[:, None], f[rows], var[rows]),
+                                                                -1)
+                    logq.index_add_(0, idx[rows], _mix_defensive(lq, log_def, defensive))
+                    record.append(("binary", idx[rows], x[rows], u, (i, j, k), t, ri))
+                    push((i, j), tl, idx[rows], ul)
+                    push((j, k), tr, idx[rows], ur)
+    for (span, t), (idx, x) in latents.items():
+        record.append(("terminal", idx, x, y[span[0]].expand(x.shape[0], -1), span, t))
+    return logq
