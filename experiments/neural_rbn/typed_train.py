@@ -50,7 +50,7 @@ class TypedModel(torch.nn.Module):
     """
 
     def __init__(self, rules, n_types, can_terminate, can_expand, root_types, d, obs_dim, components=2,
-                 hidden=(64, 64), emb_dim=8, init_std=0.5):
+                 hidden=(64, 64), emb_dim=8, init_std=0.5, rule_param="free", gram_dim=32):
         super().__init__()
         self.rules, self.K, self.d = tuple(rules), n_types, d
         R, M = len(self.rules), components
@@ -73,21 +73,42 @@ class TypedModel(torch.nn.Module):
         self.b = torch.nn.Parameter(torch.zeros(n_types, obs_dim))
         self.term_log_std = torch.nn.Parameter(torch.full((n_types, obs_dim), math.log(init_std)))
         self.term_net = _mlp(d + emb_dim, obs_dim, hidden)
+        # created last so that the decoders start from the same weights for either parameterisation
+        self.rule_param = rule_param
+        if rule_param == "neural":
+            # rule, terminal and root scores from symbol embeddings (as in Kim et al.'s neural PCFG): random
+            # embeddings break the symmetry between anonymous types and share statistics across rules
+            self.gram_emb = torch.nn.Parameter(torch.randn(n_types, gram_dim))
+            self.parent_net = torch.nn.Sequential(torch.nn.Linear(gram_dim, gram_dim), torch.nn.ReLU(),
+                                                  torch.nn.Linear(gram_dim, gram_dim))
+            self.child_net = torch.nn.Sequential(torch.nn.Linear(2 * gram_dim, gram_dim), torch.nn.ReLU(),
+                                                 torch.nn.Linear(gram_dim, gram_dim))
+            self.term_head = torch.nn.Linear(gram_dim, 1)
+            self.root_head = torch.nn.Linear(gram_dim, 1)
+        elif rule_param != "free":
+            raise ValueError(f"unknown rule parameterisation {rule_param!r}")
 
     def grammar(self):
         ninf = torch.tensor(-math.inf, dtype=self.rule_logits.dtype, device=self.rule_logits.device)
         # rule probabilities normalised per parent type
-        logits = self.rule_logits
+        logits, term_logits, root_logits = self.rule_logits, self.term_logits, self.root_logits
+        if self.rule_param == "neural":
+            e = self.gram_emb
+            h = e + self.parent_net(e)                                              # (K, H)
+            t, tl, tr = self.rule_types.unbind(-1)
+            u = self.child_net(torch.cat([e[tl], e[tr]], -1))                       # (R, H)
+            logits = (h[t] * u).sum(-1) / math.sqrt(e.shape[-1])
+            term_logits, root_logits = self.term_head(h)[:, 0], self.root_head(h)[:, 0]
         lse = torch.full((self.K,), -math.inf, dtype=logits.dtype, device=logits.device)
         lse = lse.scatter_reduce(0, self.rule_parent, logits, reduce="amax", include_self=True)
         z = torch.zeros(self.K, dtype=logits.dtype, device=logits.device).index_add(
             0, self.rule_parent, (logits - lse[self.rule_parent]).exp())
         rule_logp = logits - lse[self.rule_parent] - z.log()[self.rule_parent]
         # terminal probabilities: free where both are possible, 0 / 1 otherwise
-        lt = torch.nn.functional.logsigmoid(self.term_logits)
+        lt = torch.nn.functional.logsigmoid(term_logits)
         both = self.can_terminate & self.can_expand
         term_logp = torch.where(both, lt, torch.where(self.can_terminate, torch.zeros_like(lt), ninf))
-        root = torch.where(self.root_types, self.root_logits, ninf)
+        root = torch.where(self.root_types, root_logits, ninf)
         return TypedGrammar(self.rules, rule_logp, term_logp, torch.log_softmax(root, 0))
 
     def binary(self, x, r):
@@ -127,7 +148,8 @@ def build(args, obs_dim):
     else:
         struct = anonymous_structure(args.n_types)
     return TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
-                      hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std)
+                      hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std,
+                      rule_param=args.rule_param, gram_dim=args.gram_dim)
 
 
 def is_bound(model, y, n_samples, k, iterations, generator, grad=True):
@@ -176,6 +198,9 @@ def main():
     p.add_argument("--components", type=int, default=2, help="transition mixture components per rule")
     p.add_argument("--hidden", type=int, nargs="*", default=[64, 64])
     p.add_argument("--emb-dim", type=int, default=8)
+    p.add_argument("--rule-param", choices=["free", "neural"], default="free",
+                   help="rule/terminal/root probabilities as free logits or from symbol embeddings")
+    p.add_argument("--gram-dim", type=int, default=32, help="--rule-param neural: symbol embedding size")
     p.add_argument("--init-std", type=float, default=0.5)
     p.add_argument("--epochs", type=int, default=40)
     p.add_argument("--batch-size", type=int, default=16)
@@ -209,7 +234,8 @@ def main():
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
-        if {k: v for k, v in ck["args"].items() if k not in free} != {k: v for k, v in vars(args).items()
+        old = {"rule_param": "free", "gram_dim": 32, **ck["args"]}      # checkpoints from before these options
+        if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
         model.load_state_dict(ck["model"])
