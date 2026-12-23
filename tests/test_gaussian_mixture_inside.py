@@ -203,3 +203,55 @@ class TestPPTestbed(TestCase):
             a.append(math.exp(post[strip(tree)]))
             b.append(sum(math.exp(2 * v) for v in post.values()))
         self.assertAlmostEqual(np.mean(a), np.mean(b), delta=0.1)
+
+
+class TestTypedInside(TestCase):
+
+    def setUp(self):
+        self._dtype = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float64)
+
+    def tearDown(self):
+        torch.set_default_dtype(self._dtype)
+
+    def test_pp_exact(self):
+        # with the true (linear) PP decoders and no pruning the typed pass is exact
+        from pp_testbed import make_pp_spec, sample_pp, exact_pp
+        from typed_gm import pp_typed_model, typed_gaussian_mixture_inside
+        spec = make_pp_spec(dim=3, pp_coupling=0.5)._replace(prior_std=1.5)
+        grammar, term, binary, D, P = pp_typed_model(spec)
+        rng = np.random.default_rng(0)
+        for length in (3, 5):
+            y, _ = sample_pp(spec, length, length, rng)
+            ll = typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=None, iterations=1)
+            self.assertAlmostEqual(ll.item(), exact_pp(spec, y)["log_likelihood"], places=6)
+
+    def test_pcfg_limit(self):
+        # emissions that ignore the latent: the typed pass is a plain PCFG inside pass
+        from torch.distributions import Independent, Normal
+        from pp_testbed import make_pp_spec
+        from typed_gm import pp_typed_model, typed_gaussian_mixture_inside
+        spec = make_pp_spec(dim=3)
+        grammar, _, binary, D, _ = pp_typed_model(spec)
+        K = grammar.n_types
+        h = torch.randn(K, D)
+
+        def term(x, t):
+            return Independent(Normal(h[t].expand_as(x), torch.ones_like(x)), 1)
+        y = torch.randn(5, D)
+        ll = typed_gaussian_mixture_inside(y, grammar, term, binary, D, n_components=None, iterations=0)
+        # plain CYK in log space
+        n = y.shape[0]
+        emit = Independent(Normal(h[None], torch.ones(1, K, D)), 1).log_prob(y[:, None])       # (n, K)
+        beta = {(i, i + 1): grammar.term_logp + emit[i] for i in range(n)}
+        bin_logp = torch.log1p(-grammar.term_logp.exp())      # -inf for always-terminal types (as the pass, up to 1e-12)
+        for length in range(2, n + 1):
+            for i in range(n - length + 1):
+                k = i + length
+                acc = torch.full((K,), -math.inf)
+                for r, (t, tl, tr) in enumerate(grammar.rules):
+                    for j in range(i + 1, k):
+                        v = bin_logp[t] + grammar.rule_logp[r] + beta[(i, j)][tl] + beta[(j, k)][tr]
+                        acc[t] = torch.logaddexp(acc[t], v)
+                beta[(i, k)] = acc
+        self.assertAlmostEqual(ll.item(), torch.logsumexp(grammar.root_logp + beta[(0, n)], 0).item(), places=6)
