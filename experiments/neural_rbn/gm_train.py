@@ -142,10 +142,12 @@ class MixtureControl(torch.nn.Module):
 class LinearPlusMLPMixture(LinearMixture):
     """
     :class:`LinearMixture` plus a nonlinear correction of the component means, ``A[m] x + MLP(x)_m``, with the MLP's
-    last layer initialised to zero (so the decoder starts out linear); mixture weights and noise stay global.
+    last layer initialised to zero (so the decoder starts out linear); noise stays global. Mixture weights are global,
+    or, with ``input_weights``, global logits plus an input-dependent correction from a zero-initialised head on the
+    MLP's hidden layer (so rule choice can depend on the parent, e.g. on its "type").
     """
 
-    def __init__(self, d, M, hidden=(64, 64), init_std=0.5):
+    def __init__(self, d, M, hidden=(64, 64), init_std=0.5, input_weights=False):
         super().__init__(d, M, init_std)
         layers, h_in = [], d
         for h in hidden:
@@ -155,10 +157,19 @@ class LinearPlusMLPMixture(LinearMixture):
         torch.nn.init.zeros_(last.weight)
         torch.nn.init.zeros_(last.bias)
         self.net = torch.nn.Sequential(*layers, last)
+        self.gate = None
+        if input_weights:
+            self.gate = torch.nn.Linear(h_in, M)
+            torch.nn.init.zeros_(self.gate.weight)
+            torch.nn.init.zeros_(self.gate.bias)
 
     def forward(self, x):
-        means = torch.einsum("mij,...j->...mi", self.A, x) + self.net(x).unflatten(-1, self.A.shape[:2])
-        mix = Categorical(logits=self.logits.expand(*x.shape[:-1], -1))
+        hid = self.net[:-1](x)
+        means = torch.einsum("mij,...j->...mi", self.A, x) + self.net[-1](hid).unflatten(-1, self.A.shape[:2])
+        logits = self.logits.expand(*x.shape[:-1], -1)
+        if self.gate is not None:
+            logits = logits + self.gate(hid)
+        mix = Categorical(logits=logits)
         return MixtureSameFamily(mix, Independent(Normal(means, self.log_std.exp().expand_as(means)), 1))
 
 
@@ -178,7 +189,10 @@ def split_move(binary, opt, std_ratio=1.5, max_weight=0.65, perturb=0.3, generat
     w = torch.softmax(binary.logits, 0)
     broad, sharp = int(stds.argmax()), int(stds.argmin())
     if broad == sharp or stds[broad] < std_ratio * stds[sharp]:
-        # no noise imbalance: split by weight (replace the lightest component by a copy of the heaviest)
+        # no noise imbalance: split by weight (replace the lightest component by a copy of the heaviest); not with
+        # input-dependent weights, whose global logits don't show the actual weights
+        if getattr(binary, "gate", None) is not None:
+            return False
         broad, sharp = int(w.argmin()), int(w.argmax())
         if broad == sharp or w[sharp] < max_weight:
             return False
@@ -194,6 +208,11 @@ def split_move(binary, opt, std_ratio=1.5, max_weight=0.65, perturb=0.3, generat
         last.weight[broad * rows:(broad + 1) * rows] = last.weight[sharp * rows:(sharp + 1) * rows]
         last.bias[broad * rows:(broad + 1) * rows] = last.bias[sharp * rows:(sharp + 1) * rows]
         params += [last.weight, last.bias]
+        if binary.gate is not None:
+            # input-dependent weights: reset to equal, like the global logits
+            binary.gate.weight.zero_()
+            binary.gate.bias.zero_()
+            params += [binary.gate.weight, binary.gate.bias]
     for prm in params:
         opt.state.pop(prm, None)
     return True
@@ -248,7 +267,8 @@ def build(args):
         term = (LinearGaussian(d, D, args.init_std) if getattr(args, "terminal_decoder", "mlp") == "linear"
                 else ConditionalDiagGaussian(d, D, hidden=h, init_std=args.init_std))
         return torch.nn.ModuleDict({"terminal": term,
-                                    "binary": LinearPlusMLPMixture(d, args.decoder_components, h, args.init_std)})
+                                    "binary": LinearPlusMLPMixture(d, args.decoder_components, h, args.init_std,
+                                                                   getattr(args, "hybrid_input_weights", False))})
     if getattr(args, "terminal_decoder", "mlp") == "linear":
         term = LinearGaussian(d, D, args.init_std)
     else:
@@ -331,6 +351,9 @@ def main():
                    help="linear: learnable linear(-mixture) Gaussian decoders (the test-bed model class); hybrid: "
                         "linear-mixture binary decoder plus a zero-initialised MLP correction of the means "
                         "(terminal per --terminal-decoder)")
+    p.add_argument("--hybrid-input-weights", action="store_true",
+                   help="--decoder hybrid: input-dependent mixture weights (zero-initialised gate on the MLP's hidden "
+                        "layer added to the global logits)")
     p.add_argument("--init-truth", action="store_true",
                    help="test beds with --decoder linear: start from the true parameters (is the truth an optimum?)")
     p.add_argument("--terminal-decoder", choices=["mlp", "linear"], default="mlp",
