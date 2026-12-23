@@ -237,6 +237,23 @@ class TestTypedInside(TestCase):
                     for t, m in cell.items():
                         torch.testing.assert_close(m.c.sort().values, chb[span][t].c.sort().values)
 
+    def test_allowed_spans(self):
+        # constraining the bracketing splits the likelihood exactly into the two attachments of "N V N P N"
+        from pp_testbed import make_pp_spec, sample_pp, exact_pp
+        from typed_gm import pp_typed_model, typed_gaussian_mixture_inside
+        spec = make_pp_spec(dim=3, pp_coupling=0.5)
+        grammar, term, binary, D, P = pp_typed_model(spec)
+        y, _ = sample_pp(spec, 5, 5, np.random.default_rng(1))
+        verb = {(1, 3), (3, 5), (1, 5), (0, 5)}         # [N [[V N] [P N]]]
+        noun = {(2, 5), (3, 5), (1, 5), (0, 5)}         # [N [V [N [P N]]]]
+        for batched in (False, True):
+            ll = typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=None, batched=batched)
+            lv, ln = (typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=None,
+                                                    batched=batched, allowed_spans=a) for a in (verb, noun))
+            self.assertAlmostEqual(torch.logaddexp(lv, ln).item(), ll.item(), places=8)
+            ref = exact_pp(spec, y)["span_marginals"].get((2, 5), 0.)
+            self.assertAlmostEqual(torch.sigmoid(ln - lv).item(), ref, places=6)
+
     def test_pcfg_limit(self):
         # emissions that ignore the latent: the typed pass is a plain PCFG inside pass
         from torch.distributions import Independent, Normal

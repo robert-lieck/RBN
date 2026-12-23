@@ -98,7 +98,8 @@ def _components_rules(decoder, x0, r):
 
 
 def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
-                                  n_components=16, iterations=1, return_chart=False, batched=False):
+                                  n_components=16, iterations=1, return_chart=False, batched=False,
+                                  allowed_spans=None):
     r"""
     Log-likelihood of ``y`` under a typed RBN via a Gaussian-mixture inside pass over (span, type).
 
@@ -114,6 +115,8 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     :param batched: evaluate all (cell, rule, split) combinations of one span length in a single decoder call; then
      ``binary_decoder(x, r)`` must accept a 0-dim integer tensor ``r`` under ``vmap`` and all rules must have the same
      number of mixture components (same result, much faster for many rules)
+    :param allowed_spans: [optional] set of spans ``(i, k)`` (length >= 2) that may be constituents; others stay empty,
+     so the result is the likelihood jointly with the bracketing constraint (e.g. ``p(Y, T)`` for a given tree's spans)
     :return: log-likelihood (and, with ``return_chart``, the chart: dict span -> dict type -> :class:`TypedMessage`)
     """
     n, D = y.shape[0], latent_dim
@@ -152,11 +155,14 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
         by_parent.setdefault(t, []).append((ri, tl, tr))
     if batched:
         _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
-                              n_components, iterations)
+                              n_components, iterations, allowed_spans)
     for length in range(2, n + 1) if not batched else ():
         for i in range(n - length + 1):
             k = i + length
             cell = {}
+            if allowed_spans is not None and (i, k) not in allowed_spans:
+                chart[(i, k)] = cell
+                continue
             for t, rules in by_parent.items():
                 parts = []
                 for ri, tl, tr in rules:
@@ -199,13 +205,17 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
 
 
 def _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
-                          n_components, iterations):
+                          n_components, iterations, allowed_spans=None):
     """Fill the binary cells of ``chart`` one span length at a time, all (cell, rule, split) in one decoder call."""
     dt = rule_logp.dtype
     dev = rule_logp.device
     finite = torch.isfinite(rule_logp).tolist()
     for length in range(2, n + 1):
         cells = [(i, i + length) for i in range(n - length + 1)]
+        for c in cells:
+            chart[c] = {}
+        if allowed_spans is not None:
+            cells = [c for c in cells if c in allowed_spans]
         # enumerate (cell, parent type, rule, split) with both children present
         L_idx, R_idx, rows_rule, rows_split, rows_group, L_src, R_src = [], [], [], [], [], [], []
         groups = []                     # (cell, parent type)
@@ -233,8 +243,6 @@ def _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule
                         rows_rule.append(torch.full((m,), ri, dtype=torch.long, device=dev))
                         rows_split.append(torch.full((m,), j, dtype=torch.long, device=dev))
                         rows_group.append(torch.full((m,), g, dtype=torch.long, device=dev))
-        for c in cells:
-            chart[c] = {}
         if not groups:
             continue
         Lc = torch.cat([m.c[ix] for m, ix in L_src])
