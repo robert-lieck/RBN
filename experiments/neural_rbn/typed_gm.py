@@ -65,8 +65,40 @@ def _components(decoder, x0):
     return a, jac, std, log_mix
 
 
+def _components_rules(decoder, x0, r):
+    """:func:`_components` with a rule index per row: ``decoder(x, r)`` is called under ``vmap`` with 0-dim ``r``."""
+    def parts(v, ri):
+        dist = decoder(v, ri)
+        if isinstance(dist, torch.distributions.MixtureSameFamily):
+            base = dist.component_distribution.base_dist
+            return base.loc, (base.loc, base.scale, dist.mixture_distribution.logits)
+        base = dist.base_dist
+        return base.loc[..., None, :], (base.loc[..., None, :], base.scale[..., None, :],
+                                        torch.zeros(base.loc.shape[:-1] + (1,), dtype=v.dtype, device=v.device))
+
+    def flat(x, rr):
+        validate = torch.distributions.Distribution._validate_args
+        torch.distributions.Distribution.set_default_validate_args(False)
+        try:
+            jac, (mean, std, logits) = torch.func.vmap(torch.func.jacfwd(parts, has_aux=True))(x, rr)
+        finally:
+            torch.distributions.Distribution.set_default_validate_args(validate)
+        return mean, jac, std, torch.log_softmax(logits, -1)
+
+    if x0.dim() == 3:                   # one linearisation point per component
+        N, M, D = x0.shape
+        out = flat(x0.reshape(N * M, D), r.repeat_interleave(M))
+        ar = torch.arange(M, device=x0.device)
+        mean, jac, std, log_mix = (t.reshape(N, M, *t.shape[1:])[:, ar, ar] for t in out)
+        log_mix = torch.log_softmax(log_mix, -1)
+    else:
+        mean, jac, std, log_mix = flat(x0, r)
+    a = mean - (jac @ _per_component(x0)[..., None])[..., 0]
+    return a, jac, std, log_mix
+
+
 def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
-                                  n_components=16, iterations=1, return_chart=False):
+                                  n_components=16, iterations=1, return_chart=False, batched=False):
     r"""
     Log-likelihood of ``y`` under a typed RBN via a Gaussian-mixture inside pass over (span, type).
 
@@ -79,6 +111,9 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     :param prior_cov: root prior covariance (D, D); default identity
     :param n_components: components kept per (span, type) (``None``: no pruning)
     :param iterations: re-linearisations of each component at its own mode
+    :param batched: evaluate all (cell, rule, split) combinations of one span length in a single decoder call; then
+     ``binary_decoder(x, r)`` must accept a 0-dim integer tensor ``r`` under ``vmap`` and all rules must have the same
+     number of mixture components (same result, much faster for many rules)
     :return: log-likelihood (and, with ``return_chart``, the chart: dict span -> dict type -> :class:`TypedMessage`)
     """
     n, D = y.shape[0], latent_dim
@@ -115,7 +150,10 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     by_parent = {}
     for ri, (t, tl, tr) in enumerate(grammar.rules):
         by_parent.setdefault(t, []).append((ri, tl, tr))
-    for length in range(2, n + 1):
+    if batched:
+        _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
+                              n_components, iterations)
+    for length in range(2, n + 1) if not batched else ():
         for i in range(n - length + 1):
             k = i + length
             cell = {}
@@ -160,6 +198,82 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     return (ll, chart) if return_chart else ll
 
 
+def _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
+                          n_components, iterations):
+    """Fill the binary cells of ``chart`` one span length at a time, all (cell, rule, split) in one decoder call."""
+    dt = rule_logp.dtype
+    dev = rule_logp.device
+    finite = torch.isfinite(rule_logp).tolist()
+    for length in range(2, n + 1):
+        cells = [(i, i + length) for i in range(n - length + 1)]
+        # enumerate (cell, parent type, rule, split) with both children present
+        L_idx, R_idx, rows_rule, rows_split, rows_group, L_src, R_src = [], [], [], [], [], [], []
+        groups = []                     # (cell, parent type)
+        for (i, k) in cells:
+            for t, rules in by_parent.items():
+                g = None
+                for ri, tl, tr in rules:
+                    if not finite[ri]:
+                        continue
+                    for j in range(i + 1, k):
+                        Lm, Rm = chart[(i, j)].get(tl), chart[(j, k)].get(tr)
+                        if Lm is None or Rm is None:
+                            continue
+                        if g is None:
+                            g = len(groups)
+                            groups.append(((i, k), t))
+                        nl, nr = Lm.c.shape[0], Rm.c.shape[0]
+                        li = torch.arange(nl, device=dev).repeat_interleave(nr)
+                        rj = torch.arange(nr, device=dev).repeat(nl)
+                        L_idx.append(li)
+                        R_idx.append(rj)
+                        L_src.append((Lm, li))
+                        R_src.append((Rm, rj))
+                        m = nl * nr
+                        rows_rule.append(torch.full((m,), ri, dtype=torch.long, device=dev))
+                        rows_split.append(torch.full((m,), j, dtype=torch.long, device=dev))
+                        rows_group.append(torch.full((m,), g, dtype=torch.long, device=dev))
+        for c in cells:
+            chart[c] = {}
+        if not groups:
+            continue
+        Lc = torch.cat([m.c[ix] for m, ix in L_src])
+        Le = torch.cat([m.eta[ix] for m, ix in L_src])
+        LL = torch.cat([m.Lam[ix] for m, ix in L_src])
+        Rc = torch.cat([m.c[ix] for m, ix in R_src])
+        Re = torch.cat([m.eta[ix] for m, ix in R_src])
+        RL = torch.cat([m.Lam[ix] for m, ix in R_src])
+        rr, sp, gr = torch.cat(rows_rule), torch.cat(rows_split), torch.cat(rows_group)
+        li, rj = torch.cat(L_idx), torch.cat(R_idx)
+        parent = torch.tensor([t for _, t in groups], device=dev)[gr]
+        w = bin_logp[parent] + rule_logp[rr]
+        x0 = torch.zeros(rr.shape[0], D, dtype=dt, device=dev)
+        for it in range(iterations + 1):
+            a, jac, std, log_mix = _components_rules(binary_decoder, x0, rr)            # (N, Mb, 2D, ...)
+            Sl, Sr = torch.diag_embed(std[..., :D] ** 2), torch.diag_embed(std[..., D:] ** 2)
+            cl, el, Ll = integrate(Lc[:, None], Le[:, None], LL[:, None], a[..., :D], jac[..., :D, :], Sl)
+            cr, er, Lr = integrate(Rc[:, None], Re[:, None], RL[:, None], a[..., D:], jac[..., D:, :], Sr)
+            pc, pe, pL = cl + cr + log_mix + w[:, None], el + er, Ll + Lr
+            if it < iterations:
+                x0 = torch.linalg.solve(pL + P_inv, pe[..., None])[..., 0]
+        Mb = pc.shape[1]
+        rep_ = lambda v: v.repeat_interleave(Mb)
+        c, eta, Lam = pc.reshape(-1), pe.reshape(-1, D), pL.reshape(-1, D, D)
+        sp, rr, li, rj, gr = rep_(sp), rep_(rr), rep_(li), rep_(rj), rep_(gr)
+        # keep the n_components components of largest prior mass per (cell, type)
+        order = torch.argsort(gr, stable=True)
+        if n_components is not None:
+            score = log_mass(c, eta, Lam, P)
+            o1 = torch.argsort(-score, stable=True)
+            order = o1[torch.argsort(gr[o1], stable=True)]
+        counts = torch.bincount(gr, minlength=len(groups)).tolist()
+        start = 0
+        for g, ((span, t), cnt) in enumerate(zip(groups, counts)):
+            sel = order[start:start + (cnt if n_components is None else min(cnt, n_components))]
+            start += cnt
+            chart[span][t] = TypedMessage(c[sel], eta[sel], Lam[sel], sp[sel], rr[sel], li[sel], rj[sel])
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # the PP test bed as a typed RBN (true decoders)
 # ---------------------------------------------------------------------------------------------------------------
@@ -185,11 +299,17 @@ def pp_typed_model(spec):
         h = spec.offsets[types[t]].to(x)
         return Independent(Normal(x + h, torch.full_like(x, spec.term_std)), 1)
 
+    maps = torch.stack([torch.stack([torch.as_tensor(m, dtype=torch.float64) for m in spec.maps[r]])
+                        for r in range(len(RULES))])                            # (R, 2, D, D)
+    noise = torch.tensor([spec.noise[r] for r in range(len(RULES))], dtype=torch.float64)    # (R, 2)
+
     def binary(x, r):
-        A_L, A_R = (m.to(x) for m in spec.maps[r])
-        sl, sr = spec.noise[r]
-        mean = torch.cat([x @ A_L.T, x @ A_R.T], -1)
-        std = torch.cat([torch.full_like(x, sl), torch.full_like(x, sr)], -1)
+        # r: int or 0-dim tensor (also under vmap, hence index_select)
+        r = torch.as_tensor(r, device=x.device).reshape(1)
+        A = maps.to(x).index_select(0, r)[0]                                    # (2, D, D)
+        s = noise.to(x).index_select(0, r)[0]
+        mean = torch.cat([x @ A[0].T, x @ A[1].T], -1)
+        std = torch.cat([s[0] * torch.ones_like(x), s[1] * torch.ones_like(x)], -1)
         return Independent(Normal(mean, std), 1)
 
     return grammar, terminal, binary, D, spec.prior_std ** 2 * torch.eye(D)

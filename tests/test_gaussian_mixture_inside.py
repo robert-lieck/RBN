@@ -225,6 +225,17 @@ class TestTypedInside(TestCase):
             y, _ = sample_pp(spec, length, length, rng)
             ll = typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=None, iterations=1)
             self.assertAlmostEqual(ll.item(), exact_pp(spec, y)["log_likelihood"], places=6)
+            for nc in (None, 2):
+                # the batched pass gives the same chart as the loop
+                ll, ch = typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=nc,
+                                                       return_chart=True)
+                llb, chb = typed_gaussian_mixture_inside(y, grammar, term, binary, D, P, n_components=nc,
+                                                         return_chart=True, batched=True)
+                self.assertAlmostEqual(ll.item(), llb.item(), places=10)
+                for span, cell in ch.items():
+                    self.assertEqual(set(cell), set(chb[span]))
+                    for t, m in cell.items():
+                        torch.testing.assert_close(m.c.sort().values, chb[span][t].c.sort().values)
 
     def test_pcfg_limit(self):
         # emissions that ignore the latent: the typed pass is a plain PCFG inside pass

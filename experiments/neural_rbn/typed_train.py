@@ -91,12 +91,14 @@ class TypedModel(torch.nn.Module):
         return TypedGrammar(self.rules, rule_logp, term_logp, torch.log_softmax(root, 0))
 
     def binary(self, x, r):
-        t, tl, tr = self.rules[r]
-        e = torch.cat([self.emb[t], self.emb[tl], self.emb[tr]]).expand(*x.shape[:-1], -1)
+        # r: int, or a 0-dim tensor (also under vmap, hence index_select rather than indexing)
+        r = torch.as_tensor(r, device=x.device).reshape(1)
+        take = lambda p: p.index_select(0, r)[0]
+        e = self.emb.index_select(0, take(self.rule_types)).flatten().expand(*x.shape[:-1], -1)
         corr = self.bin_net(torch.cat([x, e], -1)).unflatten(-1, self.A.shape[1:3])
-        means = torch.einsum("mij,...j->...mi", self.A[r], x) + corr
-        mix = Categorical(logits=self.mix_logits[r].expand(*x.shape[:-1], -1))
-        return MixtureSameFamily(mix, Independent(Normal(means, self.log_std[r].exp().expand_as(means)), 1))
+        means = torch.einsum("mij,...j->...mi", take(self.A), x) + corr
+        mix = Categorical(logits=take(self.mix_logits).expand(*x.shape[:-1], -1))
+        return MixtureSameFamily(mix, Independent(Normal(means, take(self.log_std).exp().expand_as(means)), 1))
 
     def terminal(self, x, t):
         e = self.emb[t].expand(*x.shape[:-1], -1)
@@ -132,7 +134,7 @@ def is_bound(model, y, n_samples, k, iterations, generator, grad=True):
     g = model.grammar()
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
-                                                 iterations=iterations, return_chart=True)
+                                                 iterations=iterations, return_chart=True, batched=True)
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
                                             chart=chart, generator=generator, grad=grad)
 
@@ -146,7 +148,7 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0):
     for y in data:
         with torch.no_grad():
             _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
-                                                     iterations=iterations, return_chart=True)
+                                                     iterations=iterations, return_chart=True, batched=True)
             z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
                                                               n_samples=n_samples, chart=chart, generator=gen,
                                                               return_marginals=True)
