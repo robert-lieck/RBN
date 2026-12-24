@@ -273,6 +273,17 @@ def min_std_at(spec, frac):
     return parts[0] + (parts[1] - parts[0]) * frac
 
 
+def head_penalty(model):
+    """Soft head bias on the binary decoders' linear maps: for every rule and mixture component, the squared distance
+    of the closer child map (left or right half of ``A``) to the identity, under a soft minimum, so that one child
+    tends to inherit the parent's latent. Mean over rules and components."""
+    d = model.d
+    eye = torch.eye(d, dtype=model.A.dtype, device=model.A.device)
+    dist = torch.stack([(model.A[:, :, :d] - eye).pow(2).sum((-2, -1)),
+                        (model.A[:, :, d:] - eye).pow(2).sum((-2, -1))], -1)       # (R, M, 2)
+    return -torch.logsumexp(-dist, -1).mean()
+
+
 def curriculum_cap(spec, epoch):
     """Maximum sentence length at ``epoch`` under a curriculum ``'L1:E1,L2:E2,...'`` (``None``: no limit)."""
     start = 0
@@ -378,6 +389,8 @@ def main():
                         "linearly over the epochs; evaluation uses the final value")
     p.add_argument("--mlp-penalty", type=float, default=0.,
                    help="L2 penalty on the output layer of the binary decoders' MLP correction (capacity limit)")
+    p.add_argument("--head-penalty", type=float, default=0.,
+                   help="weight of a soft head bias: one child's linear map close to the identity (see head_penalty)")
     p.add_argument("--induced-classes", type=int, default=0,
                    help="--grammar lexical: use this many word classes induced by k-means on the training words "
                         "instead of the true classes")
@@ -451,7 +464,7 @@ def main():
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
-               "mlp_penalty": 0., "mirror": False, "induced_classes": 0,
+               "mlp_penalty": 0., "head_penalty": 0., "mirror": False, "induced_classes": 0,
                **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
@@ -489,6 +502,8 @@ def main():
             if args.mlp_penalty > 0:
                 last = model.bin_net[-1]
                 obj = obj + args.mlp_penalty * (last.weight.pow(2).sum() + last.bias.pow(2).sum())
+            if args.head_penalty > 0:
+                obj = obj + args.head_penalty * head_penalty(model)
             obj.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
             opt.step()
