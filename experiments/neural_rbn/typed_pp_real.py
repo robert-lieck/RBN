@@ -203,6 +203,7 @@ def main():
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     gen = torch.Generator().manual_seed(args.model_seed)
     hist, start, t0 = [], 0, time.time()
+    best = None                     # (dev accuracy, epoch, model state) of the best dev epoch
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint, weights_only=False)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "test", "eval_every",
@@ -215,6 +216,7 @@ def main():
         opt.load_state_dict(ck["opt"])
         gen.set_state(ck["gen"])
         hist, start = ck["hist"], ck["epoch"] + 1
+        best = ck.get("best")
     for epoch in range(start, args.epochs):
         frac = epoch / max(1, args.epochs - 1)
         for grp in opt.param_groups:
@@ -245,13 +247,23 @@ def main():
         if dev and (epoch + 1) % args.eval_every == 0:
             entry["dev"] = evaluate(model, dev, args.is_eval_samples, args.k_eval, args.iterations,
                                     method=args.eval_method)
+            if best is None or entry["dev"]["accuracy"] > best[0]:
+                best = (entry["dev"]["accuracy"], epoch, {k: v.clone() for k, v in model.state_dict().items()})
         hist.append(entry)
         print(f"epoch {epoch}: {json.dumps(entry)} ({time.time() - t0:.0f}s)", flush=True)
         if args.checkpoint:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
-                        "epoch": epoch, "args": vars(args)}, args.checkpoint + ".tmp")
+                        "epoch": epoch, "args": vars(args), "best": best}, args.checkpoint + ".tmp")
             os.replace(args.checkpoint + ".tmp", args.checkpoint)
     res = evaluate(model, test, args.is_eval_samples, args.k_eval, args.iterations, method=args.eval_method)
+    if best is not None:
+        # model selection by dev accuracy (early stopping)
+        final_state = {k: v.clone() for k, v in model.state_dict().items()}
+        model.load_state_dict(best[2])
+        res["best_dev"] = {"dev_accuracy": best[0], "epoch": best[1],
+                           **evaluate(model, test, args.is_eval_samples, args.k_eval, args.iterations,
+                                      method=args.eval_method)}
+        model.load_state_dict(final_state)
     with torch.no_grad():
         g = model.grammar()
     rules = dict(zip(("VP->V NP", "VP->VP PP", "NP->NP PP", "PP->P NP"), g.rule_logp.exp().tolist()))
