@@ -99,14 +99,22 @@ def bound(model, y, n_samples, k, iterations, generator, allowed=None, grad=True
                                             chart=chart, generator=generator, grad=grad)
 
 
-def evaluate(model, data, n_samples, k, iterations, seed=0):
-    """Attachment accuracy from p(N | y) and IS log-likelihood per word."""
+def evaluate(model, data, n_samples, k, iterations, seed=0, method="is"):
+    """Attachment accuracy from p(N | y) and log-likelihood per word, both trees' likelihoods estimated by importance
+    sampling (``method="is"``) or taken as the deterministic mixture-inside value (``"mixture"``; exact for linear
+    decoders without pruning, approximate otherwise)."""
     gen = torch.Generator().manual_seed(seed)
     correct, ll, p_noun = 0, 0., []
     with torch.no_grad():
+        g = model.grammar()
         for y, label in data:
-            lv, _ = bound(model, y, n_samples, k, iterations, gen, VERB_SPANS, grad=False)
-            ln, _ = bound(model, y, n_samples, k, iterations, gen, NOUN_SPANS, grad=False)
+            if method == "is":
+                lv, _ = bound(model, y, n_samples, k, iterations, gen, VERB_SPANS, grad=False)
+                ln, _ = bound(model, y, n_samples, k, iterations, gen, NOUN_SPANS, grad=False)
+            else:
+                lv, ln = (typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
+                                                        iterations=iterations, batched=True, allowed_spans=a)
+                          for a in (VERB_SPANS, NOUN_SPANS))
             p = torch.sigmoid(ln - lv).item()
             p_noun.append(p)
             correct += (p > 0.5) == (label == "N")
@@ -139,6 +147,10 @@ def main():
     p.add_argument("--supervised-fraction", type=float, default=0., help="fraction of training quadruples with "
                    "their gold attachment (trained on log p(y, T)); the rest are unlabelled")
     p.add_argument("--label-seed", type=int, default=0, help="seed for drawing the labelled subset")
+    p.add_argument("--cond-weight", type=float, default=0., help="weight of the conditional (discriminative) term "
+                   "log p(T | y) for labelled quadruples, added to the joint term log p(y, T)")
+    p.add_argument("--eval-method", choices=["is", "mixture"], default="is",
+                   help="how the two trees' likelihoods are computed for evaluation")
     p.add_argument("--components", type=int, default=2)
     p.add_argument("--hidden", type=int, nargs="*", default=[64, 64])
     p.add_argument("--emb-dim", type=int, default=8)
@@ -193,8 +205,10 @@ def main():
     hist, start, t0 = [], 0, time.time()
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint, weights_only=False)
-        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "test", "eval_every")
-        if {k: v for k, v in ck["args"].items() if k not in free} != {k: v for k, v in vars(args).items()
+        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "test", "eval_every",
+                "eval_method")
+        old = {"cond_weight": 0., "eval_method": "is", **ck["args"]}      # checkpoints from before these options
+        if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
         model.load_state_dict(ck["model"])
@@ -216,6 +230,11 @@ def main():
                 allowed = (NOUN_SPANS if label == "N" else VERB_SPANS) if i in labelled else None
                 z, lw = bound(model, y, args.is_samples, args.k_train, args.iterations, gen, allowed)
                 loss = loss - z
+                if allowed is not None and args.cond_weight > 0:
+                    # conditional term log p(T | y) = log p(y, T) - log(p(y, T) + p(y, T')) for labelled items
+                    other = VERB_SPANS if label == "N" else NOUN_SPANS
+                    z_o, _ = bound(model, y, args.is_samples, args.k_train, args.iterations, gen, other)
+                    loss = loss - args.cond_weight * (z - torch.logaddexp(z, z_o))
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
             (loss / (4 * len(idx))).backward()
@@ -224,14 +243,15 @@ def main():
             tot -= loss.item()
         entry = {"epoch": epoch, "train": tot / (4 * len(train)), "ess": float(np.mean(ess))}
         if dev and (epoch + 1) % args.eval_every == 0:
-            entry["dev"] = evaluate(model, dev, args.is_eval_samples, args.k_eval, args.iterations)
+            entry["dev"] = evaluate(model, dev, args.is_eval_samples, args.k_eval, args.iterations,
+                                    method=args.eval_method)
         hist.append(entry)
         print(f"epoch {epoch}: {json.dumps(entry)} ({time.time() - t0:.0f}s)", flush=True)
         if args.checkpoint:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
                         "epoch": epoch, "args": vars(args)}, args.checkpoint + ".tmp")
             os.replace(args.checkpoint + ".tmp", args.checkpoint)
-    res = evaluate(model, test, args.is_eval_samples, args.k_eval, args.iterations)
+    res = evaluate(model, test, args.is_eval_samples, args.k_eval, args.iterations, method=args.eval_method)
     with torch.no_grad():
         g = model.grammar()
     rules = dict(zip(("VP->V NP", "VP->VP PP", "NP->NP PP", "PP->P NP"), g.rule_logp.exp().tolist()))
