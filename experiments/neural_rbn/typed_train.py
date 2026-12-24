@@ -336,7 +336,7 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, 
     sentence reversed (as in training) and its spans are mapped back before comparison."""
     from pp_testbed import exact_pp
     gen = torch.Generator().manual_seed(seed)
-    tot, ex, err, n_obs = 0., 0., [], 0
+    tot, ex, err, n_obs, tvs, hits, covs = 0., 0., [], 0, [], [], []
     with torch.no_grad():
         g = model.grammar()
     for idx, y_orig in enumerate(data):
@@ -349,16 +349,39 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, 
                                                      iterations=iterations, return_chart=True, batched=True,
                                                      binary_linearise=model.binary_linearise,
                                                      leaf_types=leaf_types(model, cls))
-            z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
-                                                              n_samples=n_samples, chart=chart, generator=gen,
-                                                              return_marginals=True)
+            z, _, spans, _, trees = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
+                                                                     n_samples=n_samples, chart=chart, generator=gen,
+                                                                     return_marginals=True, return_trees=True)
         if mirror:
             spans = mirror_spans(spans, len(y))
+            trees = {frozenset(mirror_spans(set(tr), len(y))): p for tr, p in trees.items()}
         ref = exact_pp(spec, y_orig)
         tot, ex, n_obs = tot + z.item(), ex + ref["log_likelihood"], n_obs + len(y)
         keys = set(spans) | set(ref["span_marginals"])
         err.append(max(abs(spans.get(s, 0.) - ref["span_marginals"].get(s, 0.)) for s in keys))
-    return {"is": tot / n_obs, "exact": ex / n_obs, "span_err": float(np.mean(err))}
+        tv, hit, cov = tree_posterior_metrics(trees, ref["tree_log_posterior"])
+        tvs.append(tv)
+        hits.append(hit)
+        covs.append(cov)
+    return {"is": tot / n_obs, "exact": ex / n_obs, "span_err": float(np.mean(err)), "tree_tv": float(np.mean(tvs)),
+            "map_tree_acc": float(np.mean(hits)), "tree_coverage": float(np.mean(covs))}
+
+
+def tree_posterior_metrics(model_post, exact_log_post):
+    """Distances between the model's posterior over untyped trees (frozenset of non-leaf spans -> prob, as from
+    :func:`typed_guided_importance_sampling`) and the exact one (tree -> log prob, as from ``exact_pp``):
+    total variation distance, whether the most probable trees agree, and the exact posterior mass of the trees that
+    the model's estimate assigns positive probability (coverage)."""
+    from ambiguity_testbeds import tree_spans
+    exact = {}
+    for tr, lp in exact_log_post.items():
+        key = frozenset(s for s in tree_spans(tr) if s[1] - s[0] > 1)
+        exact[key] = exact.get(key, 0.) + math.exp(lp)
+    keys = set(exact) | set(model_post)
+    tv = 0.5 * sum(abs(model_post.get(k, 0.) - exact.get(k, 0.)) for k in keys)
+    hit = float(max(model_post, key=model_post.get) == max(exact, key=exact.get))
+    cov = sum(p for k, p in exact.items() if model_post.get(k, 0.) > 0)
+    return tv, hit, cov
 
 
 def main():
@@ -522,8 +545,9 @@ def main():
         res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations,
                               classes=pun_cls, mirror=args.mirror)
     for name, r in res.items():
-        print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}",
-              flush=True)
+        print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}, "
+              f"tree posterior TV {r['tree_tv']:.3f}, MAP tree accuracy {r['map_tree_acc']:.3f}, "
+              f"tree coverage {r['tree_coverage']:.3f}", flush=True)
     with torch.no_grad():
         g = model.grammar()
     print("rule probabilities (first 20):", [round(float(v), 3) for v in g.rule_logp.exp()][:20], flush=True)

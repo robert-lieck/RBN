@@ -340,7 +340,7 @@ def pp_typed_model(spec):
 
 def typed_guided_importance_sampling(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
                                      n_samples=1000, chart=None, generator=None, defensive=0.1, grad=False,
-                                     return_marginals=False, **kwargs):
+                                     return_marginals=False, return_trees=False, **kwargs):
     r"""
     Unbiased importance-sampling estimate of the likelihood of ``y`` under a typed RBN, with a top-down proposal built
     from the typed mixture chart (as :func:`gaussian_mixture_inside.guided_importance_sampling`, plus types and rules).
@@ -358,7 +358,9 @@ def typed_guided_importance_sampling(y, grammar, terminal_decoder, binary_decode
      through :math:`\log p(y, T, X)` only, at fixed samples
     :param return_marginals: also return self-normalised estimates of the span marginals (dict span -> prob) and of
      the typed span marginals (dict (span, type) -> prob)
-    :return: ``(log_z, log_w)`` [, span marginals, typed span marginals]
+    :param return_trees: also return the self-normalised estimate of the posterior over untyped trees, as a dict
+     from the tree's set of non-leaf spans (frozenset of ``(i, k)``) to its probability
+    :return: ``(log_z, log_w)`` [, span marginals, typed span marginals] [, tree posterior]
     """
     record = []
     with torch.no_grad():
@@ -368,9 +370,32 @@ def typed_guided_importance_sampling(y, grammar, terminal_decoder, binary_decode
         logp = _typed_log_joint(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov, n_samples, record)
     log_w = logp - logq
     log_z = torch.logsumexp(log_w, 0) - math.log(n_samples)
-    if not return_marginals:
-        return log_z, log_w
+    out = (log_z, log_w)
     w = torch.softmax(log_w.detach(), 0)
+    if return_marginals:
+        out = out + _typed_marginals(y, grammar, record, w)
+    if return_trees:
+        out = out + (_tree_posterior(record, w, n_samples),)
+    return out
+
+
+def _tree_posterior(record, w, S):
+    """Self-normalised posterior over untyped trees (frozenset of non-leaf spans -> prob) from the recorded samples."""
+    trees = [set() for _ in range(S)]
+    for entry in record:
+        if entry[0] == "binary":
+            (i, _, k) = entry[4]
+            for s in entry[1].tolist():
+                trees[s].add((i, k))
+    post = {}
+    for s, tr in enumerate(trees):
+        key = frozenset(tr)
+        post[key] = post.get(key, 0.) + float(w[s])
+    return post
+
+
+def _typed_marginals(y, grammar, record, w):
+    """Self-normalised span and typed span marginals from the recorded samples."""
     spans, typed = {(i, i + 1): 1. for i in range(y.shape[0])}, {}
     for entry in record:
         kind, idx = entry[0], entry[1]
@@ -383,7 +408,7 @@ def typed_guided_importance_sampling(y, grammar, terminal_decoder, binary_decode
             _, tl, tr = grammar.rules[ri]
             for key in (((i, j), tl), ((j, k), tr)):
                 typed[key] = typed.get(key, 0.) + float(w[idx].sum())
-    return log_z, log_w, spans, typed
+    return spans, typed
 
 
 def _typed_log_joint(y, grammar, terminal_decoder, binary_decoder, D, prior_cov, S, record):

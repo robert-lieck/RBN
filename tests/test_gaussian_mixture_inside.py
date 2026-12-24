@@ -302,3 +302,19 @@ class TestTypedInside(TestCase):
         for span, p in spans.items():
             if span[1] - span[0] > 1:
                 self.assertAlmostEqual(sum(v for (s, _), v in typed.items() if s == span), p, delta=1e-9)
+        # tree posterior: same samples (same seed), sums to one, close to the exact posterior, and consistent with the
+        # span marginals
+        gen = torch.Generator().manual_seed(0)
+        z2, _, spans2, _, trees = typed_guided_importance_sampling(y, grammar, term, binary, D, P, n_samples=4000,
+                                                                   generator=gen, n_components=4, iterations=1,
+                                                                   return_marginals=True, return_trees=True)
+        self.assertEqual(z2.item(), z.item())
+        self.assertAlmostEqual(sum(trees.values()), 1., delta=1e-9)
+        for span, p in spans2.items():
+            if span[1] - span[0] > 1:
+                self.assertAlmostEqual(sum(q for tr, q in trees.items() if span in tr), p, delta=1e-9)
+        from typed_train import tree_posterior_metrics
+        tv, hit, cov = tree_posterior_metrics(trees, ex["tree_log_posterior"])
+        self.assertLess(tv, 0.05)
+        self.assertEqual(hit, 1.)
+        self.assertGreater(cov, 0.99)
