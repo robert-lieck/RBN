@@ -184,6 +184,32 @@ def tree_spans(tree):
     return {tuple(span)} | tree_spans(left) | tree_spans(right)
 
 
+def parse_curriculum(spec, min_len=1):
+    """Stages ``[(max_length, epochs), ...]`` of a curriculum ``'L1:E1,L2:E2,...'`` (validated; ``[]`` if none)."""
+    if not spec:
+        return []
+    stages = []
+    for stage in spec.split(","):
+        try:
+            length, epochs = (int(v) for v in stage.split(":"))
+        except ValueError:
+            raise ValueError(f"malformed curriculum stage {stage!r} in {spec!r} (expected 'length:epochs')") from None
+        if length < min_len or epochs < 0:
+            raise ValueError(f"curriculum stage {stage!r}: need length >= --min-len ({min_len}) and epochs >= 0")
+        stages.append((length, epochs))
+    return stages
+
+
+def curriculum_cap(spec, epoch):
+    """Maximum sentence length at ``epoch`` under a curriculum ``'L1:E1,L2:E2,...'`` (``None``: no limit)."""
+    start = 0
+    for length, epochs in parse_curriculum(spec):
+        if epoch < start + epochs:
+            return length
+        start += epochs
+    return None
+
+
 def init_known(model):
     """Set an anonymous grammar's free logits to the PP grammar (type i = PP_TYPES[i]), as a stability test."""
     from pp_testbed import make_pp_spec
@@ -250,6 +276,10 @@ def main():
                    help="fraction of training sentences trained with their gold bracketing (types stay latent); "
                         "the printed train LL then mixes log p(y, T) and log p(y), so compare runs on test LL")
     p.add_argument("--label-seed", type=int, default=0)
+    p.add_argument("--curriculum", default=None,
+                   help="length curriculum 'L1:E1,L2:E2,...': train only on sentences of length <= L1 for the first "
+                        "E1 epochs, then <= L2 for E2 epochs, ..., then on all (train LL then covers only the "
+                        "sentences used, so compare runs on test LL)")
     p.add_argument("--init-known", action="store_true",
                    help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
     p.add_argument("--n-test", type=int, default=50)
@@ -286,6 +316,9 @@ def main():
     train = [y for y, _ in train_trees]
     test = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_test)]
     puns = [y for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")] if args.pun_test else []
+    stages = parse_curriculum(args.curriculum, args.min_len)
+    if any(not any(len(y) <= cap for y in train) for cap, e in stages if e > 0):
+        raise ValueError("a curriculum stage admits no training sentence")
     torch.manual_seed(args.model_seed)
     model = build(args, args.dim)
     if args.init_known:
@@ -299,7 +332,7 @@ def main():
         ck = torch.load(args.checkpoint)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
-               "init_known": False, **ck["args"]}      # checkpoints from before these options
+               "init_known": False, "curriculum": None, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -312,6 +345,9 @@ def main():
         for grp in opt.param_groups:
             grp["lr"] = args.lr_final + (args.lr - args.lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
         perm = torch.randperm(len(train), generator=gen).tolist()
+        cap = curriculum_cap(args.curriculum, epoch)
+        if cap is not None:
+            perm = [i for i in perm if len(train[i]) <= cap]
         tot, n_obs, ess = 0., 0, []
         for b in range(0, len(perm), args.batch_size):
             opt.zero_grad()
