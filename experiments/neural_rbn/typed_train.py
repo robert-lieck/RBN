@@ -67,6 +67,7 @@ class TypedModel(torch.nn.Module):
         self.A = torch.nn.Parameter(torch.randn(R, M, 2 * d, d) / math.sqrt(d))
         self.mix_logits = torch.nn.Parameter(torch.zeros(R, M))
         self.log_std = torch.nn.Parameter(torch.full((R, M, 2 * d), math.log(init_std)))
+        self.bin_min_std = 0.          # floor added to the binary decoders' stds (composition-noise regulariser)
         self.bin_net = _mlp(d + 3 * emb_dim, M * 2 * d, hidden)
         # terminal: per type linear emission plus shared MLP correction
         self.B = torch.nn.Parameter(torch.randn(n_types, obs_dim, d) / math.sqrt(d))
@@ -119,7 +120,7 @@ class TypedModel(torch.nn.Module):
         corr = self.bin_net(torch.cat([x, e], -1)).unflatten(-1, self.A.shape[1:3])
         means = torch.einsum("mij,...j->...mi", take(self.A), x) + corr
         mix = Categorical(logits=take(self.mix_logits).expand(*x.shape[:-1], -1))
-        return MixtureSameFamily(mix, Independent(Normal(means, take(self.log_std).exp().expand_as(means)), 1))
+        return MixtureSameFamily(mix, Independent(Normal(means, (self.bin_min_std + take(self.log_std).exp()).expand_as(means)), 1))
 
     def binary_linearise(self, x, r):
         """Means, Jacobians (w.r.t. ``x``), stds and mixture logits of :meth:`binary` for rows ``x`` (N, D) with rule
@@ -142,7 +143,7 @@ class TypedModel(torch.nn.Module):
         A = self.A[r]                                                           # (N, M, O, d)
         mean = torch.einsum("nmij,nj->nmi", A, x) + h.unflatten(-1, (M, O))
         jac = A + J.transpose(1, 2).unflatten(1, (M, O))
-        return mean, jac, self.log_std[r].exp(), self.mix_logits[r]
+        return mean, jac, self.bin_min_std + self.log_std[r].exp(), self.mix_logits[r]
 
     def terminal(self, x, t):
         e = self.emb[t].expand(*x.shape[:-1], -1)
@@ -163,10 +164,10 @@ def pp_structure():
 TOY_CLASSES = ("NP", "V", "P")     # word classes of the PP test bed (the types that emit words)
 
 
-def lexical_structure(K):
+def lexical_structure(K, n_classes=len(TOY_CLASSES)):
     """K phrasal types (never terminals) plus one type per word class (NP, V, P; may terminate or expand); all rules
     over the K + 3 types; root phrasal. Leaves are restricted to their word class's type (see :func:`leaf_types`)."""
-    T = K + len(TOY_CLASSES)
+    T = K + n_classes
     rules = tuple((t, a, b) for t in range(T) for a in range(T) for b in range(T))
     return rules, T, [t >= K for t in range(T)], [True] * T, [t < K for t in range(T)]
 
@@ -175,7 +176,31 @@ def leaf_types(model, classes):
     """Per position the allowed leaf type under ``--grammar lexical`` given the words' classes (``None`` otherwise)."""
     if getattr(model, "lexical_k", None) is None or classes is None:
         return None
-    return [{model.lexical_k + TOY_CLASSES.index(c)} for c in classes]
+    return [{model.lexical_k + (TOY_CLASSES.index(c) if isinstance(c, str) else int(c))} for c in classes]
+
+
+def kmeans(X, k, seed=0, iters=100):
+    """Plain k-means (k-means++ initialisation); returns centroids (k, O)."""
+    rng = np.random.default_rng(seed)
+    C = [X[rng.integers(len(X))]]
+    for _ in range(1, k):
+        d = np.min(((X[:, None] - np.array(C)[None]) ** 2).sum(-1), 1)
+        C.append(X[rng.choice(len(X), p=d / d.sum())])
+    C = np.array(C)
+    for _ in range(iters):
+        lab = ((X[:, None] - C[None]) ** 2).sum(-1).argmin(1)
+        new = np.array([X[lab == j].mean(0) if (lab == j).any() else C[j] for j in range(k)])
+        if np.allclose(new, C):
+            break
+        C = new
+    return C
+
+
+def induce_classes(train, k, seed=0):
+    """Word classes by k-means on the training words' observations; returns a function y -> class indices."""
+    X = torch.cat(train).numpy()
+    C = kmeans(X, k, seed)
+    return lambda y: ((y.numpy()[:, None] - C[None]) ** 2).sum(-1).argmin(1).tolist()
 
 
 def select_puns(spec, n, min_len, max_len, rng, max_tries=3000, pun_min=0.3):
@@ -203,7 +228,7 @@ def build(args, obs_dim):
     if args.grammar == "known":
         struct = pp_structure()
     elif args.grammar == "lexical":
-        struct = lexical_structure(args.n_types)
+        struct = lexical_structure(args.n_types, args.induced_classes or len(TOY_CLASSES))
     else:
         struct = anonymous_structure(args.n_types)
     model = TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
@@ -236,6 +261,16 @@ def parse_curriculum(spec, min_len=1):
             raise ValueError(f"curriculum stage {stage!r}: need length >= --min-len ({min_len}) and epochs >= 0")
         stages.append((length, epochs))
     return stages
+
+
+def min_std_at(spec, frac):
+    """Binary std floor at training progress ``frac`` in [0, 1] for ``--bin-min-std`` 'V' or 'START:END'."""
+    parts = [float(v) for v in str(spec).split(":")]
+    if len(parts) not in (1, 2) or min(parts) < 0:
+        raise ValueError(f"--bin-min-std expects V or START:END with values >= 0, got {spec!r}")
+    if len(parts) == 1:
+        return parts[0]
+    return parts[0] + (parts[1] - parts[0]) * frac
 
 
 def curriculum_cap(spec, epoch):
@@ -279,22 +314,36 @@ def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=N
                                             chart=chart, generator=generator, grad=grad)
 
 
-def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None):
+def mirror_spans(spans, n):
+    """Map spans of a reversed sequence of length ``n`` back to the original positions."""
+    return {(n - k, n - i): v for (i, k), v in spans.items()} if isinstance(spans, dict) else \
+        {(n - k, n - i) for (i, k) in spans}
+
+
+def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, mirror=False):
+    """Test IS log-likelihood and span-marginal error against the exact model; with ``mirror`` the model sees each
+    sentence reversed (as in training) and its spans are mapped back before comparison."""
     from pp_testbed import exact_pp
     gen = torch.Generator().manual_seed(seed)
     tot, ex, err, n_obs = 0., 0., [], 0
     with torch.no_grad():
         g = model.grammar()
-    for idx, y in enumerate(data):
+    for idx, y_orig in enumerate(data):
+        y = y_orig.flip(0) if mirror else y_orig
+        cls = classes[idx] if classes else None
+        if mirror and cls is not None:
+            cls = cls[::-1]
         with torch.no_grad():
             _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                      iterations=iterations, return_chart=True, batched=True,
                                                      binary_linearise=model.binary_linearise,
-                                                     leaf_types=leaf_types(model, classes[idx] if classes else None))
+                                                     leaf_types=leaf_types(model, cls))
             z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
                                                               n_samples=n_samples, chart=chart, generator=gen,
                                                               return_marginals=True)
-        ref = exact_pp(spec, y)
+        if mirror:
+            spans = mirror_spans(spans, len(y))
+        ref = exact_pp(spec, y_orig)
         tot, ex, n_obs = tot + z.item(), ex + ref["log_likelihood"], n_obs + len(y)
         keys = set(spans) | set(ref["span_marginals"])
         err.append(max(abs(spans.get(s, 0.) - ref["span_marginals"].get(s, 0.)) for s in keys))
@@ -324,6 +373,16 @@ def main():
                    help="length curriculum 'L1:E1,L2:E2,...': train only on sentences of length <= L1 for the first "
                         "E1 epochs, then <= L2 for E2 epochs, ..., then on all (train LL then covers only the "
                         "sentences used, so compare runs on test LL)")
+    p.add_argument("--bin-min-std", default="0",
+                   help="floor added to the binary decoders' stds (composition noise): a value, or START:END to anneal "
+                        "linearly over the epochs; evaluation uses the final value")
+    p.add_argument("--mlp-penalty", type=float, default=0.,
+                   help="L2 penalty on the output layer of the binary decoders' MLP correction (capacity limit)")
+    p.add_argument("--induced-classes", type=int, default=0,
+                   help="--grammar lexical: use this many word classes induced by k-means on the training words "
+                        "instead of the true classes")
+    p.add_argument("--mirror", action="store_true",
+                   help="train and evaluate on reversed sentences (spans mapped back): a check for hidden biases")
     p.add_argument("--init-known", action="store_true",
                    help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
     p.add_argument("--n-test", type=int, default=50)
@@ -361,6 +420,20 @@ def main():
     test, test_cls = [y for y, _, _ in test_s], [c for _, _, c in test_s]
     pun_s = select_puns(spec, args.pun_test, args.min_len, args.max_len, rng) if args.pun_test else []
     puns, pun_cls = [y for y, _ in pun_s], [c for _, c in pun_s]
+    if args.induced_classes:
+        if args.grammar != "lexical":
+            raise ValueError("--induced-classes needs --grammar lexical")
+        assign = induce_classes(train, args.induced_classes, args.seed)
+        gold = [c for _, _, cs in train_trees for c in cs]
+        ind = [c for y in train for c in assign(y)]
+        purity = sum(max(sum(1 for g, i in zip(gold, ind) if i == j and g == c) for c in TOY_CLASSES)
+                     for j in set(ind)) / len(gold)
+        print(f"induced {args.induced_classes} word classes, purity w.r.t. the true classes {purity:.3f}", flush=True)
+        train_trees = [(y, t, assign(y)) for y, t, _ in train_trees]
+        test_cls, pun_cls = [assign(y) for y in test], [assign(y) for y in puns]
+    min_std_at(args.bin_min_std, 0.)                   # validate early
+    if args.mirror and args.grammar == "known":
+        raise ValueError("--mirror needs a left/right-symmetric rule set (--grammar anonymous or lexical)")
     stages = parse_curriculum(args.curriculum, args.min_len)
     if any(not any(len(y) <= cap for y in train) for cap, e in stages if e > 0):
         raise ValueError("a curriculum stage admits no training sentence")
@@ -377,7 +450,9 @@ def main():
         ck = torch.load(args.checkpoint)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
-               "init_known": False, "curriculum": None, **ck["args"]}      # checkpoints from before these options
+               "init_known": False, "curriculum": None, "bin_min_std": "0",
+               "mlp_penalty": 0., "mirror": False, "induced_classes": 0,
+               **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -390,6 +465,7 @@ def main():
         for grp in opt.param_groups:
             grp["lr"] = args.lr_final + (args.lr - args.lr_final) * 0.5 * (1 + math.cos(math.pi * frac))
         perm = torch.randperm(len(train), generator=gen).tolist()
+        model.bin_min_std = min_std_at(args.bin_min_std, frac)
         cap = curriculum_cap(args.curriculum, epoch)
         if cap is not None:
             perm = [i for i in perm if len(train[i]) <= cap]
@@ -399,14 +475,21 @@ def main():
             loss, n = 0., 0
             for i in perm[b:b + args.batch_size]:
                 allowed = tree_spans(train_trees[i][1]) if i in labelled else None
-                z, lw = is_bound(model, train[i], args.is_samples, args.k_train, args.iterations, gen,
-                                 classes=train_trees[i][2],
-                                 allowed=allowed)
+                y_i, cls_i = train[i], train_trees[i][2]
+                if args.mirror:
+                    y_i, cls_i = y_i.flip(0), cls_i[::-1]
+                    allowed = mirror_spans(allowed, len(y_i)) if allowed is not None else None
+                z, lw = is_bound(model, y_i, args.is_samples, args.k_train, args.iterations, gen,
+                                 classes=cls_i, allowed=allowed)
                 loss = loss - z
                 n += len(train[i])
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
-            (loss / n).backward()
+            obj = loss / n
+            if args.mlp_penalty > 0:
+                last = model.bin_net[-1]
+                obj = obj + args.mlp_penalty * (last.weight.pow(2).sum() + last.bias.pow(2).sum())
+            obj.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
             opt.step()
             tot, n_obs = tot - loss.item(), n_obs + n
@@ -417,11 +500,12 @@ def main():
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
                         "epoch": epoch, "args": vars(args)}, args.checkpoint + ".tmp")
             os.replace(args.checkpoint + ".tmp", args.checkpoint)
+    model.bin_min_std = min_std_at(args.bin_min_std, 1.)
     res = {"test": evaluate(model, spec, test, args.is_eval_samples, args.k_eval, args.iterations,
-                            classes=test_cls)}
+                            classes=test_cls, mirror=args.mirror)}
     if puns:
         res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations,
-                              classes=pun_cls)
+                              classes=pun_cls, mirror=args.mirror)
     for name, r in res.items():
         print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}",
               flush=True)
