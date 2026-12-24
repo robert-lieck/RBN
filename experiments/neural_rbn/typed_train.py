@@ -121,6 +121,29 @@ class TypedModel(torch.nn.Module):
         mix = Categorical(logits=take(self.mix_logits).expand(*x.shape[:-1], -1))
         return MixtureSameFamily(mix, Independent(Normal(means, take(self.log_std).exp().expand_as(means)), 1))
 
+    def binary_linearise(self, x, r):
+        """Means, Jacobians (w.r.t. ``x``), stds and mixture logits of :meth:`binary` for rows ``x`` (N, D) with rule
+        indices ``r`` (N,), computed analytically (tanh MLP) rather than by automatic differentiation."""
+        N, d = x.shape
+        e = self.emb[self.rule_types[r]].flatten(-2)                            # (N, 3E)
+        h = torch.cat([x, e], -1)
+        J = None                                                                # (d h / d x)^T, (N, d, H)
+        for layer in self.bin_net:
+            if isinstance(layer, torch.nn.Linear):
+                W = layer.weight
+                J = W[:, :d].T.expand(N, -1, -1) if J is None else J @ W.T     # one large matmul
+                h = layer(h)
+            elif isinstance(layer, torch.nn.Tanh):
+                h = torch.tanh(h)
+                J = J * (1 - h ** 2)[:, None, :]
+            else:
+                raise NotImplementedError(f"binary_linearise supports Linear and Tanh layers, not {layer}")
+        M, O = self.A.shape[1:3]
+        A = self.A[r]                                                           # (N, M, O, d)
+        mean = torch.einsum("nmij,nj->nmi", A, x) + h.unflatten(-1, (M, O))
+        jac = A + J.transpose(1, 2).unflatten(1, (M, O))
+        return mean, jac, self.log_std[r].exp(), self.mix_logits[r]
+
     def terminal(self, x, t):
         e = self.emb[t].expand(*x.shape[:-1], -1)
         mean = x @ self.B[t].T + self.b[t] + self.term_net(torch.cat([x, e], -1))
@@ -185,7 +208,7 @@ def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=N
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                  iterations=iterations, return_chart=True, batched=True,
-                                                 allowed_spans=allowed)
+                                                 allowed_spans=allowed, binary_linearise=model.binary_linearise)
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
                                             chart=chart, generator=generator, grad=grad)
 
@@ -199,7 +222,8 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0):
     for y in data:
         with torch.no_grad():
             _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
-                                                     iterations=iterations, return_chart=True, batched=True)
+                                                     iterations=iterations, return_chart=True, batched=True,
+                                                     binary_linearise=model.binary_linearise)
             z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
                                                               n_samples=n_samples, chart=chart, generator=gen,
                                                               return_marginals=True)

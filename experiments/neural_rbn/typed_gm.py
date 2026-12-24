@@ -65,8 +65,10 @@ def _components(decoder, x0):
     return a, jac, std, log_mix
 
 
-def _components_rules(decoder, x0, r):
-    """:func:`_components` with a rule index per row: ``decoder(x, r)`` is called under ``vmap`` with 0-dim ``r``."""
+def _components_rules(decoder, x0, r, linearise=None):
+    """:func:`_components` with a rule index per row: ``decoder(x, r)`` is called under ``vmap`` with 0-dim ``r``, or
+    ``linearise(x, r)`` (batched ``r``) returns ``(mean (N, M, O), jac (N, M, O, D), std (N, M, O), logits (N, M))``
+    directly."""
     def parts(v, ri):
         dist = decoder(v, ri)
         if isinstance(dist, torch.distributions.MixtureSameFamily):
@@ -77,6 +79,9 @@ def _components_rules(decoder, x0, r):
                                         torch.zeros(base.loc.shape[:-1] + (1,), dtype=v.dtype, device=v.device))
 
     def flat(x, rr):
+        if linearise is not None:
+            mean, jac, std, logits = linearise(x, rr)
+            return mean, jac, std, torch.log_softmax(logits, -1)
         validate = torch.distributions.Distribution._validate_args
         torch.distributions.Distribution.set_default_validate_args(False)
         try:
@@ -99,7 +104,7 @@ def _components_rules(decoder, x0, r):
 
 def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
                                   n_components=16, iterations=1, return_chart=False, batched=False,
-                                  allowed_spans=None):
+                                  allowed_spans=None, binary_linearise=None):
     r"""
     Log-likelihood of ``y`` under a typed RBN via a Gaussian-mixture inside pass over (span, type).
 
@@ -115,6 +120,9 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     :param batched: evaluate all (cell, rule, split) combinations of one span length in a single decoder call; then
      ``binary_decoder(x, r)`` must accept a 0-dim integer tensor ``r`` under ``vmap`` and all rules must have the same
      number of mixture components (same result, much faster for many rules)
+    :param binary_linearise: [optional, with ``batched``] ``f(x, r)`` with batched rule indices returning the binary
+     decoder's component means (N, M, 2D), Jacobians (N, M, 2D, D), stds (N, M, 2D) and mixture logits (N, M), instead
+     of differentiating ``binary_decoder`` with ``jacfwd`` (same result, faster)
     :param allowed_spans: [optional] set of spans ``(i, k)`` (length >= 2) that may be constituents; others stay empty,
      so the result is the likelihood jointly with the bracketing constraint (e.g. ``p(Y, T)`` for a given tree's spans)
     :return: log-likelihood (and, with ``return_chart``, the chart: dict span -> dict type -> :class:`TypedMessage`)
@@ -155,7 +163,7 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
         by_parent.setdefault(t, []).append((ri, tl, tr))
     if batched:
         _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
-                              n_components, iterations, allowed_spans)
+                              n_components, iterations, allowed_spans, binary_linearise)
     for length in range(2, n + 1) if not batched else ():
         for i in range(n - length + 1):
             k = i + length
@@ -205,7 +213,7 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
 
 
 def _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule_logp, P, P_inv,
-                          n_components, iterations, allowed_spans=None):
+                          n_components, iterations, allowed_spans=None, linearise=None):
     """Fill the binary cells of ``chart`` one span length at a time, all (cell, rule, split) in one decoder call."""
     dt = rule_logp.dtype
     dev = rule_logp.device
@@ -257,7 +265,7 @@ def _batched_binary_cells(chart, n, D, by_parent, binary_decoder, bin_logp, rule
         w = bin_logp[parent] + rule_logp[rr]
         x0 = torch.zeros(rr.shape[0], D, dtype=dt, device=dev)
         for it in range(iterations + 1):
-            a, jac, std, log_mix = _components_rules(binary_decoder, x0, rr)            # (N, Mb, 2D, ...)
+            a, jac, std, log_mix = _components_rules(binary_decoder, x0, rr, linearise)            # (N, Mb, 2D, ...)
             Sl, Sr = torch.diag_embed(std[..., :D] ** 2), torch.diag_embed(std[..., D:] ** 2)
             cl, el, Ll = integrate(Lc[:, None], Le[:, None], LL[:, None], a[..., :D], jac[..., :D, :], Sl)
             cr, er, Lr = integrate(Rc[:, None], Re[:, None], RL[:, None], a[..., D:], jac[..., D:, :], Sr)

@@ -94,7 +94,7 @@ def bound(model, y, n_samples, k, iterations, generator, allowed=None, grad=True
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                  iterations=iterations, return_chart=True, batched=True,
-                                                 allowed_spans=allowed)
+                                                 allowed_spans=allowed, binary_linearise=model.binary_linearise)
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
                                             chart=chart, generator=generator, grad=grad)
 
@@ -113,7 +113,8 @@ def evaluate(model, data, n_samples, k, iterations, seed=0, method="is"):
                 ln, _ = bound(model, y, n_samples, k, iterations, gen, NOUN_SPANS, grad=False)
             else:
                 lv, ln = (typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
-                                                        iterations=iterations, batched=True, allowed_spans=a)
+                                                        iterations=iterations, batched=True, allowed_spans=a,
+                                                        binary_linearise=model.binary_linearise)
                           for a in (VERB_SPANS, NOUN_SPANS))
             p = torch.sigmoid(ln - lv).item()
             p_noun.append(p)
