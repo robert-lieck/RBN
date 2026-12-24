@@ -87,9 +87,10 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
                   {t: h.to(dt) for t, h in offsets.items()}, stds, term_std)
 
 
-def sample_pp(spec, min_len, max_len, rng, max_tries=100000):
+def sample_pp(spec, min_len, max_len, rng, max_tries=100000, return_types=False):
     """
-    Sample ``(y, tree)`` (tree as nested tuples, leaves ``(i, i + 1)``) with ``min_len <= len(y) <= max_len``.
+    Sample ``(y, tree)`` (tree as nested tuples, leaves ``(i, i + 1)``) with ``min_len <= len(y) <= max_len``; with
+    ``return_types`` also the leaves' types (``"NP"``, ``"V"`` or ``"P"``), without changing the random draws.
     The grammar only produces odd lengths >= 3 (each PP adds two words to ``N V N``).
     """
     if not any(n % 2 and n >= 3 for n in range(min_len, max_len + 1)):
@@ -101,7 +102,7 @@ def sample_pp(spec, min_len, max_len, rng, max_tries=100000):
     for r, (t, _, _, _) in enumerate(RULES):
         by_parent.setdefault(t, []).append(r)
     for _ in range(max_tries):
-        leaves, ok = [], True
+        leaves, types, ok = [], [], True
 
         def gen(t, x, depth):
             nonlocal ok
@@ -110,6 +111,7 @@ def sample_pp(spec, min_len, max_len, rng, max_tries=100000):
             if rng.random() < spec.term_prob[t]:
                 i = len(leaves)
                 leaves.append(x + offsets[t] + spec.term_std * rng.standard_normal(D))
+                types.append(t)
                 return i, i + 1
             if len(leaves) + 2 > max_len or depth > 50:
                 ok = False
@@ -128,7 +130,8 @@ def sample_pp(spec, min_len, max_len, rng, max_tries=100000):
 
         tree = gen(spec.root, spec.prior_std * rng.standard_normal(D), 0)
         if ok and min_len <= len(leaves) <= max_len:
-            return torch.tensor(np.array(leaves), dtype=torch.get_default_dtype()), tree
+            y = torch.tensor(np.array(leaves), dtype=torch.get_default_dtype())
+            return (y, tree, types) if return_types else (y, tree)
     raise RuntimeError("could not sample a sequence of the requested length")
 
 

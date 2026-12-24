@@ -104,7 +104,7 @@ def _components_rules(decoder, x0, r, linearise=None):
 
 def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, latent_dim, prior_cov=None,
                                   n_components=16, iterations=1, return_chart=False, batched=False,
-                                  allowed_spans=None, binary_linearise=None):
+                                  allowed_spans=None, binary_linearise=None, leaf_types=None):
     r"""
     Log-likelihood of ``y`` under a typed RBN via a Gaussian-mixture inside pass over (span, type).
 
@@ -123,6 +123,7 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
     :param binary_linearise: [optional, with ``batched``] ``f(x, r)`` with batched rule indices returning the binary
      decoder's component means (N, M, 2D), Jacobians (N, M, 2D, D), stds (N, M, 2D) and mixture logits (N, M), instead
      of differentiating ``binary_decoder`` with ``jacfwd`` (same result, faster)
+    :param leaf_types: [optional] per position the set of types that may emit that observation (e.g. word classes)
     :param allowed_spans: [optional] set of spans ``(i, k)`` (length >= 2) that may be constituents; others stay empty,
      so the result is the likelihood jointly with the bracketing constraint (e.g. ``p(Y, T)`` for a given tree's spans)
     :return: log-likelihood (and, with ``return_chart``, the chart: dict span -> dict type -> :class:`TypedMessage`)
@@ -155,6 +156,8 @@ def typed_gaussian_mixture_inside(y, grammar, terminal_decoder, binary_decoder, 
                 x0 = torch.linalg.solve(Lam + P_inv, eta[..., None])[..., 0]
         M = c.shape[1]
         for i in range(n):
+            if leaf_types is not None and t not in leaf_types[i]:
+                continue
             chart[(i, i + 1)][t] = _prune(TypedMessage(c[i], eta[i], Lam[i], minus.expand(M), minus.expand(M),
                                                        torch.arange(M, device=dev), minus.expand(M)), n_components, P)
 

@@ -160,6 +160,40 @@ def pp_structure():
     return rules, len(PP_TYPES), can_terminate, can_expand, root
 
 
+TOY_CLASSES = ("NP", "V", "P")     # word classes of the PP test bed (the types that emit words)
+
+
+def lexical_structure(K):
+    """K phrasal types (never terminals) plus one type per word class (NP, V, P; may terminate or expand); all rules
+    over the K + 3 types; root phrasal. Leaves are restricted to their word class's type (see :func:`leaf_types`)."""
+    T = K + len(TOY_CLASSES)
+    rules = tuple((t, a, b) for t in range(T) for a in range(T) for b in range(T))
+    return rules, T, [t >= K for t in range(T)], [True] * T, [t < K for t in range(T)]
+
+
+def leaf_types(model, classes):
+    """Per position the allowed leaf type under ``--grammar lexical`` given the words' classes (``None`` otherwise)."""
+    if getattr(model, "lexical_k", None) is None or classes is None:
+        return None
+    return [{model.lexical_k + TOY_CLASSES.index(c)} for c in classes]
+
+
+def select_puns(spec, n, min_len, max_len, rng, max_tries=3000, pun_min=0.3):
+    """:func:`ambiguity_testbeds.select` for ``kind="pun"`` (same random draws, same sentences), also returning the
+    words' classes."""
+    from ambiguity_testbeds import ambiguity_stats
+    from pp_testbed import sample_pp
+    out = []
+    for _ in range(max_tries):
+        y, _, types = sample_pp(spec, min_len, max_len, rng, return_types=True)
+        st = ambiguity_stats(spec, y)
+        if st["p1"] >= pun_min and st["p2"] >= pun_min:
+            out.append((y, types))
+            if len(out) == n:
+                return out
+    raise RuntimeError(f"found only {len(out)} puns")
+
+
 def anonymous_structure(K):
     rules = tuple((t, a, b) for t in range(K) for a in range(K) for b in range(K))
     return rules, K, [True] * K, [True] * K, [True] * K
@@ -168,11 +202,15 @@ def anonymous_structure(K):
 def build(args, obs_dim):
     if args.grammar == "known":
         struct = pp_structure()
+    elif args.grammar == "lexical":
+        struct = lexical_structure(args.n_types)
     else:
         struct = anonymous_structure(args.n_types)
-    return TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
+    model = TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
                       hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std,
                       rule_param=args.rule_param, gram_dim=args.gram_dim)
+    model.lexical_k = args.n_types if args.grammar == "lexical" else None
+    return model
 
 
 def tree_spans(tree):
@@ -214,7 +252,8 @@ def init_known(model):
     """Set an anonymous grammar's free logits to the PP grammar (type i = PP_TYPES[i]), as a stability test."""
     from pp_testbed import make_pp_spec
     known, K, _, _, root = pp_structure()
-    if model.rule_param != "free" or model.K < K or model.rules != anonymous_structure(model.K)[0]:
+    if (model.rule_param != "free" or model.K < K or model.rules != anonymous_structure(model.K)[0]
+            or getattr(model, "lexical_k", None) is not None):
         raise ValueError("--init-known needs --grammar anonymous, --rule-param free and --n-types >= 6")
     spec = make_pp_spec()
     with torch.no_grad():
@@ -229,27 +268,29 @@ def init_known(model):
         model.root_logits[:K] = torch.tensor([5. if r else -5. for r in root])
 
 
-def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None):
+def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None):
     g = model.grammar()
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                  iterations=iterations, return_chart=True, batched=True,
-                                                 allowed_spans=allowed, binary_linearise=model.binary_linearise)
+                                                 allowed_spans=allowed, binary_linearise=model.binary_linearise,
+                                                 leaf_types=leaf_types(model, classes))
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
                                             chart=chart, generator=generator, grad=grad)
 
 
-def evaluate(model, spec, data, n_samples, k, iterations, seed=0):
+def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None):
     from pp_testbed import exact_pp
     gen = torch.Generator().manual_seed(seed)
     tot, ex, err, n_obs = 0., 0., [], 0
     with torch.no_grad():
         g = model.grammar()
-    for y in data:
+    for idx, y in enumerate(data):
         with torch.no_grad():
             _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                      iterations=iterations, return_chart=True, batched=True,
-                                                     binary_linearise=model.binary_linearise)
+                                                     binary_linearise=model.binary_linearise,
+                                                     leaf_types=leaf_types(model, classes[idx] if classes else None))
             z, _, spans, _ = typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d,
                                                               n_samples=n_samples, chart=chart, generator=gen,
                                                               return_marginals=True)
@@ -262,8 +303,11 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    p.add_argument("--grammar", choices=["known", "anonymous"], default="known")
-    p.add_argument("--n-types", type=int, default=6, help="--grammar anonymous: number of types K")
+    p.add_argument("--grammar", choices=["known", "anonymous", "lexical"], default="known",
+                   help="known PP rule set; anonymous K types with all rules; lexical: K phrasal types plus one type "
+                        "per word class (NP, V, P), leaves restricted to their class")
+    p.add_argument("--n-types", type=int, default=6,
+                   help="--grammar anonymous: number of types K; --grammar lexical: number of phrasal types")
     p.add_argument("--dim", type=int, default=4)
     p.add_argument("--latent-dim", type=int, default=4)
     p.add_argument("--noise", type=float, default=0.3)
@@ -309,13 +353,14 @@ def main():
     torch.set_num_threads(args.threads)
     torch.set_default_dtype(torch.float64)
     from pp_testbed import make_pp_spec, sample_pp
-    from ambiguity_testbeds import select
     rng = np.random.default_rng(args.seed)
     spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling)
-    train_trees = [sample_pp(spec, args.min_len, args.max_len, rng) for _ in range(args.n_train)]
-    train = [y for y, _ in train_trees]
-    test = [sample_pp(spec, args.min_len, args.max_len, rng)[0] for _ in range(args.n_test)]
-    puns = [y for y, _, _ in select(spec, args.pun_test, args.min_len, args.max_len, rng, "pun")] if args.pun_test else []
+    train_trees = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_train)]
+    train = [y for y, _, _ in train_trees]
+    test_s = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_test)]
+    test, test_cls = [y for y, _, _ in test_s], [c for _, _, c in test_s]
+    pun_s = select_puns(spec, args.pun_test, args.min_len, args.max_len, rng) if args.pun_test else []
+    puns, pun_cls = [y for y, _ in pun_s], [c for _, c in pun_s]
     stages = parse_curriculum(args.curriculum, args.min_len)
     if any(not any(len(y) <= cap for y in train) for cap, e in stages if e > 0):
         raise ValueError("a curriculum stage admits no training sentence")
@@ -355,6 +400,7 @@ def main():
             for i in perm[b:b + args.batch_size]:
                 allowed = tree_spans(train_trees[i][1]) if i in labelled else None
                 z, lw = is_bound(model, train[i], args.is_samples, args.k_train, args.iterations, gen,
+                                 classes=train_trees[i][2],
                                  allowed=allowed)
                 loss = loss - z
                 n += len(train[i])
@@ -371,9 +417,11 @@ def main():
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
                         "epoch": epoch, "args": vars(args)}, args.checkpoint + ".tmp")
             os.replace(args.checkpoint + ".tmp", args.checkpoint)
-    res = {"test": evaluate(model, spec, test, args.is_eval_samples, args.k_eval, args.iterations)}
+    res = {"test": evaluate(model, spec, test, args.is_eval_samples, args.k_eval, args.iterations,
+                            classes=test_cls)}
     if puns:
-        res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations)
+        res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations,
+                              classes=pun_cls)
     for name, r in res.items():
         print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}",
               flush=True)
