@@ -161,6 +161,7 @@ def main():
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--lr", type=float, default=3e-3)
     p.add_argument("--lr-final", type=float, default=1e-3)
+    p.add_argument("--clip-norm", type=float, default=10., help="gradient norm clipping threshold")
     p.add_argument("--is-samples", type=int, default=16)
     p.add_argument("--is-eval-samples", type=int, default=200)
     p.add_argument("--k-train", type=int, default=4)
@@ -209,7 +210,7 @@ def main():
         ck = torch.load(args.checkpoint, weights_only=False)
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "test", "eval_every",
                 "eval_method")
-        old = {"cond_weight": 0., "eval_method": "is", **ck["args"]}      # checkpoints from before these options
+        old = {"cond_weight": 0., "eval_method": "is", "clip_norm": 10., **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -241,7 +242,7 @@ def main():
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
             (loss / (4 * len(idx))).backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)
             opt.step()
             tot -= loss.item()
         entry = {"epoch": epoch, "train": tot / (4 * len(train)), "ess": float(np.mean(ess))}
