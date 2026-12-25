@@ -91,13 +91,14 @@ class TypedModel(torch.nn.Module):
         # created last (as the neural rule parameters), so that other parameters keep their seeded init
         # variance-preserving transitions (information bottleneck): each child is sqrt(1 - b) Q x + offset + sqrt(b) e
         # with Q orthogonal and b >= vp_beta_min, so latents keep unit scale and every edge carries a bounded amount
-        # of information about its parent; the MLP correction then sees only the type embeddings (a per-rule offset)
+        # of information about its parent. Linear decoders: the correction sees only the type embeddings (a per-rule
+        # offset). MLP decoders: each child's mean is sqrt(1 - b) sqrt(d) f / |f| with f = Q x + MLP(x, types), i.e.
+        # normalised to the sphere of radius sqrt(d) so that the nonlinear map cannot amplify the signal either
         self.vp_beta_min = vp_beta_min
+        self.vp_sphere = vp_beta_min is not None and bool(hidden)
         if vp_beta_min is not None:
             if not 0 < vp_beta_min < 1:
                 raise ValueError("vp_beta_min must be in (0, 1)")
-            if hidden:
-                raise NotImplementedError("variance-preserving transitions need linear decoders (hidden=())")
             self.vp_skew = torch.nn.Parameter(torch.randn(R, M, 2, d, d))
             # beta = beta_min + (1 - beta_min) sigmoid(raw), starting at the noise level init_std^2 where possible
             b0 = min(max(init_std ** 2, vp_beta_min + 1e-3), 1 - 1e-3)
@@ -126,21 +127,35 @@ class TypedModel(torch.nn.Module):
         root = torch.where(self.root_types, root_logits, ninf)
         return TypedGrammar(self.rules, rule_logp, term_logp, torch.log_softmax(root, 0))
 
+    def _vp_parts(self):
+        """Orthogonal maps Q (R, M, 2d, d), signal scales sqrt(1 - b) and noise stds sqrt(b) (both (R, M, 2d))."""
+        R, M, _, d, _ = self.vp_skew.shape
+        Q = torch.linalg.matrix_exp(self.vp_skew - self.vp_skew.transpose(-1, -2)).reshape(R, M, 2 * d, d)
+        beta = self.vp_beta_min + (1 - self.vp_beta_min) * torch.sigmoid(self.vp_beta_raw)  # (R, M, 2)
+        expand = lambda v: v[..., None].expand(R, M, 2, d).reshape(R, M, 2 * d)
+        return Q, expand((1 - beta).clamp_min(0).sqrt()), expand(beta.sqrt())
+
     def transitions(self):
         """Linear maps ``A`` (R, M, 2d, d) and noise stds (R, M, 2d) of the binary decoders (before the MLP
         correction and ``bin_min_std``)."""
         if self.vp_beta_min is None:
             return self.A, self.log_std.exp()
-        R, M, _, d, _ = self.vp_skew.shape
-        Q = torch.linalg.matrix_exp(self.vp_skew - self.vp_skew.transpose(-1, -2))         # (R, M, 2, d, d) orthogonal
-        beta = self.vp_beta_min + (1 - self.vp_beta_min) * torch.sigmoid(self.vp_beta_raw)  # (R, M, 2)
-        A = ((1 - beta).sqrt()[..., None, None] * Q).reshape(R, M, 2 * d, d)
-        std = beta.sqrt()[..., None].expand(R, M, 2, d).reshape(R, M, 2 * d)
-        return A, std
+        Q, sig, std = self._vp_parts()
+        return sig[..., None] * Q, std
 
     def _bin_input(self, x):
-        # the MLP correction sees the latent only without the bottleneck
-        return torch.zeros_like(x) if self.vp_beta_min is not None else x
+        # with the linear bottleneck the correction must not see the latent (it would bypass the orthogonal map)
+        return torch.zeros_like(x) if self.vp_beta_min is not None and not self.vp_sphere else x
+
+    SPHERE_EPS = 1e-3
+
+    def _sphere(self, f, sig):
+        """Sphere-normalised means sqrt(1 - b) sqrt(d) f / |f| per child block, for ``f`` (..., M, 2d) and the
+        signal scales sqrt(1 - b) (..., M, 2d)."""
+        d = self.d
+        fb = f.unflatten(-1, (2, d))
+        n = (fb.pow(2).sum(-1, keepdim=True) + self.SPHERE_EPS).sqrt()
+        return (sig * math.sqrt(d)) * (fb / n).flatten(-2)
 
     def binary(self, x, r):
         # r: int, or a 0-dim tensor (also under vmap, hence index_select rather than indexing)
@@ -149,7 +164,11 @@ class TypedModel(torch.nn.Module):
         A, std = self.transitions()
         e = self.emb.index_select(0, take(self.rule_types)).flatten().expand(*x.shape[:-1], -1)
         corr = self.bin_net(torch.cat([self._bin_input(x), e], -1)).unflatten(-1, A.shape[1:3])
-        means = torch.einsum("mij,...j->...mi", take(A), x) + corr
+        if self.vp_sphere:
+            Q, sig, _ = self._vp_parts()                                        # f = Q x + correction
+            means = self._sphere(torch.einsum("mij,...j->...mi", take(Q), x) + corr, take(sig))
+        else:
+            means = torch.einsum("mij,...j->...mi", take(A), x) + corr
         mix = Categorical(logits=take(self.mix_logits).expand(*x.shape[:-1], -1))
         return MixtureSameFamily(mix, Independent(Normal(means, (self.bin_min_std + take(std)).expand_as(means)), 1))
 
@@ -160,7 +179,7 @@ class TypedModel(torch.nn.Module):
         A_all, std_all = self.transitions()
         e = self.emb[self.rule_types[r]].flatten(-2)                            # (N, 3E)
         h = torch.cat([self._bin_input(x), e], -1)
-        if self.vp_beta_min is not None:
+        if self.vp_beta_min is not None and not self.vp_sphere:
             for layer in self.bin_net:                                          # offset only: no Jacobian
                 h = layer(h)
             M, O = A_all.shape[1:3]
@@ -180,6 +199,18 @@ class TypedModel(torch.nn.Module):
                 raise NotImplementedError(f"binary_linearise supports Linear and Tanh layers, not {layer}")
         M, O = A_all.shape[1:3]
         A = A_all[r]                                                            # (N, M, O, d)
+        if self.vp_sphere:
+            Q_all, sig_all, _ = self._vp_parts()
+            Qr, s_, sd = Q_all[r], sig_all[r], std_all[r]                       # (N, M, O, d), (N, M, O) x 2
+            f = torch.einsum("nmij,nj->nmi", Qr, x) + h.unflatten(-1, (M, O))
+            jf = Qr + J.transpose(1, 2).unflatten(1, (M, O))                    # (N, M, O, d)
+            fb, jb = f.unflatten(-1, (2, d)), jf.unflatten(2, (2, d))           # (N, M, 2, d), (N, M, 2, d, d)
+            n2 = fb.pow(2).sum(-1, keepdim=True) + self.SPHERE_EPS
+            proj = (torch.eye(d, dtype=x.dtype, device=x.device) - fb[..., :, None] * fb[..., None, :] / n2[..., None]) \
+                / n2[..., None].sqrt()                                         # d(f / |f|) / df
+            scale = (s_ * math.sqrt(d)).unflatten(-1, (2, d))[..., None]        # (N, M, 2, d, 1)
+            jac = (scale * (proj @ jb)).flatten(2, 3)
+            return self._sphere(f, s_), jac, self.bin_min_std + sd, self.mix_logits[r]
         mean = torch.einsum("nmij,nj->nmi", A, x) + h.unflatten(-1, (M, O))
         jac = A + J.transpose(1, 2).unflatten(1, (M, O))
         return mean, jac, self.bin_min_std + std_all[r], self.mix_logits[r]
@@ -454,7 +485,7 @@ def main():
                    help="L2 penalty on the output layer of the binary decoders' MLP correction (capacity limit)")
     p.add_argument("--vp-beta-min", type=float, default=None,
                    help="variance-preserving binary transitions with per-edge noise fraction >= this value "
-                        "(information bottleneck; needs linear decoders, --hidden with no values)")
+                        "(information bottleneck); with MLP decoders the means are normalised to the sphere")
     p.add_argument("--head-penalty", type=float, default=0.,
                    help="weight of a soft head bias: one child's linear map close to the identity (see head_penalty)")
     p.add_argument("--induced-classes", type=int, default=0,
