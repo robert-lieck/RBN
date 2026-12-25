@@ -50,7 +50,7 @@ class TypedModel(torch.nn.Module):
     """
 
     def __init__(self, rules, n_types, can_terminate, can_expand, root_types, d, obs_dim, components=2,
-                 hidden=(64, 64), emb_dim=8, init_std=0.5, rule_param="free", gram_dim=32):
+                 hidden=(64, 64), emb_dim=8, init_std=0.5, rule_param="free", gram_dim=32, vp_beta_min=None):
         super().__init__()
         self.rules, self.K, self.d = tuple(rules), n_types, d
         R, M = len(self.rules), components
@@ -88,6 +88,20 @@ class TypedModel(torch.nn.Module):
             self.root_head = torch.nn.Linear(gram_dim, 1)
         elif rule_param != "free":
             raise ValueError(f"unknown rule parameterisation {rule_param!r}")
+        # created last (as the neural rule parameters), so that other parameters keep their seeded init
+        # variance-preserving transitions (information bottleneck): each child is sqrt(1 - b) Q x + offset + sqrt(b) e
+        # with Q orthogonal and b >= vp_beta_min, so latents keep unit scale and every edge carries a bounded amount
+        # of information about its parent; the MLP correction then sees only the type embeddings (a per-rule offset)
+        self.vp_beta_min = vp_beta_min
+        if vp_beta_min is not None:
+            if not 0 < vp_beta_min < 1:
+                raise ValueError("vp_beta_min must be in (0, 1)")
+            if hidden:
+                raise NotImplementedError("variance-preserving transitions need linear decoders (hidden=())")
+            self.vp_skew = torch.nn.Parameter(torch.randn(R, M, 2, d, d))
+            # beta = beta_min + (1 - beta_min) sigmoid(raw), starting at the noise level init_std^2 where possible
+            b0 = min(max(init_std ** 2, vp_beta_min + 1e-3), 1 - 1e-3)
+            self.vp_beta_raw = torch.nn.Parameter(torch.full((R, M, 2), math.log((b0 - vp_beta_min) / (1 - b0))))
 
     def grammar(self):
         ninf = torch.tensor(-math.inf, dtype=self.rule_logits.dtype, device=self.rule_logits.device)
@@ -112,22 +126,47 @@ class TypedModel(torch.nn.Module):
         root = torch.where(self.root_types, root_logits, ninf)
         return TypedGrammar(self.rules, rule_logp, term_logp, torch.log_softmax(root, 0))
 
+    def transitions(self):
+        """Linear maps ``A`` (R, M, 2d, d) and noise stds (R, M, 2d) of the binary decoders (before the MLP
+        correction and ``bin_min_std``)."""
+        if self.vp_beta_min is None:
+            return self.A, self.log_std.exp()
+        R, M, _, d, _ = self.vp_skew.shape
+        Q = torch.linalg.matrix_exp(self.vp_skew - self.vp_skew.transpose(-1, -2))         # (R, M, 2, d, d) orthogonal
+        beta = self.vp_beta_min + (1 - self.vp_beta_min) * torch.sigmoid(self.vp_beta_raw)  # (R, M, 2)
+        A = ((1 - beta).sqrt()[..., None, None] * Q).reshape(R, M, 2 * d, d)
+        std = beta.sqrt()[..., None].expand(R, M, 2, d).reshape(R, M, 2 * d)
+        return A, std
+
+    def _bin_input(self, x):
+        # the MLP correction sees the latent only without the bottleneck
+        return torch.zeros_like(x) if self.vp_beta_min is not None else x
+
     def binary(self, x, r):
         # r: int, or a 0-dim tensor (also under vmap, hence index_select rather than indexing)
         r = torch.as_tensor(r, device=x.device).reshape(1)
         take = lambda p: p.index_select(0, r)[0]
+        A, std = self.transitions()
         e = self.emb.index_select(0, take(self.rule_types)).flatten().expand(*x.shape[:-1], -1)
-        corr = self.bin_net(torch.cat([x, e], -1)).unflatten(-1, self.A.shape[1:3])
-        means = torch.einsum("mij,...j->...mi", take(self.A), x) + corr
+        corr = self.bin_net(torch.cat([self._bin_input(x), e], -1)).unflatten(-1, A.shape[1:3])
+        means = torch.einsum("mij,...j->...mi", take(A), x) + corr
         mix = Categorical(logits=take(self.mix_logits).expand(*x.shape[:-1], -1))
-        return MixtureSameFamily(mix, Independent(Normal(means, (self.bin_min_std + take(self.log_std).exp()).expand_as(means)), 1))
+        return MixtureSameFamily(mix, Independent(Normal(means, (self.bin_min_std + take(std)).expand_as(means)), 1))
 
     def binary_linearise(self, x, r):
         """Means, Jacobians (w.r.t. ``x``), stds and mixture logits of :meth:`binary` for rows ``x`` (N, D) with rule
         indices ``r`` (N,), computed analytically (tanh MLP) rather than by automatic differentiation."""
         N, d = x.shape
+        A_all, std_all = self.transitions()
         e = self.emb[self.rule_types[r]].flatten(-2)                            # (N, 3E)
-        h = torch.cat([x, e], -1)
+        h = torch.cat([self._bin_input(x), e], -1)
+        if self.vp_beta_min is not None:
+            for layer in self.bin_net:                                          # offset only: no Jacobian
+                h = layer(h)
+            M, O = A_all.shape[1:3]
+            A = A_all[r]
+            mean = torch.einsum("nmij,nj->nmi", A, x) + h.unflatten(-1, (M, O))
+            return mean, A, self.bin_min_std + std_all[r], self.mix_logits[r]
         J = None                                                                # (d h / d x)^T, (N, d, H)
         for layer in self.bin_net:
             if isinstance(layer, torch.nn.Linear):
@@ -139,11 +178,11 @@ class TypedModel(torch.nn.Module):
                 J = J * (1 - h ** 2)[:, None, :]
             else:
                 raise NotImplementedError(f"binary_linearise supports Linear and Tanh layers, not {layer}")
-        M, O = self.A.shape[1:3]
-        A = self.A[r]                                                           # (N, M, O, d)
+        M, O = A_all.shape[1:3]
+        A = A_all[r]                                                            # (N, M, O, d)
         mean = torch.einsum("nmij,nj->nmi", A, x) + h.unflatten(-1, (M, O))
         jac = A + J.transpose(1, 2).unflatten(1, (M, O))
-        return mean, jac, self.bin_min_std + self.log_std[r].exp(), self.mix_logits[r]
+        return mean, jac, self.bin_min_std + std_all[r], self.mix_logits[r]
 
     def terminal(self, x, t):
         e = self.emb[t].expand(*x.shape[:-1], -1)
@@ -233,7 +272,7 @@ def build(args, obs_dim):
         struct = anonymous_structure(args.n_types)
     model = TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
                       hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std,
-                      rule_param=args.rule_param, gram_dim=args.gram_dim)
+                      rule_param=args.rule_param, gram_dim=args.gram_dim, vp_beta_min=args.vp_beta_min)
     model.lexical_k = args.n_types if args.grammar == "lexical" else None
     return model
 
@@ -278,9 +317,10 @@ def head_penalty(model):
     of the closer child map (left or right half of ``A``) to the identity, under a soft minimum, so that one child
     tends to inherit the parent's latent. Mean over rules and components."""
     d = model.d
-    eye = torch.eye(d, dtype=model.A.dtype, device=model.A.device)
-    dist = torch.stack([(model.A[:, :, :d] - eye).pow(2).sum((-2, -1)),
-                        (model.A[:, :, d:] - eye).pow(2).sum((-2, -1))], -1)       # (R, M, 2)
+    A, _ = model.transitions()
+    eye = torch.eye(d, dtype=A.dtype, device=A.device)
+    dist = torch.stack([(A[:, :, :d] - eye).pow(2).sum((-2, -1)),
+                        (A[:, :, d:] - eye).pow(2).sum((-2, -1))], -1)             # (R, M, 2)
     return -torch.logsumexp(-dist, -1).mean()
 
 
@@ -412,6 +452,9 @@ def main():
                         "linearly over the epochs; evaluation uses the final value")
     p.add_argument("--mlp-penalty", type=float, default=0.,
                    help="L2 penalty on the output layer of the binary decoders' MLP correction (capacity limit)")
+    p.add_argument("--vp-beta-min", type=float, default=None,
+                   help="variance-preserving binary transitions with per-edge noise fraction >= this value "
+                        "(information bottleneck; needs linear decoders, --hidden with no values)")
     p.add_argument("--head-penalty", type=float, default=0.,
                    help="weight of a soft head bias: one child's linear map close to the identity (see head_penalty)")
     p.add_argument("--induced-classes", type=int, default=0,
@@ -487,7 +530,7 @@ def main():
         free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
-               "mlp_penalty": 0., "head_penalty": 0., "mirror": False, "induced_classes": 0,
+               "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
                **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
