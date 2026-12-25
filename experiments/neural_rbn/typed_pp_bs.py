@@ -76,6 +76,26 @@ def load_bs(path):
     return out
 
 
+def load_extra(path, limit=None, exclude=()):
+    """Unlabelled 5-tuples, one per line: ``X P1 Y P2 Z`` as tab-separated phrases (reduced to heads as in
+    :func:`load_bs`). Lines that do not have five fields or a head in each are skipped, as are tuples in ``exclude``
+    (before counting towards ``limit``). Returns a list of word tuples."""
+    out = []
+    if limit is not None and limit <= 0:
+        return out
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) != 5:
+                continue
+            words = tuple(head(x) for x in parts)
+            if all(words) and words not in exclude:
+                out.append(words)
+                if limit is not None and len(out) >= limit:
+                    break
+    return out
+
+
 def p_x(model, y, n_samples, k, iterations, gen):
     lx, _ = bound(model, y, n_samples, k, iterations, gen, X_SPANS, grad=False)
     ly, _ = bound(model, y, n_samples, k, iterations, gen, Y_SPANS, grad=False)
@@ -167,6 +187,10 @@ def main():
     p.add_argument("--cond-weight", type=float, default=0.)
     p.add_argument("--unlabelled", choices=["all", "none"], default="all",
                    help="also train the generative bound on all items without their labels")
+    p.add_argument("--extra", default=None,
+                   help="[optional] extra unlabelled 5-tuples (tab-separated phrases X P1 Y P2 Z per line) for the "
+                        "generative bound, e.g. from a caption corpus; tuples equal to a labelled item are dropped")
+    p.add_argument("--extra-limit", type=int, default=None, help="use at most this many extra tuples")
     p.add_argument("--components", type=int, default=2)
     p.add_argument("--hidden", type=int, nargs="*", default=[64, 64])
     p.add_argument("--emb-dim", type=int, default=8)
@@ -196,19 +220,25 @@ def main():
     test_idx = {labelled[j] for j in perm[args.fold::args.n_folds]}
     train_lab = [i for i in labelled if i not in test_idx]
     ambig = [i for i, (_, m, _) in enumerate(items) if not m]
+    extra = []
+    if args.extra:
+        extra = load_extra(args.extra, args.extra_limit, exclude={ws for ws, _, _ in items})
     with open(args.embeddings, "rb") as f:
         vectors = pickle.load(f)
-    emb = Embedder(vectors, [w for ws, _, _ in items for w in ws], args.obs_dim)
+    emb = Embedder(vectors, [w for ws, _, _ in items for w in ws] + [w for ws in extra for w in ws], args.obs_dim)
     ys = [emb(ws) for ws, _, _ in items]
     oov = emb.oov / (5 * len(items))
+    ys_extra = [emb(ws) for ws in extra]
     base = baseline([items[i] for i in train_lab], [items[i] for i in sorted(test_idx)], [items[i] for i in ambig])
     print(f"{len(items)} items, {len(labelled)} labelled ({len(train_lab)} train / {len(test_idx)} test), "
-          f"{len(ambig)} ambiguous; OOV token rate {oov:.3f}; P2 baseline {json.dumps(base)}", flush=True)
+          f"{len(ambig)} ambiguous, {len(extra)} extra unlabelled; OOV token rate {oov:.3f}; P2 baseline {json.dumps(base)}", flush=True)
 
     # training set: (item index, allowed spans or None); labelled items enter with their gold tree
     train = [(i, X_SPANS if items[i][2] == "X" else Y_SPANS) for i in train_lab]
     if args.unlabelled == "all":
         train += [(i, None) for i in range(len(items))]
+    train += [(len(items) + j, None) for j in range(len(extra))]           # indices past the items: extra tuples
+    ys = ys + ys_extra
     torch.manual_seed(args.model_seed)
     model = TypedModel(*bs_structure(), d=args.latent_dim, obs_dim=args.obs_dim, components=args.components,
                        hidden=tuple(args.hidden), emb_dim=args.emb_dim, init_std=args.init_std)
