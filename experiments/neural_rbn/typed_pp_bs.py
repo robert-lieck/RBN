@@ -18,7 +18,9 @@ Training maximises the importance-sampling bound on ``log p(y)`` for all items (
 and optionally ``--cond-weight`` times ``log p(T | y)`` for the labelled items outside the held-out fold. Evaluation on
 the held-out fold reports attachment accuracy and log loss; on the ``matters = N`` items it reports how uncertain the
 model is (binary entropy of ``p(X | y)``), and how well that entropy separates them from the held-out ``matters = Y``
-items (ROC AUC): a model that represents ambiguity should be less certain where both readings are fine.
+items (ROC AUC); and how different the two readings' meanings are (symmetrised KL between the root-latent posteriors
+under either tree, see :func:`meaning_distance`), again with its AUC: where the attachment does not matter, both
+readings should compose to similar meanings.
 
 Run with ``PYTHONPATH=<repo>:<repo>/experiments/neural_rbn``.
 """
@@ -33,6 +35,8 @@ import time
 import numpy as np
 import torch
 
+from gaussian_mixture_inside import log_mass
+from typed_gm import typed_gaussian_mixture_inside
 from typed_pp_real import Embedder, bound
 from typed_train import TypedModel
 
@@ -61,7 +65,7 @@ def load_bs(path):
     ``False``; ``attachment`` ``"X"`` / ``"Y"`` for ``matters = Y`` items with an X/Y label, else ``None``. Rows with
     another ``matters`` value are skipped."""
     out = []
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             m = row["matters"].strip()
             if m not in ("Y", "N"):
@@ -76,6 +80,39 @@ def p_x(model, y, n_samples, k, iterations, gen):
     lx, _ = bound(model, y, n_samples, k, iterations, gen, X_SPANS, grad=False)
     ly, _ = bound(model, y, n_samples, k, iterations, gen, Y_SPANS, grad=False)
     return torch.sigmoid(lx - ly).item(), torch.logaddexp(lx, ly).item()
+
+
+def root_posterior(model, y, allowed, k, iterations):
+    """Moment-matched Gaussian ``(mean, cov)`` of the root latent's posterior given ``y`` and the tree fixed by
+    ``allowed``, from the (deterministic) typed mixture chart with the standard normal prior of :func:`bound`."""
+    g = model.grammar()
+    _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
+                                             iterations=iterations, return_chart=True, batched=True,
+                                             allowed_spans=allowed, binary_linearise=model.binary_linearise)
+    m = chart[(0, y.shape[0])][BS_TYPES.index("NP")]
+    eye = torch.eye(model.d, dtype=m.eta.dtype)
+    w = torch.softmax(log_mass(m.c, m.eta, m.Lam, eye), 0)
+    cov = torch.linalg.inv(m.Lam + eye)
+    mean = (cov @ m.eta[..., None])[..., 0]
+    mu = (w[:, None] * mean).sum(0)
+    dev = mean - mu
+    return mu, (w[:, None, None] * (cov + dev[:, :, None] * dev[:, None, :])).sum(0)
+
+
+def sym_kl(a, b):
+    """Symmetrised KL divergence between Gaussians ``a = (mean, cov)`` and ``b``."""
+    def kl(p, q):
+        (m0, S0), (m1, S1) = p, q
+        S1_inv = torch.linalg.inv(S1)
+        d = m1 - m0
+        return 0.5 * (torch.trace(S1_inv @ S0) + d @ S1_inv @ d - len(m0) + torch.logdet(S1) - torch.logdet(S0))
+    return 0.5 * (kl(a, b) + kl(b, a)).item()
+
+
+def meaning_distance(model, y, k, iterations):
+    """How different the two readings' meanings are: symmetrised KL between the root-latent posteriors under the X
+    and the Y attachment. Where the attachment does not matter, both trees should compose to a similar meaning."""
+    return sym_kl(root_posterior(model, y, X_SPANS, k, iterations), root_posterior(model, y, Y_SPANS, k, iterations))
 
 
 def entropy(p):
@@ -208,13 +245,20 @@ def main():
         px_test = [p_x(model, ys[i], args.is_eval_samples, args.k_eval, args.iterations, egen)[0]
                    for i in test_sorted]
         px_amb = [p_x(model, ys[i], args.is_eval_samples, args.k_eval, args.iterations, egen)[0] for i in ambig]
+        md_test = [meaning_distance(model, ys[i], args.k_eval, args.iterations) for i in test_sorted]
+        md_amb = [meaning_distance(model, ys[i], args.k_eval, args.iterations) for i in ambig]
     res = scores(px_test, [items[i][2] for i in test_sorted], px_amb)
+    res.update({"meaning_distance_matters": float(np.median(md_test)),
+                "meaning_distance_ambiguous": float(np.median(md_amb)) if md_amb else float("nan"),
+                "meaning_distance_auc": auc([-v for v in md_amb], [-v for v in md_test])})
     print(f"test: {json.dumps(res)}", flush=True)
     if args.out:
         with open(args.out, "w") as f:
             json.dump({"args": vars(args), "hist": hist, "test": res, "baseline": base,
                        "px_test": dict(zip(map(int, test_sorted), px_test)),
-                       "px_ambiguous": dict(zip(map(int, ambig), px_amb))}, f, indent=1)
+                       "px_ambiguous": dict(zip(map(int, ambig), px_amb)),
+                       "md_test": dict(zip(map(int, test_sorted), md_test)),
+                       "md_ambiguous": dict(zip(map(int, ambig), md_amb))}, f, indent=1)
 
 
 if __name__ == "__main__":
