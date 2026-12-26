@@ -16,6 +16,7 @@ import argparse
 import json
 import math
 import os
+import re
 import time
 
 import numpy as np
@@ -221,10 +222,38 @@ class TypedModel(torch.nn.Module):
         return Independent(Normal(mean, self.term_log_std[t].exp().expand_as(mean)), 1)
 
 
-def pp_structure():
+def parse_rules(text):
+    """Rule set from text such as ``"S>NP VP, S>S PP, VP>V NP"``: comma-separated ``parent>left right`` over the PP
+    test bed's types (:data:`PP_TYPES`)."""
+    out = []
+    for item in text.split(","):
+        m = re.fullmatch(r"\s*(\w+)\s*>\s*(\w+)\s+(\w+)\s*", item)
+        if m is None:
+            raise ValueError(f"cannot parse rule {item!r} (expected 'parent>left right')")
+        if any(t not in PP_TYPES for t in m.groups()):
+            raise ValueError(f"rule {item!r}: types must be among {PP_TYPES}")
+        out.append(m.groups())
+    if len(set(out)) != len(out):
+        raise ValueError("duplicate rules")
+    # every type in a rule must derive some word sequence, and so must the root S
+    productive, grew = {"NP", "V", "P"}, True
+    while grew:
+        new = {t for t, lt, rt in out if lt in productive and rt in productive} - productive
+        productive, grew = productive | new, bool(new)
+    dead = sorted({t for r in out for t in r} - productive)
+    if dead or "S" not in productive:
+        raise ValueError(f"rule set derives no words from {dead or ['S']}")
+    return tuple(out)
+
+
+def pp_structure(rules=None):
+    """The PP test bed's typed structure, with its true rule set or with ``rules`` (triples of type names, e.g. from
+    :func:`parse_rules`) over the same types: a competing grammar. Words are always NP, V or P; the root is S."""
     from pp_testbed import RULES
     idx = {t: i for i, t in enumerate(PP_TYPES)}
-    rules = tuple((idx[t], idx[lt], idx[rt]) for t, lt, rt, _ in RULES)
+    if rules is None:
+        rules = tuple((t, lt, rt) for t, lt, rt, _ in RULES)
+    rules = tuple((idx[t], idx[lt], idx[rt]) for t, lt, rt in rules)
     can_expand = [any(r[0] == i for r in rules) for i in range(len(PP_TYPES))]
     can_terminate = [t in ("NP", "V", "P") for t in PP_TYPES]
     root = [t == "S" for t in PP_TYPES]
@@ -296,7 +325,7 @@ def anonymous_structure(K):
 
 def build(args, obs_dim):
     if args.grammar == "known":
-        struct = pp_structure()
+        struct = pp_structure(parse_rules(args.rules) if args.rules is not None else None)
     elif args.grammar == "lexical":
         struct = lexical_structure(args.n_types, args.induced_classes or len(TOY_CLASSES))
     else:
@@ -460,6 +489,9 @@ def main():
     p.add_argument("--grammar", choices=["known", "anonymous", "lexical"], default="known",
                    help="known PP rule set; anonymous K types with all rules; lexical: K phrasal types plus one type "
                         "per word class (NP, V, P), leaves restricted to their class")
+    p.add_argument("--rules", default=None,
+                   help="--grammar known: use this rule set instead of the true one, e.g. a competing grammar "
+                        "'S>NP VP, S>S PP, VP>V NP, NP>NP PP, PP>P NP' (types S VP NP PP V P; words are NP, V or P)")
     p.add_argument("--n-types", type=int, default=6,
                    help="--grammar anonymous: number of types K; --grammar lexical: number of phrasal types")
     p.add_argument("--dim", type=int, default=4)
@@ -542,6 +574,12 @@ def main():
         train_trees = [(y, t, assign(y)) for y, t, _ in train_trees]
         test_cls, pun_cls = [assign(y) for y in test], [assign(y) for y in puns]
     min_std_at(args.bin_min_std, 0.)                   # validate early
+    if args.rules is not None:
+        if args.grammar != "known":
+            raise ValueError("--rules needs --grammar known")
+        if args.supervised_fraction > 0:
+            raise ValueError("--rules cannot be combined with --supervised-fraction (gold trees may be underivable)")
+        parse_rules(args.rules)                       # validate early
     if args.mirror and args.grammar == "known":
         raise ValueError("--mirror needs a left/right-symmetric rule set (--grammar anonymous or lexical)")
     stages = parse_curriculum(args.curriculum, args.min_len)
@@ -562,7 +600,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               **ck["args"]}      # checkpoints from before these options
+               "rules": None, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -624,7 +662,11 @@ def main():
               f"tree coverage {r['tree_coverage']:.3f}", flush=True)
     with torch.no_grad():
         g = model.grammar()
-    print("rule probabilities (first 20):", [round(float(v), 3) for v in g.rule_logp.exp()][:20], flush=True)
+    if args.grammar == "known":
+        print("rule probabilities:", {f"{PP_TYPES[t]}>{PP_TYPES[a]} {PP_TYPES[b]}": round(float(v), 3)
+                                      for (t, a, b), v in zip(model.rules, g.rule_logp.exp())}, flush=True)
+    else:
+        print("rule probabilities (first 20):", [round(float(v), 3) for v in g.rule_logp.exp()][:20], flush=True)
     if args.out:
         with open(args.out, "w") as f:
             json.dump({"args": vars(args), "hist": hist, **res}, f, indent=1)
