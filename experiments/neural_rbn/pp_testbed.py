@@ -56,7 +56,7 @@ def _orthogonal(D, gen):
 
 
 def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=3., pp_coupling=0.5, head_noise=0.05,
-                 seed=0):
+                 seed=0, vp_own=0.):
     """
     :param dim: latent and observation dimension (>= 3: the first three coordinates carry the type offsets)
     :param noise: transition noise (larger: weaker semantic constraints, more ambiguity)
@@ -67,6 +67,10 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
      all other rules, attachment mostly unambiguous; small: weak preferences, mostly ambiguous)
     :param head_noise: noise of the head child in the attaching rules
     :param seed: seed of the random maps
+    :param vp_own: in [0, 1): share of the verb phrase's meaning in ``S -> NP VP`` that is its own rather than passed
+     on from the sentence (the map is scaled by sqrt(1 - vp_own) and the noise variance raised by vp_own, keeping the
+     scale). Larger values make a PP generated from the verb phrase carry information that a PP generated from the
+     sentence cannot, so verb vs sentence attachment becomes identifiable from the data
     """
     if dim < 3:
         raise ValueError("dim must be at least 3")
@@ -78,6 +82,11 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
     for r in (2, 3):     # VP -> VP PP, NP -> NP PP: weak coupling, unit scale kept by extra noise
         maps[r] = (torch.eye(dim, dtype=torch.float64), pp_coupling * maps[r][1])
         stds[r] = (head_noise, math.sqrt(noise ** 2 + 1 - pp_coupling ** 2))
+    if not 0 <= vp_own < 1:
+        raise ValueError("vp_own must be in [0, 1)")
+    if vp_own > 0:
+        maps[0] = (maps[0][0], math.sqrt(1 - vp_own) * maps[0][1])
+        stds[0] = (noise, math.sqrt(noise ** 2 + vp_own))
     p = {0: 1., 1: 1 - vp_pp, 2: vp_pp, 3: 1., 4: 1.}
     rule_logp = {r: math.log(v) for r, v in p.items()}
     term_prob = {"S": 0., "VP": 0., "PP": 0., "NP": np_term, "V": 1., "P": 1.}

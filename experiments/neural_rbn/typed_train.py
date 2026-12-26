@@ -514,6 +514,9 @@ def main():
     p.add_argument("--latent-dim", type=int, default=4)
     p.add_argument("--noise", type=float, default=0.3)
     p.add_argument("--term-std", type=float, default=0.1)
+    p.add_argument("--vp-own", type=float, default=0.,
+                   help="share of the verb phrase's meaning that is its own, not the sentence's (in [0, 1)): makes verb "
+                        "vs sentence attachment of PPs identifiable")
     p.add_argument("--pp-coupling", type=float, default=0.6)
     p.add_argument("--min-len", type=int, default=3)
     p.add_argument("--max-len", type=int, default=7)
@@ -574,7 +577,8 @@ def main():
     torch.set_default_dtype(torch.float64)
     from pp_testbed import make_pp_spec, sample_pp
     rng = np.random.default_rng(args.seed)
-    spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling)
+    spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling,
+                        vp_own=args.vp_own)
     train_trees = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_train)]
     train = [y for y, _, _ in train_trees]
     test_s = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_test)]
@@ -630,7 +634,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
