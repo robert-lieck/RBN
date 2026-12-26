@@ -543,6 +543,9 @@ def main():
                    help="train and evaluate on reversed sentences (spans mapped back): a check for hidden biases")
     p.add_argument("--init-known", action="store_true",
                    help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
+    p.add_argument("--init-true", action="store_true",
+                   help="start from the generator's parameters (linear model with the true rule set; checks that "
+                        "the true solution is a stable optimum of training)")
     p.add_argument("--n-test", type=int, default=50)
     p.add_argument("--pun-test", type=int, default=30)
     p.add_argument("--components", type=int, default=2, help="transition mixture components per rule")
@@ -609,6 +612,13 @@ def main():
     model = build(args, args.dim)
     if args.init_known:
         init_known(model)
+    if args.init_true:
+        from typed_exact import set_true_params
+        if args.grammar != "known" or args.rules is not None or args.hidden or args.latent_dim != args.dim \
+                or min_std_at(args.bin_min_std, 0.) or min_std_at(args.bin_min_std, 1.):
+            raise ValueError("--init-true needs --grammar known, the true rule set, --hidden (none), "
+                             "--latent-dim == --dim and no --bin-min-std")
+        set_true_params(model, spec)
     n_sup = int(round(args.supervised_fraction * len(train)))
     labelled = set(np.random.default_rng(args.label_seed).permutation(len(train))[:n_sup].tolist())
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
@@ -620,7 +630,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., "init_true": False, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
