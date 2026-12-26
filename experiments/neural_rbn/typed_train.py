@@ -517,6 +517,8 @@ def main():
     p.add_argument("--obj-noise", type=float, default=None,
                    help="noise of the object in VP -> V NP (default --noise): small values keep verb vs object "
                         "attachment ambiguous under strong PP coupling")
+    p.add_argument("--head-noise", type=float, default=0.05,
+                   help="noise of the head child (VP or NP) in the attaching rules VP -> VP PP, NP -> NP PP")
     p.add_argument("--pp-align", action="store_true",
                    help="NP -> NP PP reads the object's meaning as VP -> VP PP reads the verb phrase's (with "
                         "--obj-noise: verb vs object attachment differ only by the object's own meaning)")
@@ -585,7 +587,7 @@ def main():
     rng = np.random.default_rng(args.seed)
     spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling,
                         vp_own=args.vp_own, obj_noise=args.obj_noise,
-                        pp_align=args.pp_align)
+                        pp_align=args.pp_align, head_noise=args.head_noise)
     train_trees = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_train)]
     train = [y for y, _, _ in train_trees]
     test_s = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_test)]
@@ -641,7 +643,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
