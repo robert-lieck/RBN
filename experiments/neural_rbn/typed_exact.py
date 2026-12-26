@@ -168,7 +168,8 @@ def main():
 
     def data(args):
         spec = make_pp_spec(dim=args["dim"], noise=args["noise"], term_std=args["term_std"],
-                            pp_coupling=args["pp_coupling"], vp_own=args.get("vp_own", 0.))
+                            pp_coupling=args["pp_coupling"], vp_own=args.get("vp_own", 0.),
+                            obj_noise=args.get("obj_noise"), pp_align=args.get("pp_align", False))
         rng = np.random.default_rng(a.seed)
         return spec, [sample_pp(spec, args["min_len"], args["max_len"], rng)[0] for _ in range(a.n_test)]
 

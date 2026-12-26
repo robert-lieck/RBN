@@ -56,7 +56,7 @@ def _orthogonal(D, gen):
 
 
 def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=3., pp_coupling=0.5, head_noise=0.05,
-                 seed=0, vp_own=0.):
+                 seed=0, vp_own=0., obj_noise=None, pp_align=False):
     """
     :param dim: latent and observation dimension (>= 3: the first three coordinates carry the type offsets)
     :param noise: transition noise (larger: weaker semantic constraints, more ambiguity)
@@ -71,6 +71,12 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
      on from the sentence (the map is scaled by sqrt(1 - vp_own) and the noise variance raised by vp_own, keeping the
      scale). Larger values make a PP generated from the verb phrase carry information that a PP generated from the
      sentence cannot, so verb vs sentence attachment becomes identifiable from the data
+    :param obj_noise: noise of the object in ``VP -> V NP`` (default ``noise``): small values make the object's meaning
+     close to (a fixed map of) the verb phrase's, so that verb vs object attachment of a PP stays ambiguous even when
+     PPs are strongly coupled to their head (high ``pp_coupling``, large ``dim``)
+    :param pp_align: give ``NP -> NP PP`` the PP map that ``VP -> VP PP`` has, composed with the inverse object map of
+     ``VP -> V NP``, so that a PP generated from the object reads the object's meaning as the verb phrase's: verb and
+     object attachment then differ only by the object's own meaning (``obj_noise``)
     """
     if dim < 3:
         raise ValueError("dim must be at least 3")
@@ -82,6 +88,12 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
     for r in (2, 3):     # VP -> VP PP, NP -> NP PP: weak coupling, unit scale kept by extra noise
         maps[r] = (torch.eye(dim, dtype=torch.float64), pp_coupling * maps[r][1])
         stds[r] = (head_noise, math.sqrt(noise ** 2 + 1 - pp_coupling ** 2))
+    if pp_align:
+        maps[3] = (maps[3][0], maps[2][1] @ maps[1][1].T)
+    if obj_noise is not None:
+        if not obj_noise > 0:
+            raise ValueError("obj_noise must be positive")
+        stds[1] = (noise, obj_noise)
     if not 0 <= vp_own < 1:
         raise ValueError("vp_own must be in [0, 1)")
     if vp_own > 0:
