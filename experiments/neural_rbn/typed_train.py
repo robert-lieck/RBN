@@ -144,6 +144,18 @@ class TypedModel(torch.nn.Module):
         Q, sig, std = self._vp_parts()
         return sig[..., None] * Q, std
 
+    def rule_capacity(self):
+        """Per rule the information capacity of its two edges in nats, (R,): each child block is a Gaussian channel
+        with signal power 1 - b and noise power b per coordinate, i.e. (d / 2) log(1 / b) nats, summed over the two
+        children, and the largest over the mixture components (weighting by the prior mixture weights would let a
+        rarely chosen but heavily used high-capacity component escape the charge) (variance-preserving transitions
+        only; ignores ``bin_min_std``)."""
+        if self.vp_beta_min is None:
+            raise ValueError("rule capacities need variance-preserving transitions (vp_beta_min)")
+        beta = self.vp_beta_min + (1 - self.vp_beta_min) * torch.sigmoid(self.vp_beta_raw)      # (R, M, 2)
+        cap = (-0.5 * self.d * torch.log(beta)).sum(-1)                                          # (R, M)
+        return cap.amax(-1)
+
     def _bin_input(self, x):
         # with the linear bottleneck the correction must not see the latent (it would bypass the orthogonal map)
         return torch.zeros_like(x) if self.vp_beta_min is not None and not self.vp_sphere else x
@@ -414,8 +426,8 @@ def init_known(model):
         model.root_logits[:K] = torch.tensor([5. if r else -5. for r in root])
 
 
-def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None):
-    g = model.grammar()
+def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None, grammar=None):
+    g = model.grammar() if grammar is None else grammar
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
                                                  iterations=iterations, return_chart=True, batched=True,
@@ -492,6 +504,10 @@ def main():
     p.add_argument("--rules", default=None,
                    help="--grammar known: use this rule set instead of the true one, e.g. a competing grammar "
                         "'S>NP VP, S>S PP, VP>V NP, NP>NP PP, PP>P NP' (types S VP NP PP V P; words are NP, V or P)")
+    p.add_argument("--rate-penalty", type=float, default=0.,
+                   help="lambda: subtract lambda x the expected information capacity (nats) of the edges used, "
+                        "per sentence, from the bound (compression pressure; needs --vp-beta-min, whose betas then "
+                        "trade capacity against fit)")
     p.add_argument("--n-types", type=int, default=6,
                    help="--grammar anonymous: number of types K; --grammar lexical: number of phrasal types")
     p.add_argument("--dim", type=int, default=4)
@@ -574,6 +590,10 @@ def main():
         train_trees = [(y, t, assign(y)) for y, t, _ in train_trees]
         test_cls, pun_cls = [assign(y) for y in test], [assign(y) for y in puns]
     min_std_at(args.bin_min_std, 0.)                   # validate early
+    if args.rate_penalty < 0 or (args.rate_penalty > 0 and args.vp_beta_min is None):
+        raise ValueError("--rate-penalty must be >= 0 and needs --vp-beta-min")
+    if args.rate_penalty > 0 and (min_std_at(args.bin_min_std, 0.) or min_std_at(args.bin_min_std, 1.)):
+        raise ValueError("--rate-penalty ignores --bin-min-std (the capacity would be overstated): use one of them")
     if args.rules is not None:
         if args.grammar != "known":
             raise ValueError("--rules needs --grammar known")
@@ -600,7 +620,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -617,19 +637,29 @@ def main():
         cap = curriculum_cap(args.curriculum, epoch)
         if cap is not None:
             perm = [i for i in perm if len(train[i]) <= cap]
-        tot, n_obs, ess = 0., 0, []
+        tot, n_obs, ess, rate, n_edges = 0., 0, [], 0., 0.
         for b in range(0, len(perm), args.batch_size):
             opt.zero_grad()
-            loss, n = 0., 0
+            loss, ll, n = 0., 0., 0
             for i in perm[b:b + args.batch_size]:
                 allowed = tree_spans(train_trees[i][1]) if i in labelled else None
                 y_i, cls_i = train[i], train_trees[i][2]
                 if args.mirror:
                     y_i, cls_i = y_i.flip(0), cls_i[::-1]
                     allowed = mirror_spans(allowed, len(y_i)) if allowed is not None else None
+                g_i = model.grammar()
                 z, lw = is_bound(model, y_i, args.is_samples, args.k_train, args.iterations, gen,
-                                 classes=cls_i, allowed=allowed)
-                loss = loss - z
+                                 classes=cls_i, allowed=allowed, grammar=g_i)
+                loss, ll = loss - z, ll + z.item()
+                if args.rate_penalty > 0 or model.vp_beta_min is not None:
+                    # expected rule counts under the (self-normalised) importance-sampling posterior: the gradient
+                    # of the estimate with respect to the log rule probabilities (the proposal is detached)
+                    counts = torch.autograd.grad(z, g_i.rule_logp, retain_graph=True, allow_unused=True,
+                                                 materialize_grads=True)[0]
+                    r_i = (counts * model.rule_capacity()).sum()
+                    rate, n_edges = rate + r_i.item(), n_edges + 2 * counts.sum().item()
+                    if args.rate_penalty > 0:
+                        loss = loss + args.rate_penalty * r_i
                 n += len(train[i])
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
@@ -642,9 +672,10 @@ def main():
             obj.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
             opt.step()
-            tot, n_obs = tot - loss.item(), n_obs + n
+            tot, n_obs = tot + ll, n_obs + n
         hist.append(tot / n_obs)
-        print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}, mean relative ESS {np.mean(ess):.2f} "
+        rate_txt = f", rate {rate / max(n_edges, 1e-9):.2f} nats/edge" if model.vp_beta_min is not None else ""
+        print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}{rate_txt}, mean relative ESS {np.mean(ess):.2f} "
               f"({time.time() - t0:.0f}s)", flush=True)
         if args.checkpoint:
             torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(), "hist": hist,
