@@ -106,9 +106,10 @@ def exact_model(model, y, parts=None, max_entries=200000):
     return total, {tr: math.exp(v - total) for tr, v in tree_ll.items()}
 
 
-def set_true_params(model, spec):
+def set_true_params(model, spec, floor=0.):
     """Generator parameters in a linear model with the true rule set (``pp_structure()``, ``rule_param="free"``,
-    ``hidden=()``, any number of components: all get the same map)."""
+    ``hidden=()``, any number of components: all get the same map). ``floor``: the model's ``bin_min_std``, which is
+    added to its binary stds (must be below every true binary std)."""
     from pp_testbed import RULES
     from typed_train import PP_TYPES
     if model.rule_param != "free" or model.vp_beta_min is not None:
@@ -123,7 +124,10 @@ def set_true_params(model, spec):
             A_L, A_R = spec.maps[q]
             sl, sr = spec.noise[q]
             model.A[r] = torch.cat([A_L, A_R]).to(model.A.dtype)
-            model.log_std[r] = torch.cat([torch.full((model.d,), math.log(sl)), torch.full((model.d,), math.log(sr))])
+            if min(sl, sr) <= floor:
+                raise ValueError(f"true std {min(sl, sr)} of rule {name} is not above the floor {floor}")
+            model.log_std[r] = torch.cat([torch.full((model.d,), math.log(sl - floor)),
+                                          torch.full((model.d,), math.log(sr - floor))])
             model.rule_logits[r] = spec.rule_logp[q]
         model.mix_logits.zero_()
         for mod in (model.bin_net, model.term_net):

@@ -628,10 +628,10 @@ def main():
     if args.init_true:
         from typed_exact import set_true_params
         if args.grammar != "known" or args.rules is not None or args.hidden or args.latent_dim != args.dim \
-                or min_std_at(args.bin_min_std, 0.) or min_std_at(args.bin_min_std, 1.):
+                or min_std_at(args.bin_min_std, 0.) != min_std_at(args.bin_min_std, 1.):
             raise ValueError("--init-true needs --grammar known, the true rule set, --hidden (none), "
-                             "--latent-dim == --dim and no --bin-min-std")
-        set_true_params(model, spec)
+                             "--latent-dim == --dim and a constant --bin-min-std")
+        set_true_params(model, spec, floor=min_std_at(args.bin_min_std, 0.))
     n_sup = int(round(args.supervised_fraction * len(train)))
     labelled = set(np.random.default_rng(args.label_seed).permutation(len(train))[:n_sup].tolist())
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
