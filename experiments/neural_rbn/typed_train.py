@@ -472,7 +472,8 @@ def init_from_checkpoint(model, path, new_rule_logit=-2.):
                                  f"checkpoint, {tuple(p.shape)} here")
 
 
-def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None, grammar=None):
+def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None, grammar=None,
+             defensive=0.1):
     g = model.grammar() if grammar is None else grammar
     with torch.no_grad():
         _, chart = typed_gaussian_mixture_inside(y, g, model.terminal, model.binary, model.d, n_components=k,
@@ -480,7 +481,16 @@ def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=N
                                                  allowed_spans=allowed, binary_linearise=model.binary_linearise,
                                                  leaf_types=leaf_types(model, classes))
     return typed_guided_importance_sampling(y, g, model.terminal, model.binary, model.d, n_samples=n_samples,
-                                            chart=chart, generator=generator, grad=grad)
+                                            chart=chart, generator=generator, grad=grad, defensive=defensive)
+
+
+def anneal_at(temp0, epochs, epoch):
+    """Tempering schedule of ``--anneal-temp``: temperature exponent tau rising linearly from ``temp0`` to 1 over
+    ``epochs`` epochs, and the proposal's defensive share falling from 0.5 to the usual 0.1 alongside."""
+    frac = 1. if epochs <= 0 else min(1., epoch / epochs)
+    if frac >= 1:
+        return 1., 0.1
+    return temp0 + (1 - temp0) * frac, 0.5 + (0.1 - 0.5) * frac
 
 
 def mirror_spans(spans, n):
@@ -600,6 +610,11 @@ def main():
                    help="train and evaluate on reversed sentences (spans mapped back): a check for hidden biases")
     p.add_argument("--init-known", action="store_true",
                    help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
+    p.add_argument("--anneal-temp", type=float, default=1.,
+                   help="deterministic annealing: train on the tempered bound (1/tau) log mean exp(tau log w), tau "
+                        "rising linearly from this value to 1 over --anneal-epochs (proposal's defensive share 0.5 -> "
+                        "0.1 alongside), so that early on all trees weigh nearly equally; 1: off")
+    p.add_argument("--anneal-epochs", type=int, default=10)
     p.add_argument("--init-from", default=None,
                    help="start from a --grammar known checkpoint with another rule set (shared rules by name; new "
                         "rules get --new-rule-logit), e.g. to test whether a union grammar stays at or leaves a "
@@ -657,6 +672,10 @@ def main():
         train_trees = [(y, t, assign(y)) for y, t, _ in train_trees]
         test_cls, pun_cls = [assign(y) for y in test], [assign(y) for y in puns]
     min_std_at(args.bin_min_std, 0.)                   # validate early
+    if not 0 < args.anneal_temp <= 1:
+        raise ValueError("--anneal-temp must be in (0, 1]")
+    if args.anneal_temp < 1 and not 1 <= args.anneal_epochs < args.epochs:
+        raise ValueError("--anneal-epochs must be in [1, --epochs - 1] with --anneal-temp < 1")
     if args.rate_penalty < 0 or (args.rate_penalty > 0 and args.vp_beta_min is None):
         raise ValueError("--rate-penalty must be >= 0 and needs --vp-beta-min")
     if args.rate_penalty > 0 and (min_std_at(args.bin_min_std, 0.) or min_std_at(args.bin_min_std, 1.)):
@@ -698,7 +717,8 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "init_from": None, "new_rule_logit": -2., **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1.,
+               "anneal_epochs": 10, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
@@ -713,6 +733,7 @@ def main():
         perm = torch.randperm(len(train), generator=gen).tolist()
         model.bin_min_std = min_std_at(args.bin_min_std, frac)
         cap = curriculum_cap(args.curriculum, epoch)
+        tau, defensive = anneal_at(args.anneal_temp, args.anneal_epochs, epoch) if args.anneal_temp < 1 else (1., 0.1)
         if cap is not None:
             perm = [i for i in perm if len(train[i]) <= cap]
         tot, n_obs, ess, rate, n_edges = 0., 0, [], 0., 0.
@@ -727,8 +748,12 @@ def main():
                     allowed = mirror_spans(allowed, len(y_i)) if allowed is not None else None
                 g_i = model.grammar()
                 z, lw = is_bound(model, y_i, args.is_samples, args.k_train, args.iterations, gen,
-                                 classes=cls_i, allowed=allowed, grammar=g_i)
-                loss, ll = loss - z, ll + z.item()
+                                 classes=cls_i, allowed=allowed, grammar=g_i, defensive=defensive)
+                ll = ll + z.item()
+                if tau < 1:     # tempered bound (1 / tau) log mean exp(tau log w): flatter weights over samples/trees
+                    loss = loss - (torch.logsumexp(tau * lw, 0) - math.log(len(lw))) / tau
+                else:
+                    loss = loss - z
                 if args.rate_penalty > 0 or model.vp_beta_min is not None:
                     # expected rule counts under the (self-normalised) importance-sampling posterior: the gradient
                     # of the estimate with respect to the log rule probabilities (the proposal is detached)
