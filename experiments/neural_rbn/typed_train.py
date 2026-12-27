@@ -53,7 +53,7 @@ class TypedModel(torch.nn.Module):
     def __init__(self, rules, n_types, can_terminate, can_expand, root_types, d, obs_dim, components=2,
                  hidden=(64, 64), emb_dim=8, init_std=0.5, rule_param="free", gram_dim=32, vp_beta_min=None):
         super().__init__()
-        self.rules, self.K, self.d = tuple(rules), n_types, d
+        self.rules, self.K, self.d, self.hidden = tuple(rules), n_types, d, tuple(hidden)
         R, M = len(self.rules), components
         self.register_buffer("rule_parent", torch.tensor([r[0] for r in self.rules]))
         self.register_buffer("rule_types", torch.tensor(self.rules))
@@ -426,6 +426,52 @@ def init_known(model):
         model.root_logits[:K] = torch.tensor([5. if r else -5. for r in root])
 
 
+RULE_PARAMS = ("rule_logits", "A", "mix_logits", "log_std", "vp_skew", "vp_beta_raw")   # first axis: rule
+
+
+def init_from_checkpoint(model, path, new_rule_logit=-2.):
+    """Start a --grammar known model from another known-grammar checkpoint with a different rule set: rules present in
+    both take their parameters from the checkpoint (matched by name), new rules keep their initialisation, with a rule
+    logit ``new_rule_logit`` above the parent's strongest inherited one; all other parameters (emissions, embeddings, MLPs) are copied (free rule
+    parameterisation only, same dimensions)."""
+    ck = torch.load(path, map_location="cpu")
+    if "args" not in ck:
+        raise ValueError(f"--init-from {path}: not a checkpoint written by --checkpoint")
+    src_args = ck["args"]
+    if list(src_args.get("hidden", [])) != list(model.hidden):
+        raise ValueError(f"--init-from: hidden is {src_args.get('hidden')} in the checkpoint, {list(model.hidden)} here")
+    for key, mine in (("vp_beta_min", model.vp_beta_min), ("latent_dim", model.d), ("components", model.A.shape[1]),
+                      ("emb_dim", model.emb.shape[1])):
+        if src_args.get(key) != mine:
+            raise ValueError(f"--init-from: {key} is {src_args.get(key)} in the checkpoint, {mine} here")
+    if src_args.get("grammar", "known") != "known" or src_args.get("rule_param", "free") != "free" \
+            or model.rule_param != "free":
+        raise ValueError("--init-from needs --grammar known checkpoints and models with --rule-param free")
+    src_struct = pp_structure(parse_rules(src_args["rules"]) if src_args.get("rules") else None)
+    src_rules = [tuple(PP_TYPES[i] for i in r) for r in src_struct[0]]
+    dst_rules = [tuple(PP_TYPES[i] for i in r) for r in model.rules]
+    state = ck["model"]
+    with torch.no_grad():
+        for name, p in model.named_parameters():                      # buffers (rule tables) stay as built
+            if name not in state:
+                continue
+            if name.split(".")[0] in RULE_PARAMS:
+                for r, rule in enumerate(dst_rules):
+                    if rule in src_rules:
+                        p[r] = state[name][src_rules.index(rule)]
+                    elif name == "rule_logits":     # relative to the parent's strongest inherited rule
+                        old = [state[name][src_rules.index(q)] for q in dst_rules if q[0] == rule[0] and q in src_rules]
+                        p[r] = (max(old) if old else 0.) + new_rule_logit
+            elif p.shape == state[name].shape:
+                p.copy_(state[name])
+                if name == "term_logits":       # types that could not expand before: (almost) always terminate
+                    newly = model.can_expand & model.can_terminate & ~torch.as_tensor(src_struct[3])
+                    p[newly] = 5.
+            else:
+                raise ValueError(f"--init-from: parameter {name} has shape {tuple(state[name].shape)} in the "
+                                 f"checkpoint, {tuple(p.shape)} here")
+
+
 def is_bound(model, y, n_samples, k, iterations, generator, grad=True, allowed=None, classes=None, grammar=None):
     g = model.grammar() if grammar is None else grammar
     with torch.no_grad():
@@ -554,6 +600,11 @@ def main():
                    help="train and evaluate on reversed sentences (spans mapped back): a check for hidden biases")
     p.add_argument("--init-known", action="store_true",
                    help="initialise an anonymous grammar (free logits) to the true PP grammar (stability test)")
+    p.add_argument("--init-from", default=None,
+                   help="start from a --grammar known checkpoint with another rule set (shared rules by name; new "
+                        "rules get --new-rule-logit), e.g. to test whether a union grammar stays at or leaves a "
+                        "solution")
+    p.add_argument("--new-rule-logit", type=float, default=-2.)
     p.add_argument("--init-true", action="store_true",
                    help="start from the generator's parameters (linear model with the true rule set; checks that "
                         "the true solution is a stable optimum of training)")
@@ -625,6 +676,10 @@ def main():
     model = build(args, args.dim)
     if args.init_known:
         init_known(model)
+    if args.init_from:
+        if args.init_true or args.grammar != "known":
+            raise ValueError("--init-from needs --grammar known and cannot be combined with --init-true")
+        init_from_checkpoint(model, args.init_from, args.new_rule_logit)
     if args.init_true:
         from typed_exact import set_true_params
         if args.grammar != "known" or args.rules is not None or args.hidden or args.latent_dim != args.dim \
@@ -643,7 +698,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, **ck["args"]}      # checkpoints from before these options
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "init_from": None, "new_rule_logit": -2., **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
             raise ValueError(f"checkpoint {args.checkpoint} is from a different configuration")
