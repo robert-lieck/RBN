@@ -275,12 +275,14 @@ def pp_structure(rules=None):
 TOY_CLASSES = ("NP", "V", "P")     # word classes of the PP test bed (the types that emit words)
 
 
-def lexical_structure(K, n_classes=len(TOY_CLASSES)):
-    """K phrasal types (never terminals) plus one type per word class (NP, V, P; may terminate or expand); all rules
-    over the K + 3 types; root phrasal. Leaves are restricted to their word class's type (see :func:`leaf_types`)."""
+def lexical_structure(K, n_classes=len(TOY_CLASSES), preterminal=False):
+    """K phrasal types (never terminals) plus one type per word class (NP, V, P; may terminate or expand, or with
+    ``preterminal`` only terminate); all rules over the K + 3 types (with phrasal parents only, if ``preterminal``);
+    root phrasal. Leaves are restricted to their word class's type (see :func:`leaf_types`)."""
     T = K + n_classes
-    rules = tuple((t, a, b) for t in range(T) for a in range(T) for b in range(T))
-    return rules, T, [t >= K for t in range(T)], [True] * T, [t < K for t in range(T)]
+    parents = range(K) if preterminal else range(T)
+    rules = tuple((t, a, b) for t in parents for a in range(T) for b in range(T))
+    return rules, T, [t >= K for t in range(T)], [t < K or not preterminal for t in range(T)], [t < K for t in range(T)]
 
 
 def leaf_types(model, classes):
@@ -339,7 +341,8 @@ def build(args, obs_dim):
     if args.grammar == "known":
         struct = pp_structure(parse_rules(args.rules) if args.rules is not None else None)
     elif args.grammar == "lexical":
-        struct = lexical_structure(args.n_types, args.induced_classes or len(TOY_CLASSES))
+        struct = lexical_structure(args.n_types, args.induced_classes or len(TOY_CLASSES),
+                                   getattr(args, "lexical_preterminal", False))
     else:
         struct = anonymous_structure(args.n_types)
     model = TypedModel(*struct, d=args.latent_dim, obs_dim=obs_dim, components=args.components,
@@ -582,6 +585,9 @@ def main():
                    help="lambda: subtract lambda x the expected information capacity (nats) of the edges used, "
                         "per sentence, from the bound (compression pressure; needs --vp-beta-min, whose betas then "
                         "trade capacity against fit)")
+    p.add_argument("--lexical-preterminal", action="store_true",
+                   help="--grammar lexical: word-class types only emit words (no rules with them as parent), so only "
+                        "the phrasal types can build phrases")
     p.add_argument("--n-types", type=int, default=6,
                    help="--grammar anonymous: number of types K; --grammar lexical: number of phrasal types")
     p.add_argument("--dim", type=int, default=4)
@@ -705,6 +711,8 @@ def main():
         raise ValueError("--anneal-temp must be in (0, 1]")
     if args.anneal_temp < 1 and not 1 <= args.anneal_epochs < args.epochs:
         raise ValueError("--anneal-epochs must be in [1, --epochs - 1] with --anneal-temp < 1")
+    if args.lexical_preterminal and args.grammar != "lexical":
+        raise ValueError("--lexical-preterminal needs --grammar lexical")
     if args.rule_sparsity < 0 or not args.rule_sparsity_eps > 0:
         raise ValueError("--rule-sparsity must be >= 0 and --rule-sparsity-eps > 0")
     if args.rate_penalty < 0 or (args.rate_penalty > 0 and args.vp_beta_min is None):
@@ -749,7 +757,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "warp": 0., "warp_scale": 2., "ref_samples": 5000, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1., "rule_sparsity": 0., "rule_sparsity_eps": 1e-3,
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "warp": 0., "warp_scale": 2., "ref_samples": 5000, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1., "lexical_preterminal": False, "rule_sparsity": 0., "rule_sparsity_eps": 1e-3,
                "anneal_epochs": 10, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
