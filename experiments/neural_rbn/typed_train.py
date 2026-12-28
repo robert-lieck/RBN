@@ -572,6 +572,12 @@ def main():
     p.add_argument("--rules", default=None,
                    help="--grammar known: use this rule set instead of the true one, e.g. a competing grammar "
                         "'S>NP VP, S>S PP, VP>V NP, NP>NP PP, PP>P NP' (types S VP NP PP V P; words are NP, V or P)")
+    p.add_argument("--rule-sparsity", type=float, default=0.,
+                   help="mu: sparse Dirichlet prior over each parent's binary rule probabilities with concentration "
+                        "1 - mu (log prior -mu sum_r log(p_r + eps), mu in pseudo-counts for the whole training set; "
+                        "favours few, sharp rules; 0: off)")
+    p.add_argument("--rule-sparsity-eps", type=float, default=1e-3,
+                   help="eps of --rule-sparsity (bounds the prior as a rule probability goes to 0)")
     p.add_argument("--rate-penalty", type=float, default=0.,
                    help="lambda: subtract lambda x the expected information capacity (nats) of the edges used, "
                         "per sentence, from the bound (compression pressure; needs --vp-beta-min, whose betas then "
@@ -699,6 +705,8 @@ def main():
         raise ValueError("--anneal-temp must be in (0, 1]")
     if args.anneal_temp < 1 and not 1 <= args.anneal_epochs < args.epochs:
         raise ValueError("--anneal-epochs must be in [1, --epochs - 1] with --anneal-temp < 1")
+    if args.rule_sparsity < 0 or not args.rule_sparsity_eps > 0:
+        raise ValueError("--rule-sparsity must be >= 0 and --rule-sparsity-eps > 0")
     if args.rate_penalty < 0 or (args.rate_penalty > 0 and args.vp_beta_min is None):
         raise ValueError("--rate-penalty must be >= 0 and needs --vp-beta-min")
     if args.rate_penalty > 0 and (min_std_at(args.bin_min_std, 0.) or min_std_at(args.bin_min_std, 1.)):
@@ -741,7 +749,7 @@ def main():
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "warp": 0., "warp_scale": 2., "ref_samples": 5000, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1.,
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "warp": 0., "warp_scale": 2., "ref_samples": 5000, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1., "rule_sparsity": 0., "rule_sparsity_eps": 1e-3,
                "anneal_epochs": 10, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
@@ -761,6 +769,7 @@ def main():
         if cap is not None:
             perm = [i for i in perm if len(train[i]) <= cap]
         tot, n_obs, ess, rate, n_edges = 0., 0, [], 0., 0.
+        n_train_words = sum(len(train[i]) for i in perm)    # (the sentences of this epoch, e.g. under a curriculum)
         for b in range(0, len(perm), args.batch_size):
             opt.zero_grad()
             loss, ll, n = 0., 0., 0
@@ -791,6 +800,10 @@ def main():
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
             obj = loss / n
+            if args.rule_sparsity > 0:
+                # corpus-level prior, per training word: each batch carries it with weight 1 / (all training words)
+                obj = obj + args.rule_sparsity * torch.log(model.grammar().rule_logp.exp()
+                                                           + args.rule_sparsity_eps).sum() / n_train_words
             if args.mlp_penalty > 0:
                 last = model.bin_net[-1]
                 obj = obj + args.mlp_penalty * (last.weight.pow(2).sum() + last.bias.pow(2).sum())
