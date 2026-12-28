@@ -615,6 +615,7 @@ def main():
                         "rising linearly from this value to 1 over --anneal-epochs (proposal's defensive share 0.5 -> "
                         "0.1 alongside), so that early on all trees weigh nearly equally; 1: off")
     p.add_argument("--anneal-epochs", type=int, default=10)
+    p.add_argument("--print-rules", action="store_true", help="--grammar known: print rule probabilities every epoch")
     p.add_argument("--init-from", default=None,
                    help="start from a --grammar known checkpoint with another rule set (shared rules by name; new "
                         "rules get --new-rule-logit), e.g. to test whether a union grammar stays at or leaves a "
@@ -713,7 +714,8 @@ def main():
     hist, start, t0 = [], 0, time.time()
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint)
-        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test")  # eval/IO only
+        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test",
+                "print_rules")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
@@ -778,6 +780,11 @@ def main():
             tot, n_obs = tot + ll, n_obs + n
         hist.append(tot / n_obs)
         rate_txt = f", rate {rate / max(n_edges, 1e-9):.2f} nats/edge" if model.vp_beta_min is not None else ""
+        if args.print_rules and args.grammar == "known":
+            with torch.no_grad():
+                gp = model.grammar().rule_logp.exp()
+            rate_txt += " rules " + " ".join(f"{PP_TYPES[t]}>{PP_TYPES[a]}{PP_TYPES[b]}={float(v):.3f}"
+                                           for (t, a, b), v in zip(model.rules, gp))
         print(f"epoch {epoch}: train LL/obs {hist[-1]:.3f}{rate_txt}, mean relative ESS {np.mean(ess):.2f} "
               f"({time.time() - t0:.0f}s)", flush=True)
         if args.checkpoint:
