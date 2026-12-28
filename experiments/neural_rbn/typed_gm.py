@@ -322,12 +322,24 @@ def pp_typed_model(spec):
                         for r in range(len(RULES))])                            # (R, 2, D, D)
     noise = torch.tensor([spec.noise[r] for r in range(len(RULES))], dtype=torch.float64)    # (R, 2)
 
+    # warped edges: phi(x) = x + warp tanh(W x) (W = 0 where an edge is not warped, i.e. phi(x) = x)
+    W = torch.zeros(len(RULES), 2, D, D, dtype=torch.float64)
+    for r, ws in spec.warps.items():
+        for side, w in enumerate(ws):
+            if w is not None:
+                W[r, side] = torch.as_tensor(w, dtype=torch.float64)
+
     def binary(x, r):
         # r: int or 0-dim tensor (also under vmap, hence index_select)
         r = torch.as_tensor(r, device=x.device).reshape(1)
         A = maps.to(x).index_select(0, r)[0]                                    # (2, D, D)
         s = noise.to(x).index_select(0, r)[0]
-        mean = torch.cat([x @ A[0].T, x @ A[1].T], -1)
+        if spec.warp:
+            Wr = W.to(x).index_select(0, r)[0]
+            xl, xr = (x + spec.warp * torch.tanh(x @ Wr[c].T) for c in (0, 1))
+        else:
+            xl = xr = x
+        mean = torch.cat([xl @ A[0].T, xr @ A[1].T], -1)
         std = torch.cat([s[0] * torch.ones_like(x), s[1] * torch.ones_like(x)], -1)
         return Independent(Normal(mean, std), 1)
 

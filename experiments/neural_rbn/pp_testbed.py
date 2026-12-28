@@ -24,7 +24,11 @@ child (``VP`` or ``NP``) keeps the parent's meaning (identity map, small noise `
 only in where the PP's meaning comes from, not in how the verb and its object relate.
 
 Likelihoods and posteriors are exact (enumeration of typed trees with linear-Gaussian components), as in
-:func:`ambiguity_testbeds.exact`. The learned models know nothing of the types: they must discover them.
+:func:`ambiguity_testbeds.exact`. With ``warp > 0`` the non-head children are generated from a warped parent,
+:math:`x_c = A_c \phi_c(x) + \epsilon` with :math:`\phi_c(x) = x + \alpha \tanh(W_c x)` (an invertible warp with its own
+random :math:`W_c` per edge, as in :func:`ambiguity_testbeds.make_spec`), so that conditionals of one child given
+another are no longer Gaussian; likelihoods and posteriors then come from importance sampling with the true decoders
+(:func:`reference_pp`). The learned models know nothing of the types: they must discover them.
 """
 import math
 from typing import NamedTuple
@@ -48,6 +52,8 @@ class PPSpec(NamedTuple):
     term_std: float         # word noise std
     prior_std: float = 1.
     root: str = "S"
+    warps: dict = {}        # rule index -> (W_L or None, W_R or None): phi(x) = x + warp tanh(W x) before the map
+    warp: float = 0.
 
 
 def _orthogonal(D, gen):
@@ -56,7 +62,7 @@ def _orthogonal(D, gen):
 
 
 def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=3., pp_coupling=0.5, head_noise=0.05,
-                 seed=0, vp_own=0., obj_noise=None, pp_align=False):
+                 seed=0, vp_own=0., obj_noise=None, pp_align=False, warp=0., warp_scale=2.):
     """
     :param dim: latent and observation dimension (>= 3: the first three coordinates carry the type offsets)
     :param noise: transition noise (larger: weaker semantic constraints, more ambiguity)
@@ -77,6 +83,11 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
     :param pp_align: give ``NP -> NP PP`` the PP map that ``VP -> VP PP`` has, composed with the inverse object map of
      ``VP -> V NP``, so that a PP generated from the object reads the object's meaning as the verb phrase's: verb and
      object attachment then differ only by the object's own meaning (``obj_noise``)
+    :param warp: alpha of the warp ``phi(x) = x + alpha tanh(W x)`` applied to the parent before the map of
+     every non-head child (0: linear-Gaussian); ``warp * |warp_scale| < 1`` keeps each warp invertible. The head
+     children of the attaching rules keep the parent's meaning unwarped
+    :param warp_scale: scale of the warp matrices ``W = warp_scale * Q`` (``Q`` random orthogonal, one per edge, drawn
+     after the maps so that the maps do not depend on ``warp``)
     """
     if dim < 3:
         raise ValueError("dim must be at least 3")
@@ -99,13 +110,34 @@ def make_pp_spec(dim=4, noise=0.3, term_std=0.1, np_term=0.7, vp_pp=0.4, offset=
     if vp_own > 0:
         maps[0] = (maps[0][0], math.sqrt(1 - vp_own) * maps[0][1])
         stds[0] = (noise, math.sqrt(noise ** 2 + vp_own))
+    if not 0 <= warp or (warp > 0 and not warp * abs(warp_scale) < 1):
+        raise ValueError("need warp >= 0 and warp * |warp_scale| < 1 (invertible warps)")
+    if warp > 0 and pp_align:
+        raise ValueError("pp_align assumes linear maps: it cannot be combined with warp")
+    warps = {}
+    if warp > 0:
+        for r in range(len(RULES)):
+            W = [warp_scale * _orthogonal(dim, gen) for _ in range(2)]
+            warps[r] = (None if r in (2, 3) else W[0], W[1])      # head children of the attaching rules unwarped
     p = {0: 1., 1: 1 - vp_pp, 2: vp_pp, 3: 1., 4: 1.}
     rule_logp = {r: math.log(v) for r, v in p.items()}
     term_prob = {"S": 0., "VP": 0., "PP": 0., "NP": np_term, "V": 1., "P": 1.}
     offsets = {t: offset * torch.eye(dim, dtype=torch.float64)[i] for i, t in enumerate(WORD_TYPES)}
     dt = torch.get_default_dtype()
     return PPSpec({r: (a.to(dt), b.to(dt)) for r, (a, b) in maps.items()}, rule_logp, term_prob,
-                  {t: h.to(dt) for t, h in offsets.items()}, stds, term_std)
+                  {t: h.to(dt) for t, h in offsets.items()}, stds, term_std,
+                  warps={r: tuple(None if W is None else W.to(dt) for W in ws) for r, ws in warps.items()}, warp=warp)
+
+
+def warp_parent(spec, r, side, x):
+    """The parent latent ``x`` (..., D) as the child ``side`` (0: left, 1: right) of rule ``r`` sees it before its map:
+    ``x + alpha tanh(W x)``, or ``x`` itself where that edge is not warped. Works for tensors and arrays."""
+    W = spec.warps.get(r, (None, None))[side]
+    if W is None:
+        return x
+    if isinstance(x, np.ndarray):
+        return x + spec.warp * np.tanh(x @ W.numpy().T)
+    return x + spec.warp * torch.tanh(x @ W.to(x).T)
 
 
 def sample_pp(spec, min_len, max_len, rng, max_tries=100000, return_types=False):
@@ -142,8 +174,8 @@ def sample_pp(spec, min_len, max_len, rng, max_tries=100000, return_types=False)
             _, lt, rt, _ = RULES[r]
             A_L, A_R = maps[r]
             sl, sr = spec.noise[r]
-            left = gen(lt, A_L @ x + sl * rng.standard_normal(D), depth + 1)
-            right = gen(rt, A_R @ x + sr * rng.standard_normal(D), depth + 1)
+            left = gen(lt, A_L @ warp_parent(spec, r, 0, x) + sl * rng.standard_normal(D), depth + 1)
+            right = gen(rt, A_R @ warp_parent(spec, r, 1, x) + sr * rng.standard_normal(D), depth + 1)
             if not ok:
                 return None
             return (left[0] if isinstance(left[0], int) else left[0][0],
@@ -165,6 +197,8 @@ def exact_pp(spec, y, unobserved=()):
      ``span_marginals`` (dict span -> posterior probability that the span is a node)
     """
     from ambiguity_testbeds import tree_spans
+    if spec.warp:
+        raise ValueError("exact_pp needs a linear test bed (warp = 0): use reference_pp")
     y = torch.as_tensor(y, dtype=torch.float64)
     n, D = y.shape
     unobserved = {int(i) % n for i in unobserved}
@@ -219,3 +253,25 @@ def exact_pp(spec, y, unobserved=()):
         for s in tree_spans(tr):
             spans[s] = spans.get(s, 0.) + math.exp(lp)
     return {"log_likelihood": total, "tree_log_posterior": post, "span_marginals": spans}
+
+
+def reference_pp(spec, y, n_samples=10000, generator=None, n_components=8, iterations=2):
+    r"""
+    Reference log-likelihood and posteriors of ``y`` for any test bed (also warped, where :func:`exact_pp` does not
+    apply): :func:`typed_gm.typed_guided_importance_sampling` with the true decoders. The likelihood estimate is
+    unbiased (in probability; its log is biased low by the estimator's variance) and the posteriors are
+    self-normalised estimates.
+
+    :return: dict with ``log_likelihood``, ``tree_posterior`` (dict untyped tree as the frozenset of its non-leaf spans
+     -> posterior probability) and ``span_marginals`` (dict span -> posterior probability that the span is a node)
+    """
+    from typed_gm import pp_typed_model, typed_gaussian_mixture_inside, typed_guided_importance_sampling
+    y = torch.as_tensor(y, dtype=torch.float64)
+    grammar, terminal, binary, D, prior_cov = pp_typed_model(spec)
+    with torch.no_grad():
+        _, chart = typed_gaussian_mixture_inside(y, grammar, terminal, binary, D, prior_cov, n_components=n_components,
+                                                 iterations=iterations, return_chart=True)
+        z, _, spans, _, trees = typed_guided_importance_sampling(y, grammar, terminal, binary, D, prior_cov,
+                                                                 n_samples=n_samples, chart=chart, generator=generator,
+                                                                 return_marginals=True, return_trees=True)
+    return {"log_likelihood": z.item(), "tree_posterior": trees, "span_marginals": spans}

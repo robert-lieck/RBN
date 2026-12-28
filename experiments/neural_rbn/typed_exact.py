@@ -5,7 +5,9 @@ Exact likelihoods of linear typed RBNs on the PP test bed
 For a :class:`typed_train.TypedModel` whose decoders are affine in the latent (``hidden=()`` and no
 variance-preserving sphere), every typed tree with a choice of mixture component per node is a linear-Gaussian
 model, so the exact log-likelihood follows by enumerating trees and components (as :func:`pp_testbed.exact_pp` does
-for the generator). This separates model quality from the looseness of the importance-sampling estimate.
+for the generator). This separates model quality from the looseness of the importance-sampling estimate. Models with MLP decoders
+get only the importance-sampling estimate, and a warped (nonlinear) generator's likelihood comes from importance
+sampling with its true decoders (:func:`pp_testbed.reference_pp`).
 :func:`set_true_params` puts the generator's parameters into such a model (true rule set, ``--rule-param free``).
 
 Usage (checkpoints written by ``typed_train.py --checkpoint``)::
@@ -114,6 +116,8 @@ def set_true_params(model, spec, floor=0.):
     from typed_train import PP_TYPES
     if model.rule_param != "free" or model.vp_beta_min is not None:
         raise ValueError("set_true_params needs rule_param='free' and no bottleneck")
+    if spec.warp:
+        raise ValueError("set_true_params needs a linear generator (warp = 0)")
     true = [(t, lt, rt) for t, lt, rt, _ in RULES]
     names = [tuple(PP_TYPES[i] for i in r) for r in model.rules]
     if sorted(names) != sorted(true):
@@ -146,37 +150,59 @@ def main():
     from typed_train import TypedModel, pp_structure, parse_rules, is_bound
     from pp_testbed import make_pp_spec, sample_pp
     p = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    p.add_argument("checkpoints", nargs="+", help="checkpoints of linear runs (typed_train.py --checkpoint)")
+    p.add_argument("checkpoints", nargs="+",
+                   help="checkpoints of typed_train.py --checkpoint runs (exact likelihoods for linear models; models "
+                        "with MLP decoders get only the IS estimate)")
     p.add_argument("--true", action="store_true", help="also evaluate the generator's parameters in the model class")
     p.add_argument("--n-test", type=int, default=300)
     p.add_argument("--is-samples", type=int, default=2000)
     p.add_argument("--seed", type=int, default=12345, help="test sentences (independent of training data)")
+    p.add_argument("--ref-samples", type=int, default=20000,
+                   help="importance samples per sentence for the true likelihood of a warped generator")
     a = p.parse_args()
     torch.set_default_dtype(torch.float64)           # as typed_train
     from typed_train import min_std_at
 
-    def evaluate(model, spec, test, label, k=8, iterations=2):
-        parts = linear_parts(model)
+    def evaluate(model, spec, test, true_ll, label, k=8, iterations=2):
+        linear = not model.hidden and not model.vp_sphere
+        parts = linear_parts(model) if linear else None
         gen = torch.Generator().manual_seed(0)
-        ex, isv, true_ll, n_obs = 0., 0., 0., 0
-        from pp_testbed import exact_pp
+        ex, isv, n_obs = 0., 0., 0
         for y in test:
-            ex += exact_model(model, y, parts)[0]
+            if linear:
+                ex += exact_model(model, y, parts)[0]
             with torch.no_grad():
                 isv += is_bound(model, y, a.is_samples, k, iterations, gen, grad=False)[0].item()
-            true_ll += exact_pp(spec, y)["log_likelihood"]
             n_obs += len(y)
-        print(f"{label}: exact model LL/obs {ex / n_obs:.4f}, IS {isv / n_obs:.4f} (IS - exact "
-              f"{(isv - ex) / n_obs:+.4f}), true LL/obs {true_ll / n_obs:.4f} (model - true "
-              f"{(ex - true_ll) / n_obs:+.4f})", flush=True)
+        ref = "true LL (IS, biased low)" if spec.warp else "true LL"
+        if linear:
+            print(f"{label}: exact model LL/obs {ex / n_obs:.4f}, IS {isv / n_obs:.4f} (IS - exact "
+                  f"{(isv - ex) / n_obs:+.4f}), {ref}/obs {true_ll / n_obs:.4f} (model - true "
+                  f"{(ex - true_ll) / n_obs:+.4f})", flush=True)
+        else:
+            print(f"{label}: model IS LL/obs {isv / n_obs:.4f} (MLP decoders: no exact value), {ref}/obs "
+                  f"{true_ll / n_obs:.4f} (model IS - true {(isv - true_ll) / n_obs:+.4f})", flush=True)
+
+    cache = {}
 
     def data(args):
-        spec = make_pp_spec(dim=args["dim"], noise=args["noise"], term_std=args["term_std"],
-                            pp_coupling=args["pp_coupling"], vp_own=args.get("vp_own", 0.),
-                            obj_noise=args.get("obj_noise"), pp_align=args.get("pp_align", False),
-                            head_noise=args.get("head_noise", 0.05))
-        rng = np.random.default_rng(a.seed)
-        return spec, [sample_pp(spec, args["min_len"], args["max_len"], rng)[0] for _ in range(a.n_test)]
+        """Generator, test sentences and the generator's total log-likelihood of them (exact, or IS with the true
+        decoders for a warped generator), computed once per generator setting."""
+        from pp_testbed import exact_pp, reference_pp
+        kw = dict(dim=args["dim"], noise=args["noise"], term_std=args["term_std"], pp_coupling=args["pp_coupling"],
+                  vp_own=args.get("vp_own", 0.), obj_noise=args.get("obj_noise"),
+                  pp_align=args.get("pp_align", False), head_noise=args.get("head_noise", 0.05),
+                  warp=args.get("warp", 0.), warp_scale=args.get("warp_scale", 2.))
+        key = tuple(sorted(kw.items())) + (args["min_len"], args["max_len"])
+        if key not in cache:
+            spec = make_pp_spec(**kw)
+            rng = np.random.default_rng(a.seed)
+            test = [sample_pp(spec, args["min_len"], args["max_len"], rng)[0] for _ in range(a.n_test)]
+            gen = torch.Generator().manual_seed(a.seed + 1)
+            true_ll = sum(reference_pp(spec, y, a.ref_samples, gen)["log_likelihood"] if spec.warp
+                          else exact_pp(spec, y)["log_likelihood"] for y in test)
+            cache[key] = spec, test, true_ll
+        return cache[key]
 
     for path in a.checkpoints:
         ck = torch.load(path)
@@ -190,15 +216,17 @@ def main():
                            vp_beta_min=args.get("vp_beta_min"))
         model.load_state_dict(ck["model"])
         model.bin_min_std = min_std_at(args.get("bin_min_std", "0"), 1.)      # as typed_train's evaluation
-        spec, test = data(args)
         if args.get("seed") == a.seed:
             raise ValueError(f"{path}: trained with --seed {a.seed}; pick another --seed for fresh test sentences")
-        evaluate(model, spec, test, path, args.get("k_eval", 8), args.get("iterations", 2))
-        if a.true:
+        spec, test, true_ll = data(args)
+        evaluate(model, spec, test, true_ll, path, args.get("k_eval", 8), args.get("iterations", 2))
+        if a.true and spec.warp:
+            print("  (--true: the warped generator has no parameters in the linear model class; skipped)")
+        if a.true and not spec.warp:
             tm = TypedModel(*pp_structure(), d=args["dim"], obs_dim=args["dim"], components=1, hidden=(),
                             emb_dim=args["emb_dim"])
             set_true_params(tm, spec)
-            evaluate(tm, spec, test, "  generator parameters")
+            evaluate(tm, spec, test, true_ll, "  generator parameters")
 
 
 if __name__ == "__main__":

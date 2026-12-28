@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments", "neural_rbn"))
-from pp_testbed import make_pp_spec, sample_pp, exact_pp
+from pp_testbed import make_pp_spec, sample_pp, exact_pp, reference_pp
 from typed_train import TypedModel, pp_structure, parse_rules, is_bound
 from typed_exact import exact_model, set_true_params
 
@@ -129,3 +129,73 @@ class TestTypedSanity(TestCase):
                 fm = self.exact_total(m)
                 m.rule_logits[r] += eps
             self.assertAlmostEqual(pred[r].item(), (fp - fm) / (2 * eps), delta=0.05, msg=str(m.rules[r]))
+
+
+class TestWarpedTestbed(TestCase):
+    """The nonlinear (warped) PP test bed: generator, true decoders and the importance-sampling reference agree."""
+
+    G = dict(dim=4, noise=0.9, head_noise=0.9, obj_noise=0.9, pp_coupling=0.9)
+
+    def setUp(self):
+        self.addCleanup(torch.set_default_dtype, torch.get_default_dtype())
+        torch.set_default_dtype(torch.float64)
+
+    def test_linear_default_unchanged(self):
+        a, b = make_pp_spec(**self.G), make_pp_spec(**self.G, warp=0.45)
+        self.assertEqual(a.warps, {})
+        for r in a.maps:                    # warps are drawn after the maps
+            for i in (0, 1):
+                self.assertTrue(torch.equal(a.maps[r][i], b.maps[r][i]))
+        self.assertEqual([w[0] is None for _, w in sorted(b.warps.items())], [False, False, True, True, False])
+        with self.assertRaises(ValueError):
+            exact_pp(b, sample_pp(b, 3, 3, np.random.default_rng(0))[0])
+        with self.assertRaises(ValueError):
+            make_pp_spec(**self.G, warp=0.5, warp_scale=2.)     # not invertible
+        with self.assertRaises(ValueError):
+            make_pp_spec(**self.G, warp=0.45, warp_scale=-5.)
+        with self.assertRaises(ValueError):
+            make_pp_spec(**self.G, warp=0.45, pp_align=True)
+
+    def test_reference_matches_exact_on_linear(self):
+        spec = make_pp_spec(**self.G)
+        rng, gen = np.random.default_rng(0), torch.Generator().manual_seed(0)
+        for _ in range(3):
+            y = sample_pp(spec, 3, 7, rng)[0]
+            ex, ref = exact_pp(spec, y), reference_pp(spec, y, 4000, gen)
+            self.assertAlmostEqual(ref["log_likelihood"], ex["log_likelihood"], delta=0.05)
+            for s, p in ex["span_marginals"].items():
+                self.assertAlmostEqual(ref["span_marginals"].get(s, 0.), p, delta=0.05)
+
+    def test_true_decoders_match_generator(self):
+        from typed_gm import pp_typed_model
+        spec = make_pp_spec(**self.G, warp=0.45)
+        _, _, binary, _, _ = pp_typed_model(spec)
+        x = torch.randn(7, 4)
+        for r in range(5):
+            mean = binary(x, r).mean
+            for side in (0, 1):
+                W = spec.warps[r][side]
+                phi = x if W is None else x + 0.45 * torch.tanh(x @ W.T)
+                self.assertTrue(torch.allclose(mean[:, 4 * side:4 * side + 4], phi @ spec.maps[r][side].T))
+        self.assertTrue(torch.allclose(binary(x, 2).mean[:, :4], x))          # VP head keeps the meaning
+
+    def test_sampler_applies_warps(self):
+        # nearly noiseless N V N sentences: recover the root latent from the subject, predict verb and object
+        spec = make_pp_spec(dim=4, noise=1e-6, head_noise=1e-6, term_std=1e-6, pp_coupling=0.9, warp=0.45)
+        rng = np.random.default_rng(0)
+
+        def phi(r, side, x):
+            W = spec.warps[r][side]
+            return x + 0.45 * torch.tanh(x @ W.T)
+
+        for _ in range(3):
+            y = sample_pp(spec, 3, 3, rng)[0]
+            z = spec.maps[0][0].T @ (y[0] - spec.offsets["NP"])     # = phi_{S->NP, left}(x)
+            x = z.clone()
+            for _ in range(200):                                    # invert the contraction x + 0.45 tanh(W x)
+                x = z - 0.45 * torch.tanh(spec.warps[0][0] @ x)
+            vp = spec.maps[0][1] @ phi(0, 1, x)
+            v = spec.maps[1][0] @ phi(1, 0, vp) + spec.offsets["V"]
+            obj = spec.maps[1][1] @ phi(1, 1, vp) + spec.offsets["NP"]
+            self.assertTrue(torch.allclose(y[1], v, atol=1e-4))
+            self.assertTrue(torch.allclose(y[2], obj, atol=1e-4))

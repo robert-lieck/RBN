@@ -499,11 +499,13 @@ def mirror_spans(spans, n):
         {(n - k, n - i) for (i, k) in spans}
 
 
-def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, mirror=False):
-    """Test IS log-likelihood and span-marginal error against the exact model; with ``mirror`` the model sees each
-    sentence reversed (as in training) and its spans are mapped back before comparison."""
-    from pp_testbed import exact_pp
+def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, mirror=False, ref_samples=5000):
+    """Test IS log-likelihood and span-marginal error against the exact model (for a warped generator against
+    :func:`pp_testbed.reference_pp` with ``ref_samples``); with ``mirror`` the model sees each sentence reversed (as in
+    training) and its spans are mapped back before comparison."""
+    from pp_testbed import exact_pp, reference_pp
     gen = torch.Generator().manual_seed(seed)
+    ref_gen = torch.Generator().manual_seed(seed + 1)
     tot, ex, err, n_obs, tvs, hits, covs = 0., 0., [], 0, [], [], []
     with torch.no_grad():
         g = model.grammar()
@@ -523,28 +525,38 @@ def evaluate(model, spec, data, n_samples, k, iterations, seed=0, classes=None, 
         if mirror:
             spans = mirror_spans(spans, len(y))
             trees = {frozenset(mirror_spans(set(tr), len(y))): p for tr, p in trees.items()}
-        ref = exact_pp(spec, y_orig)
+        if spec.warp:
+            ref = reference_pp(spec, y_orig, ref_samples, ref_gen)
+            ref_trees = ref["tree_posterior"]
+        else:
+            ref = exact_pp(spec, y_orig)
+            ref_trees = ref["tree_log_posterior"]
         tot, ex, n_obs = tot + z.item(), ex + ref["log_likelihood"], n_obs + len(y)
         keys = set(spans) | set(ref["span_marginals"])
         err.append(max(abs(spans.get(s, 0.) - ref["span_marginals"].get(s, 0.)) for s in keys))
-        tv, hit, cov = tree_posterior_metrics(trees, ref["tree_log_posterior"])
+        tv, hit, cov = tree_posterior_metrics(trees, ref_trees)
         tvs.append(tv)
         hits.append(hit)
         covs.append(cov)
     return {"is": tot / n_obs, "exact": ex / n_obs, "span_err": float(np.mean(err)), "tree_tv": float(np.mean(tvs)),
-            "map_tree_acc": float(np.mean(hits)), "tree_coverage": float(np.mean(covs))}
+            "map_tree_acc": float(np.mean(hits)), "tree_coverage": float(np.mean(covs)),
+            "reference_is_estimate": bool(spec.warp)}
 
 
 def tree_posterior_metrics(model_post, exact_log_post):
     """Distances between the model's posterior over untyped trees (frozenset of non-leaf spans -> prob, as from
-    :func:`typed_guided_importance_sampling`) and the exact one (tree -> log prob, as from ``exact_pp``):
-    total variation distance, whether the most probable trees agree, and the exact posterior mass of the trees that
-    the model's estimate assigns positive probability (coverage)."""
+    :func:`typed_guided_importance_sampling`) and the exact one (tree -> log prob, as from ``exact_pp``; or, keyed by
+    frozensets, probabilities, as from ``reference_pp``): total variation distance, whether the most probable trees
+    agree, and the exact posterior mass of the trees that the model's estimate assigns positive probability
+    (coverage)."""
     from ambiguity_testbeds import tree_spans
     exact = {}
-    for tr, lp in exact_log_post.items():
+    for tr, v in exact_log_post.items():
+        if isinstance(tr, frozenset):
+            exact[tr] = exact.get(tr, 0.) + v
+            continue
         key = frozenset(s for s in tree_spans(tr) if s[1] - s[0] > 1)
-        exact[key] = exact.get(key, 0.) + math.exp(lp)
+        exact[key] = exact.get(key, 0.) + math.exp(v)
     keys = set(exact) | set(model_post)
     tv = 0.5 * sum(abs(model_post.get(k, 0.) - exact.get(k, 0.)) for k in keys)
     hit = float(max(model_post, key=model_post.get) == max(exact, key=exact.get))
@@ -575,6 +587,13 @@ def main():
                         "attachment ambiguous under strong PP coupling")
     p.add_argument("--head-noise", type=float, default=0.05,
                    help="noise of the head child (VP or NP) in the attaching rules VP -> VP PP, NP -> NP PP")
+    p.add_argument("--warp", type=float, default=0.,
+                   help="nonlinear generator: alpha of the warp x + alpha tanh(W x) of the parent before each non-head "
+                        "child's map (0: linear-Gaussian); references then come from importance sampling with the "
+                        "true decoders (--ref-samples)")
+    p.add_argument("--warp-scale", type=float, default=2., help="scale of the warp matrices (warp * |scale| < 1)")
+    p.add_argument("--ref-samples", type=int, default=5000,
+                   help="importance samples per test sentence for the reference of a warped generator")
     p.add_argument("--pp-align", action="store_true",
                    help="NP -> NP PP reads the object's meaning as VP -> VP PP reads the verb phrase's (with "
                         "--obj-noise: verb vs object attachment differ only by the object's own meaning)")
@@ -654,7 +673,10 @@ def main():
     rng = np.random.default_rng(args.seed)
     spec = make_pp_spec(dim=args.dim, noise=args.noise, term_std=args.term_std, pp_coupling=args.pp_coupling,
                         vp_own=args.vp_own, obj_noise=args.obj_noise,
-                        pp_align=args.pp_align, head_noise=args.head_noise)
+                        pp_align=args.pp_align, head_noise=args.head_noise, warp=args.warp,
+                        warp_scale=args.warp_scale)
+    if args.warp and args.pun_test:     # (span/tree metrics against an IS reference also have a floor above 0)
+        raise ValueError("--pun-test selects puns by exact posteriors: use --pun-test 0 with --warp")
     train_trees = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_train)]
     train = [y for y, _, _ in train_trees]
     test_s = [sample_pp(spec, args.min_len, args.max_len, rng, return_types=True) for _ in range(args.n_test)]
@@ -714,12 +736,12 @@ def main():
     hist, start, t0 = [], 0, time.time()
     if args.checkpoint and os.path.exists(args.checkpoint):
         ck = torch.load(args.checkpoint)
-        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test",
+        free = ("out", "threads", "checkpoint", "is_eval_samples", "k_eval", "n_test", "pun_test", "ref_samples",
                 "print_rules")  # eval/IO only
         old = {"rule_param": "free", "gram_dim": 32, "supervised_fraction": 0., "label_seed": 0,
                "init_known": False, "curriculum": None, "bin_min_std": "0",
                "mlp_penalty": 0., "head_penalty": 0., "vp_beta_min": None, "mirror": False, "induced_classes": 0,
-               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1.,
+               "rules": None, "rate_penalty": 0., "init_true": False, "vp_own": 0., "obj_noise": None, "pp_align": False, "head_noise": 0.05, "warp": 0., "warp_scale": 2., "ref_samples": 5000, "init_from": None, "new_rule_logit": -2., "anneal_temp": 1.,
                "anneal_epochs": 10, **ck["args"]}      # checkpoints from before these options
         if {k: v for k, v in old.items() if k not in free} != {k: v for k, v in vars(args).items()
                                                                        if k not in free}:
@@ -793,12 +815,12 @@ def main():
             os.replace(args.checkpoint + ".tmp", args.checkpoint)
     model.bin_min_std = min_std_at(args.bin_min_std, 1.)
     res = {"test": evaluate(model, spec, test, args.is_eval_samples, args.k_eval, args.iterations,
-                            classes=test_cls, mirror=args.mirror)}
+                            classes=test_cls, mirror=args.mirror, ref_samples=args.ref_samples)}
     if puns:
         res["pun"] = evaluate(model, spec, puns, args.is_eval_samples, args.k_eval, args.iterations,
-                              classes=pun_cls, mirror=args.mirror)
+                              classes=pun_cls, mirror=args.mirror, ref_samples=args.ref_samples)
     for name, r in res.items():
-        print(f"{name}: IS LL/obs {r['is']:.3f}, exact {r['exact']:.3f}, span marginal error {r['span_err']:.3f}, "
+        print(f"{name}: IS LL/obs {r['is']:.3f}, {'reference' if spec.warp else 'exact'} {r['exact']:.3f}, span marginal error {r['span_err']:.3f}, "
               f"tree posterior TV {r['tree_tv']:.3f}, MAP tree accuracy {r['map_tree_acc']:.3f}, "
               f"tree coverage {r['tree_coverage']:.3f}", flush=True)
     with torch.no_grad():
