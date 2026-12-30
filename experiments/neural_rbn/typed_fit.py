@@ -236,14 +236,15 @@ def main():
         tot, n_obs, ess = 0., 0, []
         for b in range(0, len(perm), args.batch_size):
             opt.zero_grad()
-            loss, n = 0., 0
-            for i in perm[b:b + args.batch_size]:
+            batch = perm[b:b + args.batch_size]
+            n = sum(len(train[i][0]) for i in batch)
+            for i in batch:     # backward per sequence (same gradient as the batch sum; memory of one graph)
                 y, _, cls = train[i]
                 z, lw = is_bound(model, y, args.is_samples, args.k_train, args.iterations, gen, classes=cls)
-                loss, n, tot = loss - z, n + len(y), tot + z.item()
+                (-z / n).backward()
+                tot += z.item()
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
-            (loss / n).backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)
             opt.step()
             n_obs += n
