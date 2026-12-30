@@ -1,0 +1,11 @@
+rbnet.pcfg.DiscreteNonTermVar
+=============================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: DiscreteNonTermVar
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

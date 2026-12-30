@@ -1,0 +1,6 @@
+rbnet.neural.batched\_sample\_trees
+===================================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: batched_sample_trees

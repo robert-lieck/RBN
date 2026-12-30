@@ -1,0 +1,11 @@
+rbnet.pcfg.DiscretePrior
+========================
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: DiscretePrior
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

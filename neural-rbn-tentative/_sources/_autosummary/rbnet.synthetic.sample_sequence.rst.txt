@@ -1,0 +1,6 @@
+rbnet.synthetic.sample\_sequence
+================================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autofunction:: sample_sequence

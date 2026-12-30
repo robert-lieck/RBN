@@ -1,0 +1,6 @@
+rbnet.neural.resample
+=====================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: resample

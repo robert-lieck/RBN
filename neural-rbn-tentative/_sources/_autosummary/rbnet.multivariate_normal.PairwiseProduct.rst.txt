@@ -1,0 +1,11 @@
+rbnet.multivariate\_normal.PairwiseProduct
+==========================================
+
+.. currentmodule:: rbnet.multivariate_normal
+
+.. autoclass:: PairwiseProduct
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

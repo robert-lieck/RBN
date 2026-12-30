@@ -1,0 +1,11 @@
+rbnet.neural.ParticleNonTermVar
+===============================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ParticleNonTermVar
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

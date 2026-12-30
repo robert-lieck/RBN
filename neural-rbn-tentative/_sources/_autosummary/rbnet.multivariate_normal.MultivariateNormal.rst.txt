@@ -1,0 +1,11 @@
+rbnet.multivariate\_normal.MultivariateNormal
+=============================================
+
+.. currentmodule:: rbnet.multivariate_normal
+
+.. autoclass:: MultivariateNormal
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

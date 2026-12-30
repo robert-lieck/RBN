@@ -1,0 +1,44 @@
+rbnet.synthetic
+===============
+
+.. automodule:: rbnet.synthetic
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+      :toctree:
+   
+      NOISE_LEVELS
+      DATA_PARAMS
+      PRETRAINED_PARAMS
+      CPD_PENALTIES
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      cpd_hc_tree
+      hierarchical_clustering
+      load_paper_data
+      sample_sequence
+      tree_scores
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+

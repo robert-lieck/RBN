@@ -1,0 +1,6 @@
+rbnet.synthetic.DATA\_PARAMS
+============================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autodata:: DATA_PARAMS

@@ -1,0 +1,6 @@
+rbnet.synthetic.hierarchical\_clustering
+========================================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autofunction:: hierarchical_clustering

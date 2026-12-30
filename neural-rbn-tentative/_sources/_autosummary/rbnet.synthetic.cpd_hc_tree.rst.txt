@@ -1,0 +1,6 @@
+rbnet.synthetic.cpd\_hc\_tree
+=============================
+
+.. currentmodule:: rbnet.synthetic
+
+.. autofunction:: cpd_hc_tree

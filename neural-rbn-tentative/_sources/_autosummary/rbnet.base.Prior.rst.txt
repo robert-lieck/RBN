@@ -1,0 +1,11 @@
+rbnet.base.Prior
+================
+
+.. currentmodule:: rbnet.base
+
+.. autoclass:: Prior
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

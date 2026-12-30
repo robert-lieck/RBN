@@ -1,0 +1,193 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rbnet.synthetic &mdash; rbnet  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+      <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/autoclasstoc.css?v=08871587" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="rbnet.synthetic.NOISE_LEVELS" href="rbnet.synthetic.NOISE_LEVELS.html" />
+    <link rel="prev" title="rbnet.sequential.SequentialTerminalTransition" href="rbnet.sequential.SequentialTerminalTransition.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            rbnet
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../recursive_bayesian_networks.html">Recursive Bayesian Networks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gaussian_rbn.html">Gaussian RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../neural_rbn.html">Neural RBNs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../auto_examples/index.html">Gallery and Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../api_summary.html">API Summary</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="rbnet.html">rbnet</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="rbnet.base.html">rbnet.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.gaussian.html">rbnet.gaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.multivariate_normal.html">rbnet.multivariate_normal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.neural.html">rbnet.neural</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.pcfg.html">rbnet.pcfg</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.sequential.html">rbnet.sequential</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">rbnet.synthetic</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.NOISE_LEVELS.html">rbnet.synthetic.NOISE_LEVELS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.DATA_PARAMS.html">rbnet.synthetic.DATA_PARAMS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.PRETRAINED_PARAMS.html">rbnet.synthetic.PRETRAINED_PARAMS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.CPD_PENALTIES.html">rbnet.synthetic.CPD_PENALTIES</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.cpd_hc_tree.html">rbnet.synthetic.cpd_hc_tree</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.hierarchical_clustering.html">rbnet.synthetic.hierarchical_clustering</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.load_paper_data.html">rbnet.synthetic.load_paper_data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.sample_sequence.html">rbnet.synthetic.sample_sequence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rbnet.synthetic.tree_scores.html">rbnet.synthetic.tree_scores</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="rbnet.util.html">rbnet.util</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">rbnet</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../api_summary.html">API Summary</a></li>
+          <li class="breadcrumb-item"><a href="rbnet.html">rbnet</a></li>
+      <li class="breadcrumb-item active">rbnet.synthetic</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-rbnet.synthetic">
+<span id="rbnet-synthetic"></span><h1>rbnet.synthetic<a class="headerlink" href="#module-rbnet.synthetic" title="Link to this heading"></a></h1>
+<p>Synthetic data and evaluation of tree induction from the paper (<a class="reference external" href="https://arxiv.org/abs/2111.01853">Lieck &amp; Rohrmeier, 2021</a>, Section 3.1 and Appendix C.1).</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_sequence()</span></code></a> samples noisy three-dimensional time series with their ground-truth trees.</p></li>
+<li><p><a class="reference internal" href="rbnet.synthetic.PRETRAINED_PARAMS.html#rbnet.synthetic.PRETRAINED_PARAMS" title="rbnet.synthetic.PRETRAINED_PARAMS"><code class="xref py py-data docutils literal notranslate"><span class="pre">PRETRAINED_PARAMS</span></code></a> holds the parameters of the <a class="reference internal" href="rbnet.gaussian.GaussianRBN.html#rbnet.gaussian.GaussianRBN" title="rbnet.gaussian.GaussianRBN"><code class="xref py py-class docutils literal notranslate"><span class="pre">GaussianRBN</span></code></a> models trained in the
+paper (one per noise level) and <a class="reference internal" href="rbnet.synthetic.CPD_PENALTIES.html#rbnet.synthetic.CPD_PENALTIES" title="rbnet.synthetic.CPD_PENALTIES"><code class="xref py py-data docutils literal notranslate"><span class="pre">CPD_PENALTIES</span></code></a> the calibrated penalties for the change point detection
+baseline.</p></li>
+<li><p><a class="reference internal" href="rbnet.synthetic.hierarchical_clustering.html#rbnet.synthetic.hierarchical_clustering" title="rbnet.synthetic.hierarchical_clustering"><code class="xref py py-func docutils literal notranslate"><span class="pre">hierarchical_clustering()</span></code></a> and <a class="reference internal" href="rbnet.synthetic.cpd_hc_tree.html#rbnet.synthetic.cpd_hc_tree" title="rbnet.synthetic.cpd_hc_tree"><code class="xref py py-func docutils literal notranslate"><span class="pre">cpd_hc_tree()</span></code></a> implement the HC/CPD baseline.</p></li>
+<li><p><a class="reference internal" href="rbnet.synthetic.tree_scores.html#rbnet.synthetic.tree_scores" title="rbnet.synthetic.tree_scores"><code class="xref py py-func docutils literal notranslate"><span class="pre">tree_scores()</span></code></a> computes precision, recall, and F1 score of an estimated tree (or of marginal node
+probabilities) w.r.t. the ground-truth tree.</p></li>
+<li><p><a class="reference internal" href="rbnet.synthetic.load_paper_data.html#rbnet.synthetic.load_paper_data" title="rbnet.synthetic.load_paper_data"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_paper_data()</span></code></a> loads the original data sets and results from the <code class="docutils literal notranslate"><span class="pre">NeurIPS_2021_with_data</span></code> branch.</p></li>
+</ul>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.synthetic.NOISE_LEVELS.html#rbnet.synthetic.NOISE_LEVELS" title="rbnet.synthetic.NOISE_LEVELS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOISE_LEVELS</span></code></a></p></td>
+<td><p>Noise levels (standard deviation of the terminal transition) used in the paper.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.synthetic.DATA_PARAMS.html#rbnet.synthetic.DATA_PARAMS" title="rbnet.synthetic.DATA_PARAMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DATA_PARAMS</span></code></a></p></td>
+<td><p>Parameters of the data-generating model (Appendix C.1); <code class="docutils literal notranslate"><span class="pre">terminal_std</span></code> is the noise level.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.synthetic.PRETRAINED_PARAMS.html#rbnet.synthetic.PRETRAINED_PARAMS" title="rbnet.synthetic.PRETRAINED_PARAMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PRETRAINED_PARAMS</span></code></a></p></td>
+<td><p>Parameters of the RBNs trained in the paper (on 10 sequences per noise level); use as <code class="docutils literal notranslate"><span class="pre">GaussianRBN(dim=3,</span> <span class="pre">**PRETRAINED_PARAMS[noise])</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.synthetic.CPD_PENALTIES.html#rbnet.synthetic.CPD_PENALTIES" title="rbnet.synthetic.CPD_PENALTIES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CPD_PENALTIES</span></code></a></p></td>
+<td><p>Penalties for the Pelt change point detection with L2 cost (calibrated on 100 sequences per noise level).</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.synthetic.cpd_hc_tree.html#rbnet.synthetic.cpd_hc_tree" title="rbnet.synthetic.cpd_hc_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cpd_hc_tree</span></code></a>(data, noise)</p></td>
+<td><p>The HC/CPD baseline: change point detection (Pelt with L2 cost from the <code class="docutils literal notranslate"><span class="pre">ruptures</span></code> library, minimum segment length 2, penalty from <a class="reference internal" href="rbnet.synthetic.CPD_PENALTIES.html#rbnet.synthetic.CPD_PENALTIES" title="rbnet.synthetic.CPD_PENALTIES"><code class="xref py py-data docutils literal notranslate"><span class="pre">CPD_PENALTIES</span></code></a>) followed by <a class="reference internal" href="rbnet.synthetic.hierarchical_clustering.html#rbnet.synthetic.hierarchical_clustering" title="rbnet.synthetic.hierarchical_clustering"><code class="xref py py-func docutils literal notranslate"><span class="pre">hierarchical_clustering()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.synthetic.hierarchical_clustering.html#rbnet.synthetic.hierarchical_clustering" title="rbnet.synthetic.hierarchical_clustering"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hierarchical_clustering</span></code></a>(data[, change_points])</p></td>
+<td><p>Bottom-up hierarchical clustering of adjacent segments: starting from the segments defined by the change points (or single observations), successively merge the adjacent pair with the smallest Euclidean distance between their means.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.synthetic.load_paper_data.html#rbnet.synthetic.load_paper_data" title="rbnet.synthetic.load_paper_data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_paper_data</span></code></a>([name, cache_dir])</p></td>
+<td><p>Download (and cache) a file from the <code class="docutils literal notranslate"><span class="pre">src</span></code> folder of the <code class="docutils literal notranslate"><span class="pre">NeurIPS_2021_with_data</span></code> branch.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="rbnet.synthetic.sample_sequence.html#rbnet.synthetic.sample_sequence" title="rbnet.synthetic.sample_sequence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_sequence</span></code></a>(noise[, rng, max_tries])</p></td>
+<td><p>Sample a sequence from the data-generating model of the paper (Appendix C.1): a Gaussian RBN with zero prior mean, unit prior covariance, non-terminal standard deviation 0.1, the left child transposed (rolled) by zero or one step with equal probability, terminal probability 0.6 (the root always splits), and multi-terminal transitions generating <img class="math" src="../_images/math/e6fa4cedfbb8d171da78f1dffdcd4b121295d982.svg" alt="1 + \mathrm{Poisson}(5)"/> observations with standard deviation <code class="docutils literal notranslate"><span class="pre">noise</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="rbnet.synthetic.tree_scores.html#rbnet.synthetic.tree_scores" title="rbnet.synthetic.tree_scores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tree_scores</span></code></a>(actual, estimated[, n])</p></td>
+<td><p>Precision, recall, and F1 score of an estimated tree w.r.t.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rbnet.sequential.SequentialTerminalTransition.html" class="btn btn-neutral float-left" title="rbnet.sequential.SequentialTerminalTransition" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rbnet.synthetic.NOISE_LEVELS.html" class="btn btn-neutral float-right" title="rbnet.synthetic.NOISE_LEVELS" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021, Robert Lieck.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

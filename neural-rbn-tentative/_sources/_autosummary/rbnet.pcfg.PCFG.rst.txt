@@ -1,0 +1,11 @@
+rbnet.pcfg.PCFG
+===============
+
+.. currentmodule:: rbnet.pcfg
+
+.. autoclass:: PCFG
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

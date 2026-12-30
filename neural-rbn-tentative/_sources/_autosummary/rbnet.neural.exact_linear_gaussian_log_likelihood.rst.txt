@@ -1,0 +1,6 @@
+rbnet.neural.exact\_linear\_gaussian\_log\_likelihood
+=====================================================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: exact_linear_gaussian_log_likelihood

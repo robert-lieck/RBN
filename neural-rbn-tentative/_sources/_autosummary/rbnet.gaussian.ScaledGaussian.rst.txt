@@ -1,0 +1,11 @@
+rbnet.gaussian.ScaledGaussian
+=============================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: ScaledGaussian
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

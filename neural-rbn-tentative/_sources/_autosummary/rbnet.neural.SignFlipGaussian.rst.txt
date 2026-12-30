@@ -1,0 +1,11 @@
+rbnet.neural.SignFlipGaussian
+=============================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: SignFlipGaussian
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

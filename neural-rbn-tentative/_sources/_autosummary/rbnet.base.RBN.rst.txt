@@ -1,0 +1,11 @@
+rbnet.base.RBN
+==============
+
+.. currentmodule:: rbnet.base
+
+.. autoclass:: RBN
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

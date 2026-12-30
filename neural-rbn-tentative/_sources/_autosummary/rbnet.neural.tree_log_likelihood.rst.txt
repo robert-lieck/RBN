@@ -1,0 +1,6 @@
+rbnet.neural.tree\_log\_likelihood
+==================================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: tree_log_likelihood

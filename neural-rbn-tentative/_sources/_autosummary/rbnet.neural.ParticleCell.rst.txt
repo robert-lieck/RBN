@@ -1,0 +1,11 @@
+rbnet.neural.ParticleCell
+=========================
+
+.. currentmodule:: rbnet.neural
+
+.. autoclass:: ParticleCell
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

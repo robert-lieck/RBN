@@ -1,0 +1,6 @@
+rbnet.neural.tree\_span
+=======================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: tree_span

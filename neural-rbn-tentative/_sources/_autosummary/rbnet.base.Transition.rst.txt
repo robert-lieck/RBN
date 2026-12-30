@@ -1,0 +1,11 @@
+rbnet.base.Transition
+=====================
+
+.. currentmodule:: rbnet.base
+
+.. autoclass:: Transition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::

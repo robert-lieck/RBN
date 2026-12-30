@@ -1,0 +1,6 @@
+rbnet.neural.batched\_resample
+==============================
+
+.. currentmodule:: rbnet.neural
+
+.. autofunction:: batched_resample

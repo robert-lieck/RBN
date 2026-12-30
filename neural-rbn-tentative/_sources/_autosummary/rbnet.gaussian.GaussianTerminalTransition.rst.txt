@@ -1,0 +1,11 @@
+rbnet.gaussian.GaussianTerminalTransition
+=========================================
+
+.. currentmodule:: rbnet.gaussian
+
+.. autoclass:: GaussianTerminalTransition
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+   .. autoclasstoc::
