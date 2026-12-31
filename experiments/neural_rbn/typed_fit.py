@@ -237,6 +237,7 @@ def main():
         for b in range(0, len(perm), args.batch_size):
             opt.zero_grad()
             batch = perm[b:b + args.batch_size]
+            batch_gen_state = gen.get_state()
             n = sum(len(train[i][0]) for i in batch)
             for i in batch:     # backward per sequence (same gradient as the batch sum; memory of one graph)
                 y, _, cls = train[i]
@@ -254,7 +255,13 @@ def main():
                 tot += z.item()
                 w = torch.softmax(lw.detach(), 0)
                 ess.append(float(1 / (w ** 2).sum() / len(w)))
-            torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)
+            norm = torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)
+            if not torch.isfinite(norm):    # stop before the step writes NaN into every parameter
+                if args.checkpoint:
+                    torch.save({"model": model.state_dict(), "epoch": epoch, "batch": batch, "gen": batch_gen_state,
+                                "args": vars(args)}, args.checkpoint + ".nanbatch")
+                raise FloatingPointError(f"non-finite gradient in epoch {epoch}, batch {b // args.batch_size} "
+                                         f"(sequences {batch})")
             opt.step()
             n_obs += n
         hist.append(tot / n_obs)
