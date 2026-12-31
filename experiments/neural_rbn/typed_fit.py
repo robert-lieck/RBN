@@ -240,7 +240,16 @@ def main():
             n = sum(len(train[i][0]) for i in batch)
             for i in batch:     # backward per sequence (same gradient as the batch sum; memory of one graph)
                 y, _, cls = train[i]
-                z, lw = is_bound(model, y, args.is_samples, args.k_train, args.iterations, gen, classes=cls)
+                gen_state = gen.get_state()
+                try:
+                    z, lw = is_bound(model, y, args.is_samples, args.k_train, args.iterations, gen, classes=cls)
+                except Exception:
+                    if args.checkpoint:     # keep the failing state for diagnosis
+                        torch.save({"model": model.state_dict(), "epoch": epoch, "index": i, "gen": gen_state,
+                                    "args": vars(args)},
+                                   args.checkpoint + ".fail")
+                    print(f"failed on training sequence {i} (length {len(y)}) in epoch {epoch}", flush=True)
+                    raise
                 (-z / n).backward()
                 tot += z.item()
                 w = torch.softmax(lw.detach(), 0)
