@@ -12,32 +12,92 @@ Two rule parameterisations:
 The inside pass is batched over sentences of equal length and over all spans of equal width. Span marginals and the
 best tree are obtained as gradients of the (sum or max) partition function with respect to zero-valued span scores.
 """
+import math
+
 import torch
 from torch import nn
 
+def _shifted_product(x, m, w, log_w=None, chunk=2 ** 26):
+    """``log(exp(x - m) @ w) + m``; with ``log_w`` (double precision), entries too small to be accurate are
+    recomputed exactly."""
+    out = (torch.exp(x - m) @ w).clamp_min(torch.finfo(x.dtype).tiny).log() + m
+    return out if log_w is None else _exact_low(out, x, m, log_w, chunk)
+
+
+def _exact_low(out, x, m, log_w, chunk):
+    """Replace the entries of ``out`` that are too far below the shift ``m`` by an exact ``logsumexp``."""
+    low = (out - m).detach() < .5 * math.log(torch.finfo(x.dtype).tiny)
+    if not low.any():
+        return out
+    idx = low.nonzero(as_tuple=True)
+    step = max(1, chunk // x.shape[-1])
+    batched = log_w.dim() == 3
+    exact = torch.cat([torch.logsumexp(
+        x[tuple(i[k:k + step] for i in idx[:-1])]
+        + (log_w[idx[0][k:k + step], idx[-1][k:k + step]] if batched else log_w[idx[-1][k:k + step]]), -1)
+        for k in range(0, idx[0].numel(), step)])
+    return out.index_put(idx, exact)
+
+
+class Weights:
+    """Log weights ``(A, S)`` or ``(batch, A, S)`` for :func:`combine`, with their exponentials computed once (per
+    inside pass) instead of once per call."""
+
+    def __init__(self, log_w):
+        self.log_w, self._w, self._log_w64, self._w64 = log_w, None, None, None
+
+    @property
+    def w(self):
+        if self._w is None:
+            self._w = self.log_w.exp().transpose(-1, -2)
+        return self._w
+
+    @property
+    def log_w64(self):
+        if self._log_w64 is None:
+            self._log_w64 = self.log_w.double()
+        return self._log_w64
+
+    @property
+    def w64(self):
+        if self._w64 is None:
+            self._w64 = self.log_w64.exp().transpose(-1, -2)
+        return self._w64
+
+
 def combine(x, log_w, maximise=False, chunk=2 ** 26):
     """``out[..., a] = log sum_s exp(x[..., s] + log_w[a, s])`` (or the max over ``s``) for finite ``x`` of shape
-    ``(batch, ..., S)`` with at least three dimensions and ``log_w`` of shape ``(A, S)`` or ``(batch, A, S)``.
+    ``(batch, ..., S)`` with at least three dimensions and ``log_w`` of shape ``(A, S)`` or ``(batch, A, S)``, given
+    as a tensor or as :class:`Weights`.
 
-    The sum is a matrix product of exponentials shifted by the largest entry of ``x``; entries that are too small
-    relative to that shift to be accurate are recomputed exactly."""
+    The sum is a matrix product of exponentials shifted by the largest entry of ``x``. Rows with entries too small
+    relative to that shift to be accurate are recomputed in double precision, and what is too small even there by an
+    exact ``logsumexp``."""
+    cache = log_w if isinstance(log_w, Weights) else Weights(log_w)
+    log_w = cache.log_w
     batched = log_w.dim() == 3
     if not maximise:
         m = x.max(-1, keepdim=True).values
-        w = log_w.exp().transpose(-1, -2)
+        w = cache.w
         if batched:  # matrix product over the last two dimensions of x
             w = w.reshape(w.shape[0], *([1] * (x.dim() - 3)), *w.shape[1:])
-        prod = torch.exp(x - m) @ w
-        out = prod.clamp_min(torch.finfo(x.dtype).tiny).log() + m
-        low = prod < torch.finfo(x.dtype).tiny ** .5  # no cancellation: only underflowing terms lose accuracy
-        if low.any():
-            idx = low.nonzero(as_tuple=True)
-            step = max(1, chunk // x.shape[-1])
-            exact = torch.cat([torch.logsumexp(
-                x[tuple(i[k:k + step] for i in idx[:-1])]
-                + (log_w[idx[0][k:k + step], idx[-1][k:k + step]] if batched else log_w[idx[-1][k:k + step]]), -1)
-                for k in range(0, idx[0].numel(), step)])
-            out = out.index_put(idx, exact)
+        out = _shifted_product(x, m, w)
+        if x.dtype != torch.double:
+            flag = ((out - m).detach() < .5 * math.log(torch.finfo(x.dtype).tiny)).any(-1)
+            if flag.any():
+                if batched:  # whole batch elements that have such rows: memory 2 * (x + log_w)
+                    sel = flag.flatten(1).any(1).nonzero(as_tuple=True)[0]
+                    w64 = cache.w64[sel]
+                    w64 = w64.reshape(w64.shape[0], *([1] * (x.dim() - 3)), *w64.shape[1:])
+                    redo = _shifted_product(x[sel].double(), m[sel].double(), w64, cache.log_w64[sel], chunk)
+                    sub = flag[sel].nonzero(as_tuple=True)
+                    out = out.index_put((sel[sub[0]], *sub[1:]), redo[sub].to(x.dtype))
+                else:
+                    rows = flag.nonzero(as_tuple=True)
+                    redo = _shifted_product(x[rows].double(), m[rows].double(), cache.w64, cache.log_w64, chunk)
+                    out = out.index_put(rows, redo.to(x.dtype))
+        else:
+            out = _exact_low(out, x, m, log_w, chunk)
         return out
     if batched:
         log_w = log_w.reshape(log_w.shape[0], *([1] * (x.dim() - 2)), *log_w.shape[1:])
@@ -68,15 +128,22 @@ def inside(term, rules, root, span_scores=None, maximise=False):
     def reduce(x, dim):
         return x.max(dim).values if maximise else torch.logsumexp(x, dim)
 
-    def block(r, lo_l, hi_l, lo_r, hi_r):
-        return r[..., lo_l:hi_l, lo_r:hi_r].flatten(-2)
+    blocks = {}
+
+    def block(r, *key):
+        if key not in blocks:
+            lo_l, hi_l, lo_r, hi_r = key
+            blocks[key] = Weights(r[..., lo_l:hi_l, lo_r:hi_r].flatten(-2))
+        return blocks[key]
 
     s = n_nt + n_t
     if independent:
         left, right = rules
+        lex_l, lex_r, phr_l, phr_r = (Weights(r) for r in (left[..., n_nt:], right[..., n_nt:],
+                                                           left[..., :n_nt], right[..., :n_nt]))
         # messages from a child span to its parent type, for a left child and for a right child
-        msg_l = {1: combine(term, left[..., n_nt:], maximise)}
-        msg_r = {1: combine(term, right[..., n_nt:], maximise)}
+        msg_l = {1: combine(term, lex_l, maximise)}
+        msg_r = {1: combine(term, lex_r, maximise)}
     else:
         diag = {1: term}
     beta = None
@@ -104,8 +171,8 @@ def inside(term, rules, root, span_scores=None, maximise=False):
             beta = beta + span_scores[:, i, i + w].unsqueeze(-1)
         if independent:
             if w < n:
-                msg_l[w] = combine(beta, left[..., :n_nt], maximise)
-                msg_r[w] = combine(beta, right[..., :n_nt], maximise)
+                msg_l[w] = combine(beta, phr_l, maximise)
+                msg_r[w] = combine(beta, phr_r, maximise)
         else:
             diag[w] = beta
     return reduce(beta[:, 0] + root, -1)
