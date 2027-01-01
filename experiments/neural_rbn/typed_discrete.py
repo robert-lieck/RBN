@@ -156,69 +156,106 @@ class Residual(nn.Module):
         return self.net(x) + x
 
 
-def mlp(dim, out):
-    return nn.Sequential(nn.Linear(dim, dim), Residual(dim), Residual(dim), nn.Linear(dim, out))
+def mlp(dim, out, extra=0):
+    return nn.Sequential(nn.Linear(dim + extra, dim), Residual(dim), Residual(dim), nn.Linear(dim, out))
 
 
 class DiscreteTypedRBN(nn.Module):
     """
-    Typed RBN with ``n_phrasal`` splitting types and ``n_lexical`` word-emitting types and no continuous latents. All
-    probabilities are computed from type embeddings (Kim et al. 2019): the emission and root distributions by residual
-    networks, the rules by a linear map of the parent embedding (``rules="full"``) or by one network per child side
-    scored against child embeddings (``rules="independent"``).
+    Typed RBN with ``n_phrasal`` splitting types and ``n_lexical`` word-emitting types and no continuous latents at
+    the nodes. All probabilities are computed from type embeddings (Kim et al. 2019): the emission and root
+    distributions by residual networks, the rules by a linear map of the parent embedding (``rules="full"``) or by
+    one network per child side scored against child embeddings (``rules="independent"``).
+
+    With ``latent_dim > 0`` the sentence has one continuous latent with a standard normal prior, which is appended
+    to the type embeddings, so all nodes share it (the compound PCFG of Kim et al.). It is inferred by an amortised
+    Gaussian posterior (a bidirectional LSTM over the words with max pooling), and the model returns the evidence
+    lower bound instead of the log likelihood.
     """
 
-    def __init__(self, vocab, n_phrasal=30, n_lexical=60, dim=256, rules="full"):
+    def __init__(self, vocab, n_phrasal=30, n_lexical=60, dim=256, rules="full", latent_dim=0, encoder_dim=512):
         super().__init__()
         if rules not in ("full", "independent"):
             raise ValueError(f"unknown rule parameterisation '{rules}'")
         self.vocab, self.n_phrasal, self.n_lexical, self.rules = vocab, n_phrasal, n_lexical, rules
+        self.latent_dim = latent_dim
         s = n_phrasal + n_lexical
         self.lexical = nn.Parameter(torch.randn(n_lexical, dim))
         self.phrasal = nn.Parameter(torch.randn(n_phrasal, dim))
         self.start = nn.Parameter(torch.randn(1, dim))
-        self.emit = mlp(dim, vocab)
-        self.root = mlp(dim, n_phrasal)
+        self.emit = mlp(dim, vocab, latent_dim)
+        self.root = mlp(dim, n_phrasal, latent_dim)
         if rules == "full":
-            self.rule = nn.Linear(dim, s * s)
+            self.rule = nn.Linear(dim + latent_dim, s * s)
         else:
-            self.left = nn.Sequential(nn.Linear(dim, dim), Residual(dim))
-            self.right = nn.Sequential(nn.Linear(dim, dim), Residual(dim))
+            self.left = nn.Sequential(nn.Linear(dim + latent_dim, dim), Residual(dim))
+            self.right = nn.Sequential(nn.Linear(dim + latent_dim, dim), Residual(dim))
             self.child = nn.Parameter(torch.randn(s, dim))
+        if latent_dim:
+            self.word = nn.Embedding(vocab, encoder_dim)
+            self.lstm = nn.LSTM(encoder_dim, encoder_dim, bidirectional=True, batch_first=True)
+            self.posterior = nn.Linear(2 * encoder_dim, 2 * latent_dim)
         for p in self.parameters():
             if p.dim() > 1:
                 nn.init.xavier_uniform_(p)
 
-    def grammar(self):
-        """Log probabilities: emissions ``(T, V)``, rules (see :func:`inside`) and root ``(NT,)``."""
+    def grammar(self, z=None):
+        """Log probabilities: emissions ``(T, V)``, rules (see :func:`inside`) and root ``(NT,)``; with a leading
+        batch dimension for a ``(batch, latent_dim)`` sentence latent ``z``."""
         s = self.n_phrasal + self.n_lexical
-        emit = self.emit(self.lexical).log_softmax(-1)
-        root = self.root(self.start).log_softmax(-1).squeeze(0)
+        lexical, phrasal, start = self.lexical, self.phrasal, self.start
+        if self.latent_dim:
+            if z is None:
+                raise ValueError("a model with a sentence latent needs its value")
+
+            def with_latent(e):
+                return torch.cat([e.expand(z.shape[0], *e.shape), z.unsqueeze(1).expand(-1, e.shape[0], -1)], -1)
+            lexical, phrasal, start = with_latent(lexical), with_latent(phrasal), with_latent(start)
+        emit = self.emit(lexical).log_softmax(-1)
+        root = self.root(start).log_softmax(-1).squeeze(-2)
         if self.rules == "full":
-            rules = self.rule(self.phrasal).log_softmax(-1).view(self.n_phrasal, s, s)
+            rules = self.rule(phrasal).log_softmax(-1).unflatten(-1, (s, s))
         else:
-            rules = ((self.left(self.phrasal) @ self.child.T).log_softmax(-1),
-                     (self.right(self.phrasal) @ self.child.T).log_softmax(-1))
+            rules = ((self.left(phrasal) @ self.child.T).log_softmax(-1),
+                     (self.right(phrasal) @ self.child.T).log_softmax(-1))
         return emit, rules, root
 
-    def charts(self, words):
-        emit, rules, root = self.grammar()
-        return emit.T[words], rules, root
+    def infer(self, words):
+        """Mean and log variance ``(batch, latent_dim)`` of the approximate posterior of the sentence latent."""
+        hidden, _ = self.lstm(self.word(words))
+        return self.posterior(hidden.max(1).values).chunk(2, -1)
+
+    def charts(self, words, sample=False):
+        """Word scores, rules and root for :func:`inside`, and the KL divergence ``(batch,)`` of the approximate
+        posterior of the sentence latent from its prior. The latent is sampled or set to the posterior mean."""
+        if not self.latent_dim:
+            emit, rules, root = self.grammar()
+            return emit.T[words], rules, root, torch.zeros(words.shape[0], device=words.device)
+        mean, log_var = self.infer(words)
+        kl = -.5 * (log_var - mean ** 2 - log_var.exp() + 1).sum(-1)
+        z = mean + (.5 * log_var).exp() * torch.randn_like(mean) if sample else mean
+        emit, rules, root = self.grammar(z)
+        term = emit.gather(-1, words.unsqueeze(1).expand(-1, self.n_lexical, -1)).transpose(1, 2)
+        return term, rules, root, kl
 
     def forward(self, words):
-        """Log likelihood ``(batch,)`` of a ``(batch, n)`` tensor of word indices."""
-        return inside(*self.charts(words))
+        """Log likelihood ``(batch,)`` of a ``(batch, n)`` tensor of word indices. With a sentence latent it is
+        replaced by a single-sample evidence lower bound in training mode and, in evaluation mode, by the same
+        expression with the latent at its posterior mean (as in Kim et al.'s evaluation; not a bound)."""
+        term, rules, root, kl = self.charts(words, sample=self.training)
+        return inside(term, rules, root) - kl
 
     @torch.no_grad()
     def parse(self, words, method="viterbi"):
-        """Log likelihood and predicted spans (width >= 2, end exclusive) for each sentence: the best tree
-        (``"viterbi"``) or the tree with the largest summed span marginals (``"mbr"``)."""
-        term, rules, root = self.charts(words)
+        """Log likelihood (as :meth:`forward` in evaluation mode) and predicted spans
+        (width >= 2, end exclusive) for each sentence: the best tree (``"viterbi"``) or the tree with the largest
+        summed span marginals (``"mbr"``)."""
+        term, rules, root, kl = self.charts(words)
         if method == "mbr":
             z, marg = span_marginals(term, rules, root)
-            return z, mbr_trees(marg)
+            return z - kl, mbr_trees(marg)
         if method != "viterbi":
             raise ValueError(f"unknown decoding method '{method}'")
         z = inside(term, rules, root)
         _, best = span_marginals(term, rules, root, maximise=True)
-        return z, [{(i, j) for i, j in (best[b] > 0.5).nonzero().tolist()} for b in range(best.shape[0])]
+        return z - kl, [{(i, j) for i, j in (best[b] > 0.5).nonzero().tolist()} for b in range(best.shape[0])]

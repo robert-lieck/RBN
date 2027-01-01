@@ -1,5 +1,5 @@
 """
-Unsupervised grammar induction with the typed RBN without continuous latents (:mod:`typed_discrete`), following the
+Unsupervised grammar induction with the typed RBN with discrete nodes (:mod:`typed_discrete`), following the
 training and evaluation protocol of Kim et al. (2019): batches of equal-length sentences, a length curriculum, Adam,
 and unlabelled sentence-level F1 of the predicted binary tree against the gold constituents.
 
@@ -173,12 +173,23 @@ class Score:
 
 def evaluate(model, data, device, method="viterbi", batch_size=16, max_len=None):
     """Perplexity (counting an end-of-sentence token per sentence, as in Kim et al.), log likelihood per sentence and
-    F1 of the predicted trees and of the left- and right-branching baselines."""
+    F1 of the predicted trees and of the left- and right-branching baselines.
+
+    For a model with a sentence latent, the trees use its posterior mean, ``ll`` and ``ppl`` are a single-sample
+    evidence lower bound and the corresponding upper bound on perplexity, ``ppl_mean`` is the (unbounded) value with
+    the latent at its posterior mean, and ``kl`` is the KL divergence per sentence."""
     model.eval()
     scores = {k: Score() for k in ("model", "left", "right")}
-    ll = words = count = 0
+    latent = getattr(model, "latent_dim", 0)
+    ll = ll_mean = kl_sum = words = count = 0
     for ids, batch in batches(data, batch_size, max_len):
         z, trees = model.parse(ids.to(device), method)
+        ll_mean += z.sum().item()
+        if latent:
+            with torch.no_grad():
+                term, rules, root, kl = model.charts(ids.to(device), sample=True)
+                z = inside(term, rules, root) - kl
+            kl_sum += kl.sum().item()
         ll += z.sum().item()
         words += ids.numel() + len(batch)
         count += len(batch)
@@ -189,6 +200,8 @@ def evaluate(model, data, device, method="viterbi", batch_size=16, max_len=None)
             scores["right"].add(branching(n, True), gold)
     model.train()
     out = dict(ll=ll / max(count, 1), ppl=math.exp(-ll / max(words, 1)), n=count)
+    if latent:
+        out.update(ppl_mean=math.exp(-ll_mean / max(words, 1)), kl=kl_sum / max(count, 1))
     for k, score in scores.items():
         out.update({f"{k}_{name}": value for name, value in score.result().items()})
     return out
@@ -221,7 +234,8 @@ def save(state, path):
 
 
 def fmt(result):
-    return (f"ll {result['ll']:.3f} ppl {result['ppl']:.2f} F1 {100 * result['model_sentence_f1']:.1f} "
+    latent = f" (at the mean {result['ppl_mean']:.2f}; KL {result['kl']:.3f})" if "kl" in result else ""
+    return (f"ll {result['ll']:.3f} ppl {result['ppl']:.2f}{latent} F1 {100 * result['model_sentence_f1']:.1f} "
             f"(corpus {100 * result['model_corpus_f1']:.1f}; left {100 * result['left_sentence_f1']:.1f}, "
             f"right {100 * result['right_sentence_f1']:.1f}; {result['n']} sentences)")
 
@@ -241,6 +255,7 @@ def main():
     parser.add_argument("--n-lexical", type=int, default=60)
     parser.add_argument("--dim", type=int, default=256)
     parser.add_argument("--rules", choices=["full", "independent"], default="full")
+    parser.add_argument("--latent-dim", type=int, default=0, help="dimension of the sentence latent (0: none)")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -274,24 +289,29 @@ def main():
                   flush=True)
 
     torch.manual_seed(args.seed)
-    model = DiscreteTypedRBN(len(vocab), args.n_phrasal, args.n_lexical, args.dim, args.rules).to(args.device)
+    model = DiscreteTypedRBN(len(vocab), args.n_phrasal, args.n_lexical, args.dim, args.rules,
+                             args.latent_dim).to(args.device)
     optimiser = torch.optim.Adam(model.parameters(), lr=args.lr, betas=tuple(args.betas))
     generator = torch.Generator().manual_seed(args.seed)
     epoch, best = 0, dict(ppl=float("inf"))
     state = None
     if args.checkpoint:
         try:
-            state = torch.load(args.checkpoint, map_location=args.device, weights_only=False)
+            state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
         except FileNotFoundError:
             pass
     if state is not None:
         free = {"epochs", "checkpoint", "device", "print_every", "path"}
-        changed = sorted(k for k, v in vars(args).items() if k not in free and state["args"].get(k, v) != v)
+        changed = sorted(k for k, v in vars(args).items() if k not in free and state["args"].get(k, parser.get_default(k)) != v)
         if changed:
             raise ValueError(f"the checkpoint was written with different values of {changed}")
         model.load_state_dict(state["model"])
         optimiser.load_state_dict(state["optimiser"])
         generator.set_state(state["generator"])
+        if "rng" in state:
+            torch.set_rng_state(state["rng"])
+        if state.get("cuda_rng") is not None and len(state["cuda_rng"]) == torch.cuda.device_count():
+            torch.cuda.set_rng_state_all(state["cuda_rng"])
         epoch, best = state["epoch"], state["best"]
         if "epoch" in best:  # the best model is written after the checkpoint and may be missing or older
             try:
@@ -329,6 +349,8 @@ def main():
             best = dict(result, epoch=epoch)
         if args.checkpoint:
             save(dict(model=model.state_dict(), optimiser=optimiser.state_dict(), generator=generator.get_state(),
+                      rng=torch.get_rng_state(),
+                      cuda_rng=torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
                       epoch=epoch, best=best, args=vars(args), vocab=vocab), args.checkpoint)
             if improved:
                 save(dict(model=model.state_dict(), args=vars(args), vocab=vocab, dev=result, epoch=epoch),

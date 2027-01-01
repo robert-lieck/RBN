@@ -226,3 +226,62 @@ class TestCombine(TestCase):
                     for a, b in zip(torch.autograd.grad(out.sum(), (x, w)),
                                     torch.autograd.grad(expected.sum(), (x, w))):
                         self.assertTrue(torch.allclose(a, b, atol=1e-4))
+
+
+class TestSentenceLatent(TestCase):
+
+    def test_model(self):
+        torch.manual_seed(0)
+        words = torch.tensor([[0, 3, 1, 4, 2, 2], [4, 4, 0, 1, 3, 0]])
+        for rules in ("full", "independent"):
+            model = DiscreteTypedRBN(5, n_phrasal=3, n_lexical=4, dim=8, rules=rules, latent_dim=2, encoder_dim=6)
+            with torch.no_grad():
+                model.posterior.bias.add_(torch.tensor([.5, -.3, -1., .4]))
+            with self.assertRaises(ValueError):
+                model.grammar()
+            # normalised distributions that depend on the latent
+            first, second = model.grammar(torch.randn(2, 2)), model.grammar(torch.randn(2, 2))
+            emit, r, root = first
+            self.assertEqual(emit.shape, (2, 4, 5))
+            self.assertEqual(root.shape, (2, 3))
+            self.assertTrue(torch.allclose(emit.exp().sum(-1), torch.ones(2, 4), atol=1e-5))
+            self.assertTrue(torch.allclose(root.exp().sum(-1), torch.ones(2), atol=1e-5))
+            for side in (r if rules == "independent" else (r.flatten(-2),)):
+                self.assertTrue(torch.allclose(side.exp().sum(-1), torch.ones(2, 3), atol=1e-5))
+            flat = [lambda g: g[0], lambda g: g[2], lambda g: g[1][0] if rules == "independent" else g[1],
+                    lambda g: g[1][-1]]
+            for part in flat:
+                self.assertFalse(torch.allclose(part(first), part(second), atol=1e-4))
+            # posterior, KL and word scores
+            mean, log_var = model.infer(words)
+            std = (.5 * log_var).exp()
+            term, r, root, kl = model.charts(words)
+            normal = torch.distributions.Normal
+            expected = torch.distributions.kl_divergence(normal(mean, std), normal(0., 1.)).sum(-1)
+            self.assertTrue(torch.allclose(kl, expected, atol=1e-6))
+            for b in range(2):  # each sentence has its own grammar
+                own = model.grammar(mean)[0][b]
+                self.assertTrue(torch.allclose(term[b], own.T[words[b]], atol=1e-6))
+                alone = model.charts(words[b:b + 1])
+                self.assertTrue(torch.allclose(inside(term, r, root)[b], inside(*alone[:3])[0], atol=1e-5))
+            # training mode: a sampled bound
+            model.train()
+            torch.manual_seed(1)
+            bound = model(words)
+            torch.manual_seed(1)
+            z = mean + std * torch.randn_like(mean)
+            emit, r_z, root_z = model.grammar(z)
+            term_z = torch.stack([emit[b].T[words[b]] for b in range(2)])
+            self.assertTrue(torch.allclose(bound, inside(term_z, r_z, root_z) - kl, atol=1e-5))
+            self.assertFalse(torch.allclose(bound, model(words), atol=1e-6))
+            bound.sum().backward()
+            self.assertTrue(all(torch.isfinite(p.grad).all() for p in model.parameters()))
+            # parsing uses the mean in either mode; evaluation mode scores at the mean
+            at_mean = inside(term, r, root) - kl
+            for method in ("viterbi", "mbr"):
+                value, trees = model.parse(words, method)
+                self.assertTrue(torch.allclose(value, at_mean, atol=1e-5))
+                self.assertTrue(all(len(tree) == 5 for tree in trees))
+            model.eval()
+            self.assertTrue(torch.allclose(model(words), at_mean, atol=1e-5))
+            self.assertTrue(torch.allclose(model.parse(words)[0], at_mean, atol=1e-5))
