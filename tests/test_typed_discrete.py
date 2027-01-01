@@ -126,6 +126,10 @@ class TestTypedDiscrete(TestCase):
             self.assertTrue(torch.allclose(root.exp().sum(), torch.ones(()), atol=1e-5))
             if rules == "full":
                 self.assertTrue(torch.allclose(r.exp().sum((1, 2)), torch.ones(3), atol=1e-5))
+            else:
+                for side in r:
+                    self.assertEqual(side.shape, (3, 7))
+                    self.assertTrue(torch.allclose(side.exp().sum(-1), torch.ones(3), atol=1e-5))
             ll = model(self.words)
             self.assertEqual(ll.shape, (2,))
             ll.sum().backward()
@@ -233,7 +237,9 @@ class TestSentenceLatent(TestCase):
     def test_model(self):
         torch.manual_seed(0)
         words = torch.tensor([[0, 3, 1, 4, 2, 2], [4, 4, 0, 1, 3, 0]])
-        for rules in ("full", "independent"):
+        with self.assertRaises(ValueError):
+            DiscreteTypedRBN(5, rules="independent", latent_dim=2)
+        for rules in ("full",):
             model = DiscreteTypedRBN(5, n_phrasal=3, n_lexical=4, dim=8, rules=rules, latent_dim=2, encoder_dim=6)
             with torch.no_grad():
                 model.posterior.bias.add_(torch.tensor([.5, -.3, -1., .4]))

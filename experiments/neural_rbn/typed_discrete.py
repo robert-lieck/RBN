@@ -231,8 +231,11 @@ class DiscreteTypedRBN(nn.Module):
     """
     Typed RBN with ``n_phrasal`` splitting types and ``n_lexical`` word-emitting types and no continuous latents at
     the nodes. All probabilities are computed from type embeddings (Kim et al. 2019): the emission and root
-    distributions by residual networks, the rules by a linear map of the parent embedding (``rules="full"``) or by
-    one network per child side scored against child embeddings (``rules="independent"``).
+    distributions by residual networks and the rules by a linear map of the parent embedding (``rules="full"``).
+    With ``rules="independent"`` the parameterisation is that of Liu et al. (2023): one embedding per type, shared
+    by its roles as parent and as child; the two child distributions are inner products of transformed child and
+    parent embeddings, the root distribution an inner product with a start embedding, and the emissions an inner
+    product of transformed type embeddings with word embeddings.
 
     With ``latent_dim > 0`` the sentence has one continuous latent with a standard normal prior, which is appended
     to the type embeddings, so all nodes share it (the compound PCFG of Kim et al.). It is inferred by an amortised
@@ -247,17 +250,22 @@ class DiscreteTypedRBN(nn.Module):
         self.vocab, self.n_phrasal, self.n_lexical, self.rules = vocab, n_phrasal, n_lexical, rules
         self.latent_dim = latent_dim
         s = n_phrasal + n_lexical
-        self.lexical = nn.Parameter(torch.randn(n_lexical, dim))
-        self.phrasal = nn.Parameter(torch.randn(n_phrasal, dim))
         self.start = nn.Parameter(torch.randn(1, dim))
-        self.emit = mlp(dim, vocab, latent_dim)
-        self.root = mlp(dim, n_phrasal, latent_dim)
         if rules == "full":
+            self.lexical = nn.Parameter(torch.randn(n_lexical, dim))
+            self.phrasal = nn.Parameter(torch.randn(n_phrasal, dim))
+            self.emit = mlp(dim, vocab, latent_dim)
+            self.root = mlp(dim, n_phrasal, latent_dim)
             self.rule = nn.Linear(dim + latent_dim, s * s)
         else:
-            self.left = nn.Sequential(nn.Linear(dim + latent_dim, dim), Residual(dim))
-            self.right = nn.Sequential(nn.Linear(dim + latent_dim, dim), Residual(dim))
-            self.child = nn.Parameter(torch.randn(s, dim))
+            if latent_dim:
+                raise ValueError("the sentence latent is only available with rules='full'")
+            self.types = nn.Parameter(torch.randn(s, dim))  # phrasal types first
+            self.words = nn.Parameter(torch.randn(dim, vocab))
+            self.emit = nn.Sequential(nn.Linear(dim, dim), Residual(dim), Residual(dim), Residual(dim))
+            self.left = nn.Sequential(nn.Linear(dim, dim), nn.ReLU())
+            self.right = nn.Sequential(nn.Linear(dim, dim), nn.ReLU())
+            self.parent = nn.Sequential(nn.Linear(dim, dim), nn.ReLU())
         if latent_dim:
             self.word = nn.Embedding(vocab, encoder_dim)
             self.lstm = nn.LSTM(encoder_dim, encoder_dim, bidirectional=True, batch_first=True)
@@ -270,6 +278,14 @@ class DiscreteTypedRBN(nn.Module):
         """Log probabilities: emissions ``(T, V)``, rules (see :func:`inside`) and root ``(NT,)``; with a leading
         batch dimension for a ``(batch, latent_dim)`` sentence latent ``z``."""
         s = self.n_phrasal + self.n_lexical
+        if self.rules == "independent":
+            phrasal, lexical = self.types[:self.n_phrasal], self.types[self.n_phrasal:]
+            emit = ((self.emit(lexical) + lexical) @ self.words).log_softmax(-1)
+            root = (self.start @ phrasal.T).log_softmax(-1).squeeze(0)
+            parent = self.parent(phrasal) + phrasal
+            rules = ((parent @ (self.left(self.types) + self.types).T).log_softmax(-1),
+                     (parent @ (self.right(self.types) + self.types).T).log_softmax(-1))
+            return emit, rules, root
         lexical, phrasal, start = self.lexical, self.phrasal, self.start
         if self.latent_dim:
             if z is None:
@@ -280,11 +296,7 @@ class DiscreteTypedRBN(nn.Module):
             lexical, phrasal, start = with_latent(lexical), with_latent(phrasal), with_latent(start)
         emit = self.emit(lexical).log_softmax(-1)
         root = self.root(start).log_softmax(-1).squeeze(-2)
-        if self.rules == "full":
-            rules = self.rule(phrasal).log_softmax(-1).unflatten(-1, (s, s))
-        else:
-            rules = ((self.left(phrasal) @ self.child.T).log_softmax(-1),
-                     (self.right(phrasal) @ self.child.T).log_softmax(-1))
+        rules = self.rule(phrasal).log_softmax(-1).unflatten(-1, (s, s))
         return emit, rules, root
 
     def infer(self, words):

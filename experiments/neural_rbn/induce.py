@@ -1,7 +1,9 @@
 """
 Unsupervised grammar induction with the typed RBN with discrete nodes (:mod:`typed_discrete`), following the
 training and evaluation protocol of Kim et al. (2019): batches of equal-length sentences, a length curriculum, Adam,
-and unlabelled sentence-level F1 of the predicted binary tree against the gold constituents.
+and unlabelled sentence-level F1 of the predicted binary tree against the gold constituents. The options also cover
+the protocol of Liu et al. (2023) for many types with independent children (``--rules independent --batch-size 16
+--lr 2e-3 --max-length 40 --decode mbr --dim 512 --epochs 30 --patience 5``).
 
 Data (``--data``):
 
@@ -173,13 +175,14 @@ class Score:
 
 def evaluate(model, data, device, method="viterbi", batch_size=16, max_len=None):
     """Perplexity (counting an end-of-sentence token per sentence, as in Kim et al.), log likelihood per sentence and
-    F1 of the predicted trees and of the left- and right-branching baselines.
+    F1 of the predicted trees and of the left- and right-branching baselines. ``plain_*`` is the F1 of the predicted
+    trees when the sentence span is never a gold span (see :func:`gold_spans`; the convention of Liu et al. 2023).
 
     For a model with a sentence latent, the trees use its posterior mean, ``ll`` and ``ppl`` are a single-sample
     evidence lower bound and the corresponding upper bound on perplexity, ``ppl_mean`` is the (unbounded) value with
     the latent at its posterior mean, and ``kl`` is the KL divergence per sentence."""
     model.eval()
-    scores = {k: Score() for k in ("model", "left", "right")}
+    scores = {k: Score() for k in ("model", "left", "right", "plain")}
     latent = getattr(model, "latent_dim", 0)
     ll = ll_mean = kl_sum = words = count = 0
     for ids, batch in batches(data, batch_size, max_len):
@@ -196,6 +199,7 @@ def evaluate(model, data, device, method="viterbi", batch_size=16, max_len=None)
         for sentence, tree in zip(batch, trees):
             n, gold = len(sentence["ids"]), gold_spans(sentence)
             scores["model"].add({s for s in tree if s != (0, n)}, gold)
+            scores["plain"].add({s for s in tree if s != (0, n)}, gold - {(0, n)})
             scores["left"].add(branching(n, False), gold)
             scores["right"].add(branching(n, True), gold)
     model.train()
@@ -236,7 +240,8 @@ def save(state, path):
 def fmt(result):
     latent = f" (at the mean {result['ppl_mean']:.2f}; KL {result['kl']:.3f})" if "kl" in result else ""
     return (f"ll {result['ll']:.3f} ppl {result['ppl']:.2f}{latent} F1 {100 * result['model_sentence_f1']:.1f} "
-            f"(corpus {100 * result['model_corpus_f1']:.1f}; left {100 * result['left_sentence_f1']:.1f}, "
+            f"(corpus {100 * result['model_corpus_f1']:.1f}; without root spans "
+            f"{100 * result['plain_sentence_f1']:.1f}; left {100 * result['left_sentence_f1']:.1f}, "
             f"right {100 * result['right_sentence_f1']:.1f}; {result['n']} sentences)")
 
 
@@ -257,6 +262,8 @@ def main():
     parser.add_argument("--rules", choices=["full", "independent"], default="full")
     parser.add_argument("--latent-dim", type=int, default=0, help="dimension of the sentence latent (0: none)")
     parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--patience", type=int, default=0,
+                        help="stop after this many epochs without a better dev perplexity (0: never)")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--betas", type=float, nargs=2, default=[.75, .999])
@@ -293,7 +300,9 @@ def main():
                              args.latent_dim).to(args.device)
     optimiser = torch.optim.Adam(model.parameters(), lr=args.lr, betas=tuple(args.betas))
     generator = torch.Generator().manual_seed(args.seed)
-    epoch, best = 0, dict(ppl=float("inf"))
+    epoch, best, since = 0, dict(ppl=float("inf")), 0
+    if args.patience and not args.checkpoint:
+        parser.error("--patience needs --checkpoint (the best model is reported)")
     state = None
     if args.checkpoint:
         try:
@@ -301,7 +310,7 @@ def main():
         except FileNotFoundError:
             pass
     if state is not None:
-        free = {"epochs", "checkpoint", "device", "print_every", "path"}
+        free = {"epochs", "patience", "checkpoint", "device", "print_every", "path"}
         changed = sorted(k for k, v in vars(args).items() if k not in free and state["args"].get(k, parser.get_default(k)) != v)
         if changed:
             raise ValueError(f"the checkpoint was written with different values of {changed}")
@@ -321,10 +330,10 @@ def main():
             if kept != best["epoch"]:
                 print(f"no best model of epoch {best['epoch']} in '{args.checkpoint}.best': starting its "
                       f"selection again", flush=True)
-                best = dict(ppl=float("inf"))
+                best, since = dict(ppl=float("inf")), epoch
         print(f"resumed after epoch {epoch}", flush=True)
 
-    while epoch < args.epochs:
+    while epoch < args.epochs and not (args.patience and epoch - best.get("epoch", since) >= args.patience):
         max_len = min(args.final_max_length, args.max_length + epoch * args.length_increment)
         start, total, words, done = time.time(), 0., 0, 0
         for step, (ids, batch) in enumerate(batches(train, args.batch_size, max_len, generator), 1):
