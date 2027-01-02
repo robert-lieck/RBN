@@ -279,6 +279,9 @@ def main():
                                              "the best dev perplexity is kept in '<checkpoint>.best'")
     parser.add_argument("--print-every", type=int, default=1000)
     args = parser.parse_args()
+    # subnormal numbers slow the matrix products down a lot and are not needed; the setting is per thread, so it has
+    # to precede the first tensor operation (which starts the thread pool)
+    torch.set_flush_denormal(True)
 
     reference = None
     if args.data == "synthetic":

@@ -170,6 +170,13 @@ class TestTypedDiscrete(TestCase):
             self.assertTrue(torch.allclose(z32.double(), z, rtol=1e-4))
             self.assertTrue(torch.allclose(marg32.double(), marg, atol=1e-3))
 
+    def test_flushed_subnormals(self):
+        torch.set_flush_denormal(True)
+        try:
+            self.test_single_precision()
+        finally:
+            torch.set_flush_denormal(False)
+
     def test_independent_marginals(self):
         emit, (left, right), root = random_grammar(3, 4, 5, seed=7, independent=True)
         term = emit.T[self.words]

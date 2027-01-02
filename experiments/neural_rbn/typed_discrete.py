@@ -24,9 +24,16 @@ def _shifted_product(x, m, w, log_w=None, chunk=2 ** 26):
     return out if log_w is None else _exact_low(out, x, m, log_w, chunk)
 
 
+def _accurate_above(x):
+    """Log of the smallest shifted product that is accurate to rounding level: all terms are non-negative and each
+    factor is at most 1, so a product loses at most the smallest normal number per term (also when subnormal numbers
+    are flushed to zero)."""
+    return math.log(torch.finfo(x.dtype).tiny) + math.log(x.shape[-1] / torch.finfo(x.dtype).eps)
+
+
 def _exact_low(out, x, m, log_w, chunk):
     """Replace the entries of ``out`` that are too far below the shift ``m`` by an exact ``logsumexp``."""
-    low = (out - m).detach() < .5 * math.log(torch.finfo(x.dtype).tiny)
+    low = (out - m).detach() < _accurate_above(x)
     if not low.any():
         return out
     idx = low.nonzero(as_tuple=True)
@@ -45,6 +52,7 @@ class Weights:
 
     def __init__(self, log_w):
         self.log_w, self._w, self._log_w64, self._w64 = log_w, None, None, None
+        self.double = False
 
     @property
     def w(self):
@@ -67,12 +75,13 @@ class Weights:
 
 def combine(x, log_w, maximise=False, chunk=2 ** 26):
     """``out[..., a] = log sum_s exp(x[..., s] + log_w[a, s])`` (or the max over ``s``) for finite ``x`` of shape
-    ``(batch, ..., S)`` with at least three dimensions and ``log_w`` of shape ``(A, S)`` or ``(batch, A, S)``, given
-    as a tensor or as :class:`Weights`.
+    ``(batch, ..., S)`` with at least three dimensions and non-positive ``log_w`` of shape ``(A, S)`` or
+    ``(batch, A, S)``, given as a tensor or as :class:`Weights`.
 
     The sum is a matrix product of exponentials shifted by the largest entry of ``x``. Rows with entries too small
     relative to that shift to be accurate are recomputed in double precision, and what is too small even there by an
-    exact ``logsumexp``."""
+    exact ``logsumexp``. Once most rows of a call needed double precision, later calls with the same
+    :class:`Weights` use it directly."""
     cache = log_w if isinstance(log_w, Weights) else Weights(log_w)
     log_w = cache.log_w
     batched = log_w.dim() == 3
@@ -81,10 +90,14 @@ def combine(x, log_w, maximise=False, chunk=2 ** 26):
         w = cache.w
         if batched:  # matrix product over the last two dimensions of x
             w = w.reshape(w.shape[0], *([1] * (x.dim() - 3)), *w.shape[1:])
+        if cache.double and x.dtype != torch.double:
+            w64 = cache.w64.reshape(w.shape) if batched else cache.w64
+            return _shifted_product(x.double(), m.double(), w64, cache.log_w64, chunk).to(x.dtype)
         out = _shifted_product(x, m, w)
         if x.dtype != torch.double:
-            flag = ((out - m).detach() < .5 * math.log(torch.finfo(x.dtype).tiny)).any(-1)
+            flag = ((out - m).detach() < _accurate_above(x)).any(-1)
             if flag.any():
+                cache.double = flag.float().mean().item() > .5
                 if batched:  # whole batch elements that have such rows: memory 2 * (x + log_w)
                     sel = flag.flatten(1).any(1).nonzero(as_tuple=True)[0]
                     w64 = cache.w64[sel]
